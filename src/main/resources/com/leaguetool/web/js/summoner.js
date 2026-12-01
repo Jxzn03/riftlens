@@ -1,6 +1,6 @@
 // Ansicht "Summoner": Abfrage eines Spielers über die Riot-API mit Rängen, Champions, Spielmodi und Match-Verlauf.
 import { html, useEffect, useMemo, useState } from '/vendor/htm-preact.js';
-import { store, useStore, useViewState, api, go, percent } from './core.js';
+import { store, useStore, useViewState, api, go, percent, number } from './core.js';
 import { Icon, Img, Button, Select, Segmented, Card, Spinner, Empty, Tag, SortGrid, ItemIcons, SpellIcons, MoreToggle, StepToggle } from './ui.js';
 import { ChampionsSection, StyleSection, MasterySection } from './summoner-stats.js';
 import { LiveSection } from './summoner-live.js';
@@ -38,7 +38,8 @@ const HUGE_COUNT = 1000;
 // Rang-Karten: erst Solo/Duo, dann Flex.
 const queueOrder = (queue) => (queue === 'Solo/Duo' ? 0 : queue === 'Flex' ? 1 : 2);
 const wrClass = (value) => (value >= 0.52 ? 'good' : value < 0.48 ? 'bad' : '');
-const number = (value) => value.toLocaleString('de-DE');
+/** Tabellenzelle mit eingefärbter Winrate; `tip` optional als Hover-Text. */
+const wrCell = (wins, games, tip) => html`<strong class=${wrClass(wins / games)} data-tip=${tip}>${percent(wins / games)}</strong>`;
 const kda = (kills, deaths, assists) => (deaths === 0 ? 'Perfekt' : ((kills + assists) / deaths).toFixed(2));
 // Sortwerte: „Perfekt“ (keine Tode) zählt als höchste KDA; Champion-Namen wie angezeigt.
 const kdaValue = (g) => (g.deaths === 0 ? Infinity : (g.kills + g.assists) / g.deaths);
@@ -75,6 +76,19 @@ function add(group, match) {
   group.seconds += match.durationSec;
 }
 
+/** Zählt das Match in die Gruppe `key` der Map; eine fehlende Gruppe entsteht mit den Feldern aus `extra`. */
+function groupInto(map, key, extra, match) {
+  if (!map.has(key)) {
+    map.set(key, emptyGroup(extra));
+  }
+  const group = map.get(key);
+  add(group, match);
+  return group;
+}
+
+/** Meiste Spiele zuerst, bei Gleichstand die höhere Winrate. */
+const byGames = (a, b) => b.games - a.games || b.wins / b.games - a.wins / a.games;
+
 /** Summen über die Matches; Remakes zählen nicht mit. */
 function aggregate(matches) {
   const total = emptyGroup({});
@@ -82,29 +96,18 @@ function aggregate(matches) {
   const roles = new Map();
   matches.filter((m) => !m.remake).forEach((m) => {
     add(total, m);
-    if (!champions.has(m.championKey)) {
-      champions.set(m.championKey, emptyGroup({ key: m.championKey, name: m.championName }));
-    }
-    add(champions.get(m.championKey), m);
+    groupInto(champions, m.championKey, { key: m.championKey, name: m.championName }, m);
     if (m.position) {
-      if (!roles.has(m.position)) {
-        roles.set(m.position, emptyGroup({ position: m.position }));
-      }
-      add(roles.get(m.position), m);
+      groupInto(roles, m.position, { position: m.position }, m);
     }
   });
-  const byGames = (a, b) => b.games - a.games || b.wins / b.games - a.wins / a.games;
   return { total, champions: [...champions.values()].sort(byGames), roles: [...roles.values()].sort(byGames) };
 }
 
 function modesOf(matches) {
   const modes = new Map();
   matches.filter((m) => !m.remake).forEach((m) => {
-    if (!modes.has(m.mode)) {
-      modes.set(m.mode, emptyGroup({ mode: m.mode, positioned: 0 }));
-    }
-    add(modes.get(m.mode), m);
-    modes.get(m.mode).positioned += m.position ? 1 : 0;
+    groupInto(modes, m.mode, { mode: m.mode, positioned: 0 }, m).positioned += m.position ? 1 : 0;
   });
   // rift: Modus mit festen Positionen (Summoner's Rift), sonst Arena, ARAM, URF u. a.
   return [...modes.values()].map((g) => ({ ...g, rift: g.positioned * 2 > g.games })).sort((a, b) => b.games - a.games);
@@ -127,7 +130,7 @@ function matesOf(mates, matches, minGames) {
   });
   return rows.filter((r) => r.games >= minGames)
     .map((r) => ({ ...r, otherGames: valid.length - r.games, otherWins: wins - r.wins }))
-    .sort((a, b) => b.games - a.games || b.wins / b.games - a.wins / a.games);
+    .sort(byGames);
 }
 
 /**
@@ -470,7 +473,7 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
             html`<${ChampionCell} data=${data} championKey=${c.key} name=${c.name} />`,
             c.games,
             html`<span class="muted">${percent(c.games / total.games, 0)}</span>`,
-            html`<strong class=${wrClass(c.wins / c.games)}>${percent(c.wins / c.games)}</strong>`,
+            wrCell(c.wins, c.games),
             `${c.wins} / ${c.games - c.wins}`,
             kda(c.kills, c.deaths, c.assists),
             `${(c.kills / c.games).toFixed(1)} / ${(c.deaths / c.games).toFixed(1)} / ${(c.assists / c.games).toFixed(1)}`,
@@ -494,11 +497,11 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
         <${Card} title="Spielmodi" aside=${lastN ? html`<span class="muted">alle abgerufenen</span>` : null}>
           ${modes.length === 0 ? html`<p class="muted">Keine Matches gefunden.</p>` : html`<${SortGrid} head=${['Modus', 'Spiele', 'WR']} items=${modes}
             values=${[(m) => m.mode, (m) => m.games, (m) => m.wins / m.games]}
-            cells=${(m) => [m.mode, m.games, html`<strong class=${wrClass(m.wins / m.games)}>${percent(m.wins / m.games)}</strong>`]} />`}
+            cells=${(m) => [m.mode, m.games, wrCell(m.wins, m.games)]} />`}
         <//>
         ${stats.roles.length ? html`<${Card} title="Rollen"><${SortGrid} head=${['Rolle', 'Spiele', 'WR']} items=${stats.roles}
           values=${[(r) => r.position, (r) => r.games, (r) => r.wins / r.games]}
-          cells=${(r) => [r.position, r.games, html`<strong class=${wrClass(r.wins / r.games)}>${percent(r.wins / r.games)}</strong>`]} /><//>` : null}
+          cells=${(r) => [r.position, r.games, wrCell(r.wins, r.games)]} /><//>` : null}
         <${Card} title="Mastery Points" aside=${html`<span class="muted">gesamtes Konto</span>`}>
           ${result.mastery.length === 0 ? html`<p class="muted">Keine Daten.</p>` : html`<${SortGrid} head=${['Champion', 'Level', 'Punkte']} items=${result.mastery} limit=${masteryShown}
             values=${[(m) => champName(data, m.championKey), (m) => m.level, (m) => m.points]}
@@ -517,7 +520,7 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
                 m.name ? html`<button type="button" class="mate-link" onClick=${() => onSearch(`${m.name}#${m.tag}`)}>${m.name}<span class="muted">#${m.tag}</span></button>`
                   : html`<span class="muted">Unbekannter Spieler</span>`,
                 m.games,
-                html`<strong class=${wrClass(together)} data-tip=${without === null ? 'Keine Spiele ohne diesen Mitspieler' : `Ohne diesen Mitspieler: ${percent(without)} WR (${diff > 0 ? '+' : ''}${diff.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} Pp.)`}>${percent(together)}</strong>`,
+                wrCell(m.wins, m.games, without === null ? 'Keine Spiele ohne diesen Mitspieler' : `Ohne diesen Mitspieler: ${percent(without)} WR (${diff > 0 ? '+' : ''}${diff.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} Pp.)`),
                 html`<span class="nowrap">${m.wins} / ${m.games - m.wins}</span>`,
               ];
             }} />`}

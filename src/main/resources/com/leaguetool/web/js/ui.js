@@ -177,16 +177,10 @@ export function Segmented({ value, options, onChange, label }) {
   </div>`;
 }
 
-export function SearchInput({ value, onInput, placeholder, autoFocus }) {
-  const ref = useRef();
-  useEffect(() => {
-    if (autoFocus && ref.current) {
-      ref.current.focus();
-    }
-  }, []);
+export function SearchInput({ value, onInput, placeholder }) {
   return html`<label class="search">
     <${Icon} name="search" size=${16} />
-    <input ref=${ref} type="search" value=${value} placeholder=${placeholder} spellcheck="false"
+    <input type="search" value=${value} placeholder=${placeholder} spellcheck="false"
       onInput=${(e) => onInput(e.currentTarget.value)} />
     ${value ? html`<button type="button" class="search-clear" aria-label="Suche löschen" onClick=${() => onInput('')}><${Icon} name="x" size=${14} /></button>` : null}
   </label>`;
@@ -212,10 +206,11 @@ export function Tag({ children, kind = '' }) {
   return html`<span class=${`tag ${kind}`}>${children}</span>`;
 }
 
-export function Meter({ label, value, max = 10 }) {
+/** Balken für Kennwerte von 0 bis 10 (Data-Dragon-Info: Angriff, Verteidigung, Magie). */
+export function Meter({ label, value }) {
   return html`<div class="meter">
     <div class="meter-label"><span>${label}</span><strong>${value}</strong></div>
-    <div class="meter-track"><span style=${{ width: `${(value / max) * 100}%` }}></span></div>
+    <div class="meter-track"><span style=${{ width: `${(value / 10) * 100}%` }}></span></div>
   </div>`;
 }
 
@@ -281,7 +276,7 @@ export function SortGrid({ head, items, cells, values, rank = false, limit, cls 
     <tbody>${shown.map((item, i) => html`<tr key=${i}>${rank ? html`<td class="rank-col">${i + 1}</td>` : null}${cells(item).map((cell, j) => html`<td key=${j}>${cell}</td>`)}</tr>`)}</tbody>
   </table></div>`;
 }
-/** Winrate als Zahl mit Farbe (über/unter 50 %). */
+/** Winrate als Zahl; Farbe relativ zum Durchschnitt des Rang-Bereichs ({@link useWinRateClass}), {@code neutral} = ohne Farbe. */
 export function RateCell({ value, neutral = false, decimals = 1 }) {
   const winRateClass = useWinRateClass();
   if (value === null || value === undefined) {
@@ -547,12 +542,12 @@ export function SpellIcons({ data, keys, size = 30 }) {
  * Eingebettete Rückfrage statt `window.confirm`: `await confirmDialog({ title, message, confirmLabel, danger })` liefert
  * true oder false. Angezeigt wird sie von `ConfirmHost` (im Rahmen in `shell.js`); Escape bricht ab, Enter bestätigt.
  */
-export function confirmDialog({ title, message = '', confirmLabel = 'OK', cancelLabel = 'Abbrechen', danger = false, icon = null }) {
+export function confirmDialog({ title, message = '', confirmLabel = 'OK', danger = false, icon = null }) {
   const previous = store.get().confirm;
   if (previous) {
     previous.resolve(false);
   }
-  return new Promise((resolve) => store.set({ confirm: { title, message, confirmLabel, cancelLabel, danger, icon, resolve } }));
+  return new Promise((resolve) => store.set({ confirm: { title, message, confirmLabel, danger, icon, resolve } }));
 }
 
 export function ConfirmHost() {
@@ -586,7 +581,7 @@ export function ConfirmHost() {
         </div>
       </div>
       <footer class="modal-foot">
-        <${Button} kind="ghost" onClick=${() => close(false)}>${request.cancelLabel}<//>
+        <${Button} kind="ghost" onClick=${() => close(false)}>Abbrechen<//>
         <button type="button" ref=${confirmButton} class=${`btn ${request.danger ? 'danger' : 'primary'}`} onClick=${() => close(true)}>
           <span>${request.confirmLabel}</span>
         </button>

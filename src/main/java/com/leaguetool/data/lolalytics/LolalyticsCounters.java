@@ -1,5 +1,6 @@
 package com.leaguetool.data.lolalytics;
 
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -107,7 +108,7 @@ public record LolalyticsCounters(String lane, int minGames, double damping, List
      * Tier-Durchschnitt aus {@code Delta 1 − Delta 2 = Winrate des Champions + Durchschnitt − 1}; je Champion konstant,
      * darum der Median über alle Matchups mit beiden Deltas.
      */
-    static double tierAverage(java.util.Collection<LolalyticsPairs.Stat> stats, double championWinRate) {
+    static double tierAverage(Collection<LolalyticsPairs.Stat> stats, double championWinRate) {
         double[] values = stats.stream().filter(s -> s.delta1() != null && s.delta2() != null)
                 .mapToDouble(s -> 1 + s.delta1() - s.delta2() - championWinRate).sorted().toArray();
         if (values.length == 0) {

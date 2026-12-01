@@ -55,6 +55,7 @@ import com.leaguetool.util.Text;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -405,7 +406,7 @@ final class Dto {
 
     private static Map<String, Object> fixedRow(String label, String value) {
         return obj("label", label, "base", value, "perLevel", "–",
-                "values", java.util.Collections.nCopies(StatCalculator.MAX_LEVEL - StatCalculator.MIN_LEVEL + 1, value));
+                "values", Collections.nCopies(StatCalculator.MAX_LEVEL - StatCalculator.MIN_LEVEL + 1, value));
     }
 
     private static boolean differs(double ddBase, double ddLvl, double base, double lvl) {

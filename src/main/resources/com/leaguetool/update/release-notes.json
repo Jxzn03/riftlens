@@ -1,5 +1,31 @@
 [
   {
+    "version": "2.4.4",
+    "date": "2026-12-01",
+    "title": "Stabilität: Fehlerbehebungen und Aufräumen",
+    "sections": [
+      {
+        "kind": "improved",
+        "items": [
+          "Allgemein: Eine kaputte Einstellungsdatei verhindert den Start nicht mehr, sie wird gesichert und die App startet mit Standardwerten",
+          "Allgemein: Klarere Fehlermeldungen bei ungültigen Anfragen und lokalen Speicherfehlern",
+          "Einstellungen: Die nicht mehr genutzte Lolalytics-Rangeinstellung ist entfernt"
+        ]
+      },
+      {
+        "kind": "fixed",
+        "items": [
+          "Allgemein: Schlägt das Laden der Spieldaten fehl, fragt die Oberfläche nicht mehr endlos neu an",
+          "Allgemein: Ein Fehler beim Schreiben in den Cache verwirft frisch geladene Daten nicht mehr",
+          "Allgemein: Gleichzeitige erste Zugriffe starten nur noch ein Laden, die Lolalytics-Wartezeit blockiert andere Anfragen nicht mehr",
+          "Draft: „Spiel abschließen“ speichert keine veralteten Auto-Rollen mehr",
+          "Fearless: Bezeichnungen mit Emoji werden nach einem Neustart nicht mehr falsch gekürzt",
+          "Oberfläche: Rote Schaltflächen bleiben beim Darüberfahren rot"
+        ]
+      }
+    ]
+  },
+  {
     "version": "2.4.3",
     "date": "2026-12-01",
     "title": "Performance: schnellerer Start, weniger Speicher, Fehlerbehebungen",

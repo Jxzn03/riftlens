@@ -4,15 +4,15 @@ import com.leaguetool.draft.DraftArchive.Draft;
 import com.leaguetool.draft.DraftArchive.Outcome;
 import com.leaguetool.draft.RolePredictor.Slot;
 import com.leaguetool.model.Role;
+import com.leaguetool.testutil.MovableClock;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.IntStream;
@@ -27,6 +27,8 @@ class DraftArchiveTest {
 
     private static final int LIMIT = 10;
 
+    private static final Instant START = Instant.parse("2026-11-14T12:00:00Z");
+
     @TempDir
     Path tmp;
 
@@ -35,7 +37,7 @@ class DraftArchiveTest {
     }
 
     private DraftArchive archive() {
-        return new DraftArchive(file(), Clock.fixed(Instant.parse("2026-11-14T12:00:00Z"), ZoneOffset.UTC));
+        return new DraftArchive(file(), new MovableClock(START));
     }
 
     /** Die ersten fünf Champions sind das eigene Team, die übrigen fünf der Gegner. */
@@ -202,36 +204,12 @@ class DraftArchiveTest {
         assertNull(entries.get(0).draft().ally().get(0).forcedRole());
     }
 
-    /** Uhr, die sich von Hand vorstellen lässt. */
-    private static final class MovableClock extends Clock {
-        private Instant now = Instant.parse("2026-11-14T12:00:00Z");
-
-        void advance(java.time.Duration duration) {
-            now = now.plus(duration);
-        }
-
-        @Override
-        public java.time.ZoneId getZone() {
-            return ZoneOffset.UTC;
-        }
-
-        @Override
-        public Clock withZone(java.time.ZoneId zone) {
-            return this;
-        }
-
-        @Override
-        public Instant instant() {
-            return now;
-        }
-    }
-
     @Test
     void deletedEntryGoesToTrashAndCanBeRestoredInItsPlace() throws IOException {
-        MovableClock clock = new MovableClock();
+        MovableClock clock = new MovableClock(START);
         DraftArchive archive = new DraftArchive(file(), clock);
         String older = archive.record(numbered(0), "16.22.1", LIMIT).entry().id();
-        clock.advance(java.time.Duration.ofMinutes(5));
+        clock.advance(Duration.ofMinutes(5));
         String newer = archive.record(numbered(20), "16.22.1", LIMIT).entry().id();
 
         assertTrue(archive.delete(older));
@@ -250,14 +228,14 @@ class DraftArchiveTest {
 
     @Test
     void trashIsPurgedAfterSevenDays() throws IOException {
-        MovableClock clock = new MovableClock();
+        MovableClock clock = new MovableClock(START);
         DraftArchive archive = new DraftArchive(file(), clock);
         String id = archive.record(numbered(0), "16.22.1", LIMIT).entry().id();
         archive.delete(id);
 
         clock.advance(DraftArchive.TRASH_RETENTION.minusMinutes(1));
         assertEquals(1, new DraftArchive(file(), clock).trash().size(), "Kurz vor Ablauf noch da");
-        clock.advance(java.time.Duration.ofMinutes(1));
+        clock.advance(Duration.ofMinutes(1));
         assertTrue(new DraftArchive(file(), clock).trash().isEmpty(), "Nach 7 Tagen weg");
         assertFalse(Files.readString(file()).contains(id), "Auch aus der Datei entfernt");
         assertFalse(new DraftArchive(file(), clock).restore(id));

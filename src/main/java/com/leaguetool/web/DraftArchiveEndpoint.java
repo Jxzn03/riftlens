@@ -10,6 +10,7 @@ import com.leaguetool.draft.RoleOrder;
 import com.leaguetool.draft.RolePredictor.Slot;
 
 import java.io.IOException;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -18,18 +19,16 @@ import java.util.Map;
  * vollständigen Draft vom Brett auf (wenn er neu genug ist), {@code DELETE /api/draft-archive/<id>} entfernt einen.
  *
  * <p>Nur lokal: Die Daten kommen ausschließlich vom Draft-Brett (Champions, feste Rollen, Bans) und liegen in
- * {@value #FILE_NAME} im Nutzerordner. Es gibt dafür keine Abfrage beim League-Client, bei Riot oder Lolalytics.
+ * {@code draft-archive.json} im Nutzerordner. Es gibt dafür keine Abfrage beim League-Client, bei Riot oder Lolalytics.
  */
 final class DraftArchiveEndpoint {
-
-    static final String FILE_NAME = "draft-archive.json";
 
     private final WebContext ctx;
     private final DraftArchive archive;
 
     DraftArchiveEndpoint(WebContext ctx) {
         this.ctx = ctx;
-        this.archive = new DraftArchive(ctx.settings().home().resolve(FILE_NAME));
+        this.archive = new DraftArchive(ctx.settings().draftArchiveFile());
     }
 
     /** Das Archiv selbst; die Fearless-Serien teilen sich diese Instanz. */
@@ -92,7 +91,7 @@ final class DraftArchiveEndpoint {
         if (updated == null) {
             throw new ApiException(404, "Draft nicht im Archiv");
         }
-        Map<String, Object> response = new java.util.LinkedHashMap<>(list());
+        Map<String, Object> response = new LinkedHashMap<>(list());
         response.put("entry", entry(updated));
         // Gleiche Spiele einer Fearless-Serie bekommen die Rollen mit.
         response.put("seriesUpdated", series.apply(updated.draft()));
@@ -109,7 +108,7 @@ final class DraftArchiveEndpoint {
         if (updated == null) {
             throw new ApiException(404, "Draft nicht im Archiv");
         }
-        Map<String, Object> response = new java.util.LinkedHashMap<>(list());
+        Map<String, Object> response = new LinkedHashMap<>(list());
         response.put("entry", entry(updated));
         return response;
     }

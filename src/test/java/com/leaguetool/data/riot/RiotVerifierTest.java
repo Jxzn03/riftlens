@@ -1,11 +1,11 @@
 package com.leaguetool.data.riot;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.leaguetool.data.GameData;
 import com.leaguetool.data.ddragon.DDragonParser;
 import com.leaguetool.model.Tier;
 import com.leaguetool.testutil.Fixtures;
+import com.leaguetool.testutil.Json;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -24,7 +24,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class RiotVerifierTest {
 
     private static GameData data;
-    private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private final RiotVerifier verifier = new RiotVerifier();
 
@@ -39,7 +38,7 @@ class RiotVerifierTest {
     }
 
     private static JsonNode json(String fixture) throws IOException {
-        return MAPPER.readTree(Fixtures.read(fixture));
+        return Json.MAPPER.readTree(Fixtures.read(fixture));
     }
 
     private static LeagueEntry entry(String puuid, String summonerId, int lp) {
@@ -175,7 +174,7 @@ class RiotVerifierTest {
     @Test
     void matchWithoutParticipants() throws IOException {
         List<VerificationReport.Check> checks = verifier.verifyMatch(
-                MAPPER.readTree("{\"metadata\":{\"matchId\":\"EUW1_1\"},\"info\":{\"participants\":[]}}"), data);
+                Json.MAPPER.readTree("{\"metadata\":{\"matchId\":\"EUW1_1\"},\"info\":{\"participants\":[]}}"), data);
         assertEquals(5, checks.size());
         assertEquals("Match enthält keine gameVersion", checks.get(0).detail());
         assertTrue(checks.stream().noneMatch(VerificationReport.Check::ok));
@@ -267,7 +266,7 @@ class RiotVerifierTest {
             if (statusError != null) {
                 throw statusError;
             }
-            return MAPPER.createObjectNode();
+            return Json.MAPPER.createObjectNode();
         }
     }
 }

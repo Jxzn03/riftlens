@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GameDataServiceTest {
 
@@ -95,7 +96,7 @@ class GameDataServiceTest {
             Future<ChampionDetail> first = pool.submit(() -> service.championDetail(PATCH, "Ahri"));
             long end = System.nanoTime() + Duration.ofSeconds(5).toNanos();
             while (!http.requests().contains(url)) {
-                assertEquals(true, System.nanoTime() < end, "Zeitüberschreitung im Test");
+                assertTrue(System.nanoTime() < end, "Zeitüberschreitung im Test");
                 Thread.sleep(10);
             }
             Future<ChampionDetail> second = pool.submit(() -> service.championDetail(PATCH, "Ahri"));

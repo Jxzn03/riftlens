@@ -193,20 +193,27 @@ public final class WebServer implements AutoCloseable {
         try {
             result = routes.handle(ex.getRequestMethod(), segments, queryParams(ex.getRequestURI().getRawQuery()), body);
         } catch (IOException e) {
-            // Fehler beim Abruf externer Daten: Meldung an die Oberfläche statt abgebrochener Verbindung.
+            // Fehler beim Abruf externer Daten: Meldung an die Oberfläche statt abgebrochener Verbindung. Ungültige
+            // Anfragen (400) und lokale Dateifehler (500) melden die Endpunkte selbst als ApiException.
             throw new ApiException(502, WebContext.message(e));
         }
-        byte[] bytes;
-        try {
-            bytes = result instanceof byte[] raw ? raw : Json.MAPPER.writeValueAsBytes(result);
-        } catch (IOException e) {
-            // Programmfehler, kein abgebrochenes Fenster: protokollieren, sonst bliebe er unsichtbar.
-            System.err.println("Antwort auf " + ex.getRequestMethod() + " " + path + " nicht serialisierbar");
-            e.printStackTrace();
-            throw e;
-        }
+        byte[] bytes = responseBytes(result, ex.getRequestMethod() + " " + path);
         ex.getResponseHeaders().set("Cache-Control", "no-store");
         send(ex, 200, "application/json; charset=utf-8", bytes);
+    }
+
+    /**
+     * Antwort als JSON-Bytes. Scheitert die Serialisierung (Programmfehler, kein abgebrochenes Fenster), wird sie
+     * protokolliert und als 500 mit Meldung gemeldet, statt die Verbindung abzubrechen oder als 502 zu erscheinen.
+     */
+    static byte[] responseBytes(Object result, String request) {
+        try {
+            return result instanceof byte[] raw ? raw : Json.MAPPER.writeValueAsBytes(result);
+        } catch (IOException e) {
+            System.err.println("Antwort auf " + request + " nicht serialisierbar");
+            e.printStackTrace();
+            throw new ApiException(500, "Antwort konnte nicht erzeugt werden: " + WebContext.message(e));
+        }
     }
 
     private static Map<String, String> queryParams(String raw) {

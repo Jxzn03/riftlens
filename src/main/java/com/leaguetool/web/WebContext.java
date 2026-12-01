@@ -28,6 +28,7 @@ import com.leaguetool.util.Json;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.Map;
@@ -405,7 +406,7 @@ public final class WebContext implements AutoCloseable {
             // beim nächsten Start erneut
         }
         try {
-            lolalytics.pruneCache(java.time.Instant.now());
+            lolalytics.pruneCache(Instant.now());
         } catch (IOException | RuntimeException e) {
             // beim nächsten Start erneut
         }
@@ -431,10 +432,8 @@ public final class WebContext implements AutoCloseable {
     Snapshot awaitSnapshot() {
         CompletableFuture<GameData> future;
         synchronized (this) {
-            future = loading;
-        }
-        if (future == null) {
-            future = reload();
+            // Prüfen und Starten unter derselben Sperre: Gleichzeitige Erstzugriffe starten genau einen Ladevorgang.
+            future = loading != null ? loading : reload();
         }
         try {
             future.get(LOAD_TIMEOUT_SECONDS, TimeUnit.SECONDS);

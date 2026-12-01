@@ -6,7 +6,6 @@ import com.leaguetool.web.SmokeTest;
 import com.leaguetool.web.WebContext;
 import com.leaguetool.web.WebServer;
 
-import java.nio.file.Path;
 import java.util.List;
 
 /**
@@ -50,8 +49,7 @@ public final class ModernMain {
         ctx.updates().checkOnStartup();
         if (window) {
             server.exitWhenClosed(() -> System.exit(0));
-            Path ui = settings.home().resolve("modern-ui");
-            if (!AppWindow.open(server.entryUrl(), ui.resolve("browser-profile"), ui.resolve("ui-state.json"))) {
+            if (!AppWindow.open(server.entryUrl(), settings.browserProfileDir(), settings.uiStateFile())) {
                 System.out.println("Kein Browser gefunden. Bitte die URL oben manuell öffnen.");
             }
         }

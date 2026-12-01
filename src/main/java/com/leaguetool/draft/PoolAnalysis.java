@@ -5,10 +5,12 @@ import com.leaguetool.data.lolalytics.LolalyticsCounters;
 import com.leaguetool.data.lolalytics.LolalyticsPairs;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Random;
 
 /**
@@ -241,7 +243,7 @@ public final class PoolAnalysis {
      * gleiche Zahlen ergeben.
      */
     static Double percentile(Map<Integer, List<Double>> effects, List<Opponent> opponents, int topX, double score) {
-        List<Double> all = effects.values().stream().flatMap(List::stream).filter(java.util.Objects::nonNull).toList();
+        List<Double> all = effects.values().stream().flatMap(List::stream).filter(Objects::nonNull).toList();
         if (all.size() < MIN_COMMON_OPPONENTS || opponents.isEmpty()) {
             return null;
         }
@@ -281,7 +283,7 @@ public final class PoolAnalysis {
                 for (int k = 0; k < size; k++) {
                     draws[k] = random.nextGaussian() * spread;
                 }
-                java.util.Arrays.sort(draws, 0, size);
+                Arrays.sort(draws, 0, size);
                 double best = 0;
                 int count = Math.min(topX, size);
                 for (int k = 0; k < count; k++) {

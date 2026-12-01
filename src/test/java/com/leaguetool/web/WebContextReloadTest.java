@@ -1,14 +1,15 @@
 package com.leaguetool.web;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.leaguetool.cache.FileCache;
 import com.leaguetool.calc.ItemPassives;
 import com.leaguetool.config.AppSettings;
 import com.leaguetool.data.GameData;
 import com.leaguetool.data.wiki.WikiClient;
+import com.leaguetool.data.wiki.WikiTestPages;
 import com.leaguetool.testutil.FakeHttpFetcher;
 import com.leaguetool.testutil.Fixtures;
+import com.leaguetool.testutil.Json;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,7 +23,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -44,7 +44,6 @@ class WebContextReloadTest {
     @TempDir
     Path home;
 
-    private final ObjectMapper json = new ObjectMapper();
     private final List<WebContext> contexts = new ArrayList<>();
     private AppSettings settings;
     private FakeHttpFetcher fake;
@@ -98,7 +97,7 @@ class WebContextReloadTest {
     }
 
     private JsonNode bootstrap(WebContext ctx) throws Exception {
-        return json.readTree(ctx.awaitSnapshot().bootstrap().get(10, TimeUnit.SECONDS));
+        return Json.MAPPER.readTree(ctx.awaitSnapshot().bootstrap().get(10, TimeUnit.SECONDS));
     }
 
     @Test
@@ -127,6 +126,32 @@ class WebContextReloadTest {
     }
 
     @Test
+    void simultaneousFirstAccessesStartOnlyOneLoad() throws Exception {
+        WebContext ctx = context();
+        int threads = 16;
+        java.util.concurrent.CyclicBarrier start = new java.util.concurrent.CyclicBarrier(threads);
+        List<CompletableFuture<GameData>> results = new ArrayList<>();
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(threads)) {
+            for (int i = 0; i < threads; i++) {
+                results.add(CompletableFuture.supplyAsync(() -> {
+                    try {
+                        start.await(10, TimeUnit.SECONDS);
+                    } catch (Exception e) {
+                        throw new IllegalStateException(e);
+                    }
+                    return ctx.awaitData();
+                }, pool));
+            }
+            for (CompletableFuture<GameData> result : results) {
+                assertEquals(OLD, result.get(10, TimeUnit.SECONDS).patch());
+            }
+        }
+        assertEquals(1, fake.requests().stream().filter((BASE + "/api/versions.json")::equals).count(),
+                "ein einziger Ladevorgang fragt die Versionen einmal ab");
+        assertEquals(1, ctx.dataVersion());
+    }
+
+    @Test
     void snapshotKeepsDataVersionAndReportsTogether() throws Exception {
         WebContext ctx = context();
         ctx.reload().join();
@@ -149,9 +174,7 @@ class WebContextReloadTest {
     private void wikiSays(int percent) throws Exception {
         String lua = "return { [\"" + ZHONYA +"\"] = { [\"id\"] = 3157, [\"effects\"] = { [\"pass\"] = { "
                 + "[\"name\"] = \"Test Passive\", [\"description\"] = \"Increases AP by " + percent + "%.\" } } } }";
-        fake.respond(itemDataUrl(), json.writeValueAsString(Map.of("query", Map.of("pages",
-                List.of(Map.of("title", "Module:ItemData/data", "revisions", List.of(Map.of("slots",
-                        Map.of("main", Map.of("content", lua))))))))));
+        fake.respond(itemDataUrl(), WikiTestPages.queryResponse("Module:ItemData/data", lua));
     }
 
     private long itemDataRequests() {

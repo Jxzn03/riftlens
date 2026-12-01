@@ -1,5 +1,6 @@
 package com.leaguetool.web;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.leaguetool.calc.AdaptiveType;
@@ -63,10 +64,7 @@ import java.util.regex.Pattern;
 final class ApiRoutes {
 
     private static final List<String> LOCALES = List.of("en_US", "de_DE", "en_GB", "fr_FR", "es_ES", "it_IT", "pl_PL");
-    private static final List<String> LOLALYTICS_TIERS = List.of("all", "emerald_plus", "diamond_plus", "master_plus",
-            "platinum_plus", "gold_plus", "silver_plus", "bronze_plus", "iron");
     private static final int MAX_UI_STATE = 64 * 1024;
-    private static final String UI_STATE_FILE = "ui-state.json";
     /** Wählbare Rang-Bereiche der Lolalytics-Statistik; alles andere ergibt den Standard. */
     private static final List<String> LOLALYTICS_STAT_TIERS = List.of("all", "iron", "bronze", "silver", "gold", "gold_plus",
             "platinum", "platinum_plus", "emerald", "emerald_plus", "diamond", "diamond_plus", "d2_plus", "master_plus",
@@ -100,10 +98,10 @@ final class ApiRoutes {
                 ctx.reload();
                 yield Map.of("ok", true);
             }
-            case "GET settings" -> settings();
-            case "POST settings" -> saveSettings(body);
-            case "GET ui-state" -> readUiState();
-            case "PUT ui-state" -> writeUiState(body);
+            case "GET settings" -> local(this::settings);
+            case "POST settings" -> local(() -> saveSettings(body));
+            case "GET ui-state" -> local(this::readUiState);
+            case "PUT ui-state" -> local(() -> writeUiState(body));
             case "GET build" -> buildTotals(items(params));
             case "POST verify" -> verify();
             case "GET summoner", "POST summoner" -> summoner(method, path, params, body);
@@ -116,23 +114,45 @@ final class ApiRoutes {
                 JsonNode request = parse(body);
                 yield pool.handle(lolalytics(), request, statTier(request.path("tier").asText("")));
             }
-            case "GET draft-archive" -> {
+            case "GET draft-archive" -> local(() -> {
                 fearless.backfillArchive(); // Serienspiele aus älteren Dateien zuerst nachtragen, sonst fehlen sie in der Liste
-                yield archive.list();
-            }
-            case "POST draft-archive" -> path.size() == 1 ? archive.record(parse(body)) : archive.restore(path);
-            case "DELETE draft-archive" -> archive.delete(path);
-            case "PUT draft-archive" -> archive.updateRoles(path, parse(body), fearless::updateRolesMatching);
-            case "GET fearless", "DELETE fearless" -> fearless.handle(method, path, json.createObjectNode());
-            case "POST fearless", "PUT fearless" -> fearless.handle(method, path, body.length == 0 ? json.createObjectNode() : parse(body));
+                return archive.list();
+            });
+            case "POST draft-archive" -> local(() -> path.size() == 1 ? archive.record(parse(body)) : archive.restore(path));
+            case "DELETE draft-archive" -> local(() -> archive.delete(path));
+            case "PUT draft-archive" -> local(() -> archive.updateRoles(path, parse(body), fearless::updateRolesMatching));
+            case "GET fearless", "DELETE fearless" -> local(() -> fearless.handle(method, path, json.createObjectNode()));
+            case "POST fearless", "PUT fearless" -> local(() -> fearless.handle(method, path,
+                    body.length == 0 ? json.createObjectNode() : parse(body)));
             case "GET lcu" -> ClientSyncEndpoint.get(ctx);
-            case "POST lcu" -> ClientSyncEndpoint.set(ctx, parse(body));
+            case "POST lcu" -> local(() -> ClientSyncEndpoint.set(ctx, parse(body)));
             case "GET update" -> ctx.updates().state();
             case "POST update" -> update(path);
-            case "GET release-notes" -> releaseNotes();
-            case "POST release-notes" -> releaseNotesSeen(path);
+            case "GET release-notes" -> local(this::releaseNotes);
+            case "POST release-notes" -> local(() -> releaseNotesSeen(path));
             default -> throw new ApiException(404, "Unbekannter Endpunkt");
         };
+    }
+
+    /** Aufruf, der nur lokale Dateien liest oder schreibt. */
+    @FunctionalInterface
+    private interface LocalCall {
+        Object call() throws IOException;
+    }
+
+    /**
+     * Führt einen Endpunkt aus, der nur lokale Dateien nutzt (Einstellungen, Oberflächen-Zustand, Draft-Archiv,
+     * Fearless-Serien). Ein Ein-/Ausgabefehler ist dort kein Fehler einer externen Quelle (502), sondern ein eigener:
+     * 500 mit Meldung, protokolliert.
+     */
+    private static Object local(LocalCall call) {
+        try {
+            return call.call();
+        } catch (IOException e) {
+            System.err.println("Lokale Datei: " + WebContext.message(e));
+            e.printStackTrace();
+            throw new ApiException(500, "Lokale Datei konnte nicht gelesen oder gespeichert werden: " + WebContext.message(e));
+        }
     }
 
     // ------------------------------------------------------------------ Spieldaten
@@ -680,8 +700,14 @@ final class ApiRoutes {
 
     // ------------------------------------------------------------------ Einstellungen
 
+    /** Anfragekörper als JSON-Objekt; kaputtes JSON ist eine ungültige Anfrage (400), kein Fehler externer Daten. */
     private JsonNode parse(byte[] body) throws IOException {
-        JsonNode node = body.length == 0 ? null : json.readTree(body);
+        JsonNode node;
+        try {
+            node = body.length == 0 ? null : json.readTree(body);
+        } catch (JsonProcessingException e) {
+            throw new ApiException(400, "Ungültiges JSON in der Anfrage");
+        }
         if (node == null || !node.isObject()) {
             throw new ApiException(400, "JSON-Objekt erwartet");
         }
@@ -694,8 +720,7 @@ final class ApiRoutes {
         return Dto.obj(
                 "locale", s.locale(), "locales", LOCALES,
                 "offline", s.offline(), "wikiEnabled", s.wikiEnabled(),
-                "lolalyticsEnabled", s.lolalyticsEnabled(), "lolalyticsTier", s.lolalyticsTier(),
-                "lolalyticsTiers", LOLALYTICS_TIERS,
+                "lolalyticsEnabled", s.lolalyticsEnabled(),
                 "riotEnabled", s.riotEnabled(),
                 // Der Key selbst verlässt das Backend nie.
                 "hasStoredKey", !s.storedRiotApiKey().isBlank(), "riotReady", s.riotEnabled() && s.riotApiKey().isPresent(),
@@ -729,10 +754,6 @@ final class ApiRoutes {
         s.setOffline(n.path("offline").asBoolean());
         s.setWikiEnabled(n.path("wikiEnabled").asBoolean());
         s.setLolalyticsEnabled(n.path("lolalyticsEnabled").asBoolean());
-        String tier = n.path("lolalyticsTier").asText("");
-        if (tier.matches("[a-z_]{1,30}")) {
-            s.setLolalyticsTier(tier);
-        }
         s.setRiotEnabled(n.path("riotEnabled").asBoolean());
         // Fehlendes Feld: Key unverändert lassen (aktuellen Stand von der Platte übernehmen).
         JsonNode key = n.get("riotApiKey");
@@ -840,7 +861,7 @@ final class ApiRoutes {
     // ------------------------------------------------------------------ Oberflächen-Zustand
 
     private Path uiStateFile() {
-        return ctx.settings().home().resolve("modern-ui").resolve(UI_STATE_FILE);
+        return ctx.settings().uiStateFile();
     }
 
     private byte[] readUiState() throws IOException {

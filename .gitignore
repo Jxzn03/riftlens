@@ -22,6 +22,7 @@ replay_pid*
 /cache/
 /modern-ui/
 /draft-archive.json*
+/fearless-series.json*
 leaguetool.properties
 
 # Secrets

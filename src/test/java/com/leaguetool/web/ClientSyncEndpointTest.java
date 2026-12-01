@@ -1,8 +1,8 @@
 package com.leaguetool.web;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.leaguetool.data.lcu.ChampSelect;
 import com.leaguetool.data.lcu.LcuSync;
+import com.leaguetool.testutil.Json;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -23,8 +23,8 @@ class ClientSyncEndpointTest {
                  "theirTeam": [{"cellId": 5, "championId": 0, "summonerId": 777777, "puuid": "puuid-gegner",
                                 "obfuscatedPuuid": "verschleiert", "gameName": "Gegnername"}]}
                 """;
-        ChampSelect cs = ChampSelect.parse(new ObjectMapper().readTree(session));
-        String json = new ObjectMapper().writeValueAsString(
+        ChampSelect cs = ChampSelect.parse(Json.tree(session));
+        String json = Json.write(
                 ClientSyncEndpoint.json(new LcuSync.State(LcuSync.Status.CHAMP_SELECT, "läuft", cs, List.of(103))));
 
         assertTrue(json.contains("\"champion\":103"), json);

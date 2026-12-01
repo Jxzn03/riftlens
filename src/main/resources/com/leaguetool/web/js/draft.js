@@ -1,6 +1,6 @@
 // Draft-Assistent: Eingabe der Picks und Bans, die fünf besten nächsten Picks und die Gesamteinschätzung.
 import { html, useState, useEffect, useMemo, useRef } from '/vendor/htm-preact.js';
-import { store, useStore, useViewState, useSourceLabel, api, normalize, percent, sortRows, activeSort, useFavorites, useFavoriteInfo, toggleFavorite, setFavoriteRoles, setFavoritePractice, setFavoriteOffMeta, useAvoid, toggleAvoid, clearAvoid, openChampion, toast, gamePatch } from './core.js';
+import { store, useStore, useViewState, useSourceLabel, api, normalize, percent, number, sortRows, activeSort, useFavorites, useFavoriteInfo, toggleFavorite, setFavoriteRoles, setFavoritePractice, setFavoriteOffMeta, useAvoid, toggleAvoid, clearAvoid, openChampion, toast, gamePatch } from './core.js';
 import { Icon, Img, Button, Select, Segmented, Switch, Card, Empty, ErrorNote, Loading, Tag, Spinner, FavoriteMark, MoreToggle, MenuButton, confirmDialog } from './ui.js';
 
 const ROLES = [
@@ -36,7 +36,7 @@ const MAX_TABLE_ROWS = 40;
 
 const AUTO_MIN_GAMES = 'auto';
 /** Ohne „Spiele“: Die Auswahl steht hinter der Beschriftung „Games“ und muss neben „Draft leeren“ in die Zeile passen. */
-const MIN_GAMES = [0, 1000, 2500, 4300, 10000, 25000].map((n) => ({ value: String(n), label: `ab ${n.toLocaleString('de-DE')}` }));
+const MIN_GAMES = [0, 1000, 2500, 4300, 10000, 25000].map((n) => ({ value: String(n), label: `ab ${number(n)}` }));
 /** Pickrate auf der Rolle in Prozent; „Auto“ ist der Standard des Backends. */
 const MIN_PICK_RATES = [0.25, 0.5, 1, 1.5, 2, 3].map((p) => ({ value: String(p / 100), label: `ab ${p} %` }));
 /** Eine Profil-Aussage über ein Team braucht mehr als ein oder zwei Picks. */
@@ -63,14 +63,14 @@ const signed = (value, decimals = 1) => {
 };
 const impactText = (rating) => signed(impact(rating));
 const toneOf = (value) => (value >= 0.05 ? 'good' : value <= -0.05 ? 'bad' : '');
-const count = (games) => Math.round(games).toLocaleString('de-DE');
+const count = (games) => number(Math.round(games));
 /** Beschriftung von „Auto“: bei gängigen Picks die Standard-Pickrate, sonst die absoluten Mindestspiele. */
 const autoLabel = (result, rarePicks) => {
   if (!result || Boolean(result.minPickRate === 0) !== Boolean(rarePicks)) {
     return 'Auto';
   }
   // Kurz gehalten: Die breiteste Option bestimmt die Breite der Auswahl neben „Optionen“.
-  return rarePicks ? `Auto ${result.minGames.toLocaleString('de-DE')}` : `Auto ${percent(result.defaultMinPickRate, 2)}`;
+  return rarePicks ? `Auto ${number(result.minGames)}` : `Auto ${percent(result.defaultMinPickRate, 2)}`;
 };
 
 // ------------------------------------------------------------------ Archiv: Aufzeichnung
@@ -500,21 +500,16 @@ function useFearless() {
  * Das Brett zum Speichern als Serienspiel (Abschließen oder geladenes Spiel überschreiben): Picks je Team in
  * Rollen-Reihenfolge (Top bis Support), damit Sperrleiste und Serienansicht danach geordnet sind. Gespeichert wird nur
  * die Reihenfolge; die Rolle bleibt fest oder leer wie auf dem Brett. Die gerade angezeigten Auto-Rollen gehen als
- * `shownRoles` mit: Damit ordnet das Backend auch Gegner ohne feste Rolle, ohne neu vorherzusagen.
+ * `shownRoles` mit: Damit ordnet das Backend auch Gegner ohne feste Rolle, ohne neu vorherzusagen. Während die Analyse
+ * lädt oder wenn sie nicht zu diesem Brett gehört, gibt es keine Auto-Rollen (wie bei „Rollen speichern“).
+ *
+ * @param slots `result.slots` der fertigen Analyse, `null` während des Ladens
  */
-function seriesBoard(view, draftResult) {
-  const ordered = (team) => {
-    const predicted = new Map((draftResult?.slots[team] || []).map((s) => [s.champion, s.role]));
-    return view[team].filter(Boolean).map((slot, i) => ({ slot, i, order: roleOrder(slot.role || predicted.get(slot.champion)) }))
-      .sort((a, b) => a.order - b.order || a.i - b.i).map(({ slot }) => slot);
-  };
-  const shownRoles = {};
-  ['ally', 'enemy'].forEach((team) => (draftResult?.slots[team] || []).forEach((s) => {
-    const slot = view[team].find((x) => x && x.champion === s.champion);
-    if (slot && !slot.role && s.role) {
-      shownRoles[s.champion] = s.role;
-    }
-  }));
+function seriesBoard(view, slots) {
+  const shownRoles = shownRolesOf(view, slots);
+  const ordered = (team) => view[team].filter(Boolean)
+    .map((slot, i) => ({ slot, i, order: roleOrder(slot.role || shownRoles[slot.champion]) }))
+    .sort((a, b) => a.order - b.order || a.i - b.i).map(({ slot }) => slot);
   return { ally: ordered('ally'), enemy: ordered('enemy'), bans: view.bans, shownRoles };
 }
 
@@ -544,10 +539,10 @@ const editTitle = (series) => (series.format === 'OPEN' ? 'Bezeichnung und Anzah
 function LabelEditor({ series, maxLength, onSave, onCancel }) {
   const [text, setText] = useState(series.label || '');
   const open = series.format === 'OPEN';
-  const [count, setCount] = useState(String(series.maxGames));
+  const [maxGames, setMaxGames] = useState(String(series.maxGames));
   const input = useRef();
   useEffect(() => input.current.focus(), []);
-  const save = () => onSave(text, open ? count : undefined);
+  const save = () => onSave(text, open ? maxGames : undefined);
   const played = series.games.length;
   const canEnd = open && !series.endedAt && played > 0;
   const endNow = async () => {
@@ -561,7 +556,7 @@ function LabelEditor({ series, maxLength, onSave, onCancel }) {
     <input ref=${input} class="input" type="text" maxlength=${maxLength} spellcheck="false" value=${text} aria-label="Bezeichnung"
       placeholder="Bezeichnung (optional)" onInput=${(e) => setText(e.currentTarget.value)}
       onKeyDown=${(e) => (e.key === 'Enter' ? save() : e.key === 'Escape' ? onCancel() : null)} />
-    ${open ? html`<${Select} label="Anzahl Games" cls="draft-fearless-count" value=${count} options=${countOptions} onChange=${setCount} />` : null}
+    ${open ? html`<${Select} label="Anzahl Games" cls="draft-fearless-count" value=${maxGames} options=${countOptions} onChange=${setMaxGames} />` : null}
     <${Button} icon="ok" kind="icon" title=${open ? 'Speichern' : 'Bezeichnung speichern'} onClick=${save} />
     ${canEnd ? html`<${Button} icon="lock" kind="ghost" onClick=${endNow}
       title=${`Serie nach ${played} ${played === 1 ? 'Game' : 'Games'} beenden`}>Jetzt beenden<//>` : null}
@@ -605,7 +600,7 @@ function FearlessTile({ fearless, form, setForm }) {
  * Stand der Fearless-Serie (Hard Fearless): Picks beider Teams aus abgeschlossenen Spielen sind in den
  * folgenden Spielen gesperrt, Bans nicht. Ein Spiel zählt erst nach „Spiel abschließen“, nie automatisch.
  */
-function FearlessPanel({ fearless, form, setForm, view, setView, data, locked, draftResult, boardComplete, lcuStatus, conflicts }) {
+function FearlessPanel({ fearless, form, setForm, view, setView, data, locked, analysisSlots, boardComplete, lcuStatus, conflicts }) {
   const advancedTips = useStore((s) => Boolean(s.prefs.advancedTips));
   const staleAck = useStore((s) => s.fearlessStaleAck);
   const { state, busy } = fearless;
@@ -662,7 +657,7 @@ function FearlessPanel({ fearless, form, setForm, view, setView, data, locked, d
     other: contextSeries.games.find((g) => g.number !== contextGame.number && [...g.ally, ...g.enemy].some((s) => s.champion === slot.champion)) }))
     .filter((c) => c.other) : [];
   const gameName = loaded ? `Game ${contextGame.number}${contextSeries.id !== head.id ? ` von ${contextSeries.label ? `„${contextSeries.label}“` : 'der beendeten Serie'}` : ''}` : '';
-  const saveGame = () => fearless.replaceGame(contextSeries.id, contextGame.number, seriesBoard(view, draftResult)).then((next) => {
+  const saveGame = () => fearless.replaceGame(contextSeries.id, contextGame.number, seriesBoard(view, analysisSlots)).then((next) => {
     if (next) {
       if (next.draftsUpdated || next.draftsRecreated) {
         store.set({ draftArchiveRev: (store.get().draftArchiveRev || 0) + 1 });
@@ -683,7 +678,7 @@ function FearlessPanel({ fearless, form, setForm, view, setView, data, locked, d
         : advancedTips ? 'Überschreibt Champions, Rollen und Bans dieses Games; Ergebnis und Datum bleiben' : undefined;
 
   const finish = (result) => {
-    fearless.finish(seriesBoard(view, draftResult), result).then((next) => {
+    fearless.finish(seriesBoard(view, analysisSlots), result).then((next) => {
       if (!next) {
         return;
       }
@@ -980,7 +975,8 @@ export function DraftView() {
       <${TeamColumn} title="Gegner" team="enemy" slots=${view.enemy} result=${result} data=${data} pending=${pendingRole} hints=${hints.enemy}
         ownLane=${ownLane} onPick=${(index) => setView({ picker: { team: 'enemy', index } })} onRole=${setSlotRole} onClear=${clearSlot} />
     </section>
-    <${FearlessPanel} fearless=${fearless} form=${fearlessForm} setForm=${setFearlessForm} view=${view} setView=${setView} data=${data} locked=${locked} draftResult=${result}
+    <${FearlessPanel} fearless=${fearless} form=${fearlessForm} setForm=${setFearlessForm} view=${view} setView=${setView} data=${data} locked=${locked}
+      analysisSlots=${loading ? null : result?.slots}
       boardComplete=${picks === 2 * TEAM_SIZE} lcuStatus=${client.lcu?.status} conflicts=${client.champSelect ? lockedOnBoard : NO_LOCKS} />
 
     ${error ? html`<${ErrorNote} prefix="Draft konnte nicht berechnet werden" error=${error} />` : null}
@@ -2224,9 +2220,9 @@ function Archive({ data, view, setView }) {
       .catch((error) => setState((previous) => ({ ...previous, error })));
   };
   const emptyTrash = async () => {
-    const count = state.list?.trash?.length || 0;
+    const n = state.list?.trash?.length || 0;
     if (!(await confirmDialog({ title: 'Papierkorb leeren?', danger: true, confirmLabel: 'Papierkorb leeren',
-      message: `${count === 1 ? 'Ein Draft wird' : `${count} Drafts werden`} endgültig gelöscht. Das lässt sich nicht rückgängig machen.` }))) {
+      message: `${n === 1 ? 'Ein Draft wird' : `${n} Drafts werden`} endgültig gelöscht. Das lässt sich nicht rückgängig machen.` }))) {
       return;
     }
     api.del('/api/draft-archive/trash').then((next) => {
@@ -2413,7 +2409,7 @@ function SeriesList({ data, view, setView }) {
   const seriesName = (series) => (series.label ? `„${series.label}“` : 'Die Serie');
   // Gleiche Drafts unter „Drafts“ gehen mit in den Papierkorb und kommen mit zurück: die Liste dort neu laden.
   const draftsChanged = () => store.set({ draftArchiveRev: (store.get().draftArchiveRev || 0) + 1 });
-  const alsoDrafts = (count, verb) => (count ? `, ${count === 1 ? 'ein Draft' : `${count} Drafts`} unter „Drafts“ ${verb}` : '');
+  const alsoDrafts = (n, verb) => (n ? `, ${n === 1 ? 'ein Draft' : `${n} Drafts`} unter „Drafts“ ${verb}` : '');
   const restore = (item) => fearless.restore(item.id).then((next) => {
     if (next) {
       draftsChanged();
@@ -2427,9 +2423,9 @@ function SeriesList({ data, view, setView }) {
     }
   };
   const emptyTrash = async () => {
-    const count = state.trash?.length || 0;
+    const n = state.trash?.length || 0;
     if (await confirmDialog({ title: 'Papierkorb leeren?', danger: true, confirmLabel: 'Papierkorb leeren',
-      message: `${count === 1 ? 'Ein Eintrag wird' : `${count} Einträge werden`} endgültig gelöscht. Das lässt sich nicht rückgängig machen.` })) {
+      message: `${n === 1 ? 'Ein Eintrag wird' : `${n} Einträge werden`} endgültig gelöscht. Das lässt sich nicht rückgängig machen.` })) {
       fearless.emptyTrash().then((next) => next && toast('Papierkorb geleert'));
     }
   };

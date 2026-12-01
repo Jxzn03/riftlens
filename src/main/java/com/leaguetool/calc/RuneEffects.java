@@ -69,7 +69,8 @@ public final class RuneEffects {
      * @param defaults  mitgelieferte Zahlen (Patch 16.22)
      * @param source    Muster im Data-Dragon-Text; seine Gruppen sind die Zahlen in Reihenfolge von {@code defaults}
      *                  ({@code null} bei Shards, deren Werte aus dem Wiki kommen)
-     * @param maxStacks größte Stapelzahl aus den Zahlen (Schalter: 1, immer aktiv: 0)
+     * @param maxStacks größte Stapelzahl aus den Zahlen; nur bei {@link Kind#STACKS} ausgewertet, für ALWAYS (0) und TOGGLE (1)
+     *                  ignoriert {@code entry} den Wert
      * @param summary   Kurzbeschreibung aus den Zahlen
      */
     public record Definition(int id, String name, Kind kind, String stackLabel, double[] defaults, Pattern source,

@@ -7,11 +7,22 @@ import com.leaguetool.model.Role;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 /**
- * Holt die öffentliche Tierliste von Lolalytics (nur privater Eigengebrauch, Anzeige in der App).
+ * Holt Tierliste, Champion-Seiten (Build) und die Team-Schnittstelle (Draft-Synergien) von Lolalytics (nur privater
+ * Eigengebrauch, Anzeige in der App).
  *
  * <p>Rücksicht auf den Betreiber: ehrlicher User-Agent des Fetchers, mindestens {@link #MIN_INTERVAL}
  * zwischen zwei Anfragen, Antworten werden {@link #MAX_AGE} lang gecacht (bei Netzfehler gilt auch ein
@@ -36,14 +47,14 @@ public final class LolalyticsClient {
     private static final String TIER_LIST_PREFIX = "full_v4_";
     private static final String BUILD_PREFIX = "build_v4_";
     private static final String TEAM_PREFIX = "team_v1_";
-    private static final java.util.List<String> CURRENT_PREFIXES = java.util.List.of(TIER_LIST_PREFIX, BUILD_PREFIX, TEAM_PREFIX);
+    private static final List<String> CURRENT_PREFIXES = List.of(TIER_LIST_PREFIX, BUILD_PREFIX, TEAM_PREFIX);
     /**
      * Build-Einträge von vorher haben keine komplette Skillung bis Level 15 ({@code skill15}; davor auch keine
      * Itemplätze 1–2). Statt eines neuen Präfixes (würde den ganzen Cache verwerfen) gelten sie als veraltet: Mit
      * {@code staleOk} erscheinen sie sofort und werden einmal im Hintergrund erneuert, sonst wie nach einem Patchwechsel
      * neu geholt. Keine zusätzlichen Anfragen über die normale Erneuerung hinaus, nur früher.
      */
-    static final java.time.Instant BUILD_FORMAT_SINCE = java.time.Instant.parse("2026-11-26T14:35:00Z");
+    static final Instant BUILD_FORMAT_SINCE = Instant.parse("2026-11-26T14:35:00Z");
     /** Ältere Einträge löscht {@link #pruneCache}; sie gelten nach Patchwechsel und 12 h ohnehin als veraltet. */
     public static final Duration CACHE_RETENTION = Duration.ofDays(30);
 
@@ -51,15 +62,22 @@ public final class LolalyticsClient {
     private final FileCache cache;
     private final Duration minInterval;
     /** Letzter Patchwechsel: ältere Statistik-Einträge gelten als veraltet (nicht für die Team-Werte des Drafts). */
-    private volatile java.util.function.Supplier<java.time.Instant> notBefore = () -> java.time.Instant.EPOCH;
-    private final java.util.Map<String, Object> locks = new java.util.concurrent.ConcurrentHashMap<>();
+    private volatile Supplier<Instant> notBefore = () -> Instant.EPOCH;
+    private final Map<String, Object> locks = new ConcurrentHashMap<>();
     /** Laufende Abrufe, auf die jemand wartet; die Erneuerung im Hintergrund lässt ihnen den Vortritt. */
-    private final java.util.concurrent.atomic.AtomicInteger foreground = new java.util.concurrent.atomic.AtomicInteger();
-    private final java.util.Set<String> refreshing = java.util.concurrent.ConcurrentHashMap.newKeySet();
-    private final java.util.Map<String, Long> refreshPausedUntil = new java.util.concurrent.ConcurrentHashMap<>();
+    private final AtomicInteger foreground = new AtomicInteger();
+    private final Set<String> refreshing = ConcurrentHashMap.newKeySet();
+    private final Map<String, Long> refreshPausedUntil = new ConcurrentHashMap<>();
     /** Zuletzt geparste Cache-Inhalte; spart nur das erneute Parsen, an Lesen und Abrufen ändert sich nichts. */
     private final ParsedMemo parsed = new ParsedMemo(ParsedMemo.DEFAULT_CAPACITY);
-    private java.util.concurrent.Executor refreshExecutor;
+    /**
+     * Eigene Sperren für die Drosselung und den Erneuerungs-Thread statt des Monitors {@code this}: Das Einplanen einer
+     * Erneuerung (Pfad {@code staleOk}) wartet so nie auf einen Abruf, der gerade gedrosselt wird. Die Abrufe bleiben
+     * über {@link #throttleLock} serialisiert; Abstand und Abrufzahl ändern sich nicht.
+     */
+    private final Object throttleLock = new Object();
+    private final Object executorLock = new Object();
+    private Executor refreshExecutor;
     private long lastRequestNanos;
     private boolean requestedBefore;
 
@@ -78,7 +96,7 @@ public final class LolalyticsClient {
      * Grenze für veraltete Einträge nach einem Patchwechsel. Gilt für Tierlisten und Champion-Statistiken; die
      * Team-Werte ({@link #teammates}) behalten ihre 12 Stunden (Vorgabe für die Draft-Synergien).
      */
-    public void setNotBefore(java.util.function.Supplier<java.time.Instant> notBefore) {
+    public void setNotBefore(Supplier<Instant> notBefore) {
         this.notBefore = Objects.requireNonNull(notBefore, "notBefore");
     }
 
@@ -95,7 +113,7 @@ public final class LolalyticsClient {
 
     /** {@code true} für eine der fünf Lanes ({@link #lane(Role)}), nicht für {@code all} oder leer. */
     public static boolean isLane(String lane) {
-        return lane != null && java.util.Arrays.stream(Role.values()).anyMatch(r -> lane(r).equals(lane));
+        return lane != null && Arrays.stream(Role.values()).anyMatch(r -> lane(r).equals(lane));
     }
 
     /**
@@ -104,8 +122,8 @@ public final class LolalyticsClient {
      *
      * @return Anzahl gelöschter Dateien
      */
-    public int pruneCache(java.time.Instant now) throws IOException {
-        java.time.Instant limit = now.minus(CACHE_RETENTION);
+    public int pruneCache(Instant now) throws IOException {
+        Instant limit = now.minus(CACHE_RETENTION);
         int removed = 0;
         for (String name : cache.list(FileCache.GLOBAL, CACHE_DIR)) {
             String key = CACHE_DIR + "/" + name;
@@ -205,7 +223,7 @@ public final class LolalyticsClient {
         String key = CACHE_DIR + "/" + BUILD_PREFIX + slug + "_" + t + "_" + (l == null ? "main" : l) + "_" + period.cacheSuffix() + ".json";
         String url = "https://lolalytics.com/lol/" + slug + "/build/?tier=" + t + (l == null ? "" : "&lane=" + l)
                 + patchQuery(period);
-        java.time.Instant boundary = notBefore.get();
+        Instant boundary = notBefore.get();
         return new Source(key, url, boundary.isAfter(BUILD_FORMAT_SINCE) ? boundary : BUILD_FORMAT_SINCE, LolalyticsState::extractBuild);
     }
 
@@ -238,7 +256,7 @@ public final class LolalyticsClient {
         String url = TEAM_API_URL + "?ep=build-team&v=1&patch=" + LolalyticsPeriod.LAST_30_DAYS.patchParam() + "&c=" + slug
                 + "&lane=" + l + "&tier=" + t + "&queue=ranked&region=all";
         // Bewusst ohne Patch-Grenze: Für die Draft-Synergien gelten 12 h Cache (Vorgabe des Nutzers).
-        return new Source(key, url, java.time.Instant.EPOCH, LolalyticsState::extractTeam);
+        return new Source(key, url, Instant.EPOCH, LolalyticsState::extractTeam);
     }
 
     private static void requireSlug(String slug) {
@@ -252,7 +270,7 @@ public final class LolalyticsClient {
     }
 
     /** Ein Cache-Eintrag samt Herkunft; {@code notBefore} ist die Patch-Grenze, ab der er als veraltet gilt. */
-    private record Source(String key, String url, java.time.Instant notBefore, Extractor extractor) {
+    private record Source(String key, String url, Instant notBefore, Extractor extractor) {
     }
 
     /**
@@ -308,17 +326,19 @@ public final class LolalyticsClient {
      * Ersetzt den Thread für die Erneuerung im Hintergrund. Tests übergeben {@code Runnable::run}, dann läuft sie sofort
      * im aufrufenden Thread.
      */
-    public void setRefreshExecutor(java.util.concurrent.Executor executor) {
-        synchronized (this) {
+    public void setRefreshExecutor(Executor executor) {
+        synchronized (executorLock) {
             this.refreshExecutor = Objects.requireNonNull(executor, "executor");
         }
     }
 
-    private synchronized java.util.concurrent.Executor refreshExecutor() {
-        if (refreshExecutor == null) {
-            refreshExecutor = java.util.concurrent.Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("lolalytics-refresh").factory());
+    private Executor refreshExecutor() {
+        synchronized (executorLock) {
+            if (refreshExecutor == null) {
+                refreshExecutor = Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("lolalytics-refresh").factory());
+            }
+            return refreshExecutor;
         }
-        return refreshExecutor;
     }
 
     /**
@@ -373,7 +393,7 @@ public final class LolalyticsClient {
     private void throttle(boolean background) throws IOException {
         while (true) {
             long waitMs;
-            synchronized (this) {
+            synchronized (throttleLock) {
                 waitMs = background && foreground.get() > 0 ? BACKGROUND_POLL_MS
                         : requestedBefore ? minInterval.toMillis() - (System.nanoTime() - lastRequestNanos) / 1_000_000 : 0;
                 if (waitMs <= 0) {

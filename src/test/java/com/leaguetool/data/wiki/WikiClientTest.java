@@ -277,15 +277,6 @@ class WikiClientTest {
     private static final String PATCH_URL = QUERY + "V26.23";
     private static final String AHRI_HISTORY_URL = QUERY + "Ahri%2FPatch%20history";
 
-    /** Wiki-Antwort mit einer einzelnen Seite. */
-    private static String pageResponse(String title, String content) throws IOException {
-        var root = com.leaguetool.util.Json.MAPPER.createObjectNode();
-        var page = root.putObject("query").putArray("pages").addObject();
-        page.put("title", title);
-        page.putArray("revisions").addObject().putObject("slots").putObject("main").put("content", content);
-        return com.leaguetool.util.Json.MAPPER.writeValueAsString(root);
-    }
-
     private static final String PATCH_CONTENT = "== League of Legends V26.23 ==\n=== Champions ===\n;{{ci|Ahri}}\n* Charm range increased.\n";
 
     private static void waitUntil(java.util.function.BooleanSupplier condition) throws InterruptedException {
@@ -318,7 +309,7 @@ class WikiClientTest {
 
     @Test
     void concurrentPatchNotesRequestsFetchOnlyOnce() throws Exception {
-        http.respond(PATCH_URL, pageResponse("V26.23", PATCH_CONTENT));
+        http.respond(PATCH_URL, WikiTestPages.queryResponse("V26.23", PATCH_CONTENT));
         WikiClient c = client();
         java.util.concurrent.CountDownLatch release = http.hold(PATCH_URL);
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
@@ -342,7 +333,7 @@ class WikiClientTest {
     void staleStateBelongsToTheLoadAndNotToTheLastRequest() throws Exception {
         WikiClient c = client();
         c.championData();
-        cache.writeText(FileCache.GLOBAL, "wiki/patch/V26.23.json", pageResponse("V26.23", PATCH_CONTENT));
+        cache.writeText(FileCache.GLOBAL, "wiki/patch/V26.23.json", WikiTestPages.queryResponse("V26.23", PATCH_CONTENT));
         cache.writeText(FileCache.GLOBAL, "wiki/abilities/Ahri.json", Fixtures.read("wiki/abilities-Ahri.json"));
         makeOld("wiki/abilities/Ahri.json");
         http.setOffline(true);
@@ -362,7 +353,7 @@ class WikiClientTest {
 
     @Test
     void parsedPatchHistoryIsKeptWhileTheCacheFileIsUnchanged() throws Exception {
-        http.respond(AHRI_HISTORY_URL, pageResponse("Ahri/Patch history", "\n;[[V26.06]]\n* Charm range increased.\n"));
+        http.respond(AHRI_HISTORY_URL, WikiTestPages.queryResponse("Ahri/Patch history", "\n;[[V26.06]]\n* Charm range increased.\n"));
         WikiClient c = client();
         var first = c.championPatchHistory("Ahri");
         assertEquals(1, first.size());
@@ -372,7 +363,7 @@ class WikiClientTest {
 
         // Datei wurde von außen ersetzt (andere Änderungszeit): neu lesen und parsen
         cache.writeText(FileCache.GLOBAL, "wiki/patchhistory/Ahri.json",
-                pageResponse("Ahri/Patch history", "\n;[[V26.07]]\n* Charm range reduced.\n"));
+                WikiTestPages.queryResponse("Ahri/Patch history", "\n;[[V26.07]]\n* Charm range reduced.\n"));
         Files.setLastModifiedTime(cache.pathFor(FileCache.GLOBAL, "wiki/patchhistory/Ahri.json"),
                 FileTime.from(Instant.now().minus(Duration.ofHours(1))));
         var second = c.championPatchHistory("Ahri");

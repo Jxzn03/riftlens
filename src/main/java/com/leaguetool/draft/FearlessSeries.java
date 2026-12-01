@@ -6,11 +6,13 @@ import com.leaguetool.model.Role;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Eine Fearless-Serie (Hard Fearless): Jeder Champion, den ein Team in einem früheren Spiel der Serie gepickt hat, ist
@@ -223,7 +225,7 @@ public record FearlessSeries(String id, String label, Format format, int maxGame
         Game game = games.get(number - 1);
         Draft draft = DraftArchive.withRoles(game.draft(), ally, enemy);
         Map<Integer, Role> shown = new LinkedHashMap<>(game.shownRoles());
-        java.util.stream.Stream.concat(draft.ally().stream(), draft.enemy().stream())
+        Stream.concat(draft.ally().stream(), draft.enemy().stream())
                 .filter(slot -> slot.forcedRole() != null).forEach(slot -> shown.remove(slot.champion()));
         List<Game> updated = new ArrayList<>(games);
         updated.set(number - 1, new Game(game.number(), game.playedAt(), game.patch(), draft, game.result(), shown));
@@ -295,9 +297,9 @@ public record FearlessSeries(String id, String label, Format format, int maxGame
      * @throws IllegalArgumentException wenn {@code order} nicht jedes Spiel genau einmal enthält
      */
     public FearlessSeries withOrder(List<Integer> order) {
-        Set<Integer> expected = new java.util.HashSet<>();
+        Set<Integer> expected = new HashSet<>();
         games.forEach(g -> expected.add(g.number()));
-        if (order.size() != games.size() || !expected.equals(new java.util.HashSet<>(order))) {
+        if (order.size() != games.size() || !expected.equals(new HashSet<>(order))) {
             throw new IllegalArgumentException("Die Reihenfolge muss jedes Game genau einmal enthalten.");
         }
         List<Game> reordered = new ArrayList<>();

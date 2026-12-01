@@ -16,6 +16,7 @@ import com.leaguetool.draft.DraftDataLoader;
 import com.leaguetool.draft.DraftDataset;
 import com.leaguetool.draft.DraftDataset.Pick;
 import com.leaguetool.draft.DraftDataset.Stat;
+import com.leaguetool.draft.FearlessSeries;
 import com.leaguetool.draft.RolePredictor.Prediction;
 import com.leaguetool.draft.RolePredictor.Slot;
 import com.leaguetool.draft.TeamProfile;
@@ -40,7 +41,7 @@ import java.util.function.BooleanSupplier;
 final class DraftEndpoint {
 
     /** Sperren einer Fearless-Serie: höchstens zehn Picks je Spiel und {@code FearlessSeries.MAX_GAMES} Spiele. */
-    private static final int MAX_LOCKED = 10 * com.leaguetool.draft.FearlessSeries.MAX_GAMES;
+    private static final int MAX_LOCKED = 10 * FearlessSeries.MAX_GAMES;
     private static final int MAX_MIN_GAMES = 100_000;
     private static final double MAX_MIN_PICK_RATE = 0.2;
     private static final int MAX_CLIENT_ID_LENGTH = 64;

@@ -1,7 +1,7 @@
 // App-Rahmen: Navigation, Filterleiste, Schnellsuche, Dialoge, Statuszeile.
 import { html, useState, useEffect, useMemo, useRef } from '/vendor/htm-preact.js';
 import { store, useStore, useFetch, useStatsUrl, api, go, normalize, percent, toast, setPref, clearFavorites, TIERS, gamePatch,
-  checkUpdate, installUpdate, updateLabel, showReleaseHistory, closeReleaseNotes, clearResponseCache } from './core.js';
+  checkUpdate, installUpdate, updateLabel, showReleaseHistory, closeReleaseNotes, clearResponseCache, loadData } from './core.js';
 import { Icon, Img, Button, Select, Segmented, Switch, Spinner, Loading, ErrorNote, ConfirmHost, confirmDialog } from './ui.js';
 import { ChampionsView } from './champions.js';
 import { ItemsView, BuildRoleSync } from './items.js';
@@ -75,7 +75,7 @@ export function App() {
 
 function retryBoot() {
   store.set({ bootError: null });
-  api.post('/api/reload').finally(() => import('./core.js').then((core) => core.loadData()));
+  api.post('/api/reload').finally(loadData);
 }
 
 function Rail({ active }) {
@@ -264,6 +264,8 @@ function Toast() {
 
 // ------------------------------------------------------------------ Schnellsuche
 
+const championResult = (c) => ({ kind: 'Champion', name: c.name, sub: c.title, icon: c.icon, view: 'champions', id: c.id });
+
 function Palette({ data }) {
   const [q, setQ] = useState('');
   const [index, setIndex] = useState(0);
@@ -275,12 +277,12 @@ function Palette({ data }) {
   const results = useMemo(() => {
     const query = normalize(q);
     if (!query) {
-      return data.champions.slice(0, 8).map((c) => ({ kind: 'Champion', name: c.name, sub: c.title, icon: c.icon, view: 'champions', id: c.id }));
+      return data.champions.slice(0, 8).map(championResult);
     }
     const hit = (name) => name.toLowerCase().includes(query);
     const score = (name) => (name.toLowerCase().startsWith(query) ? 0 : 1);
     const all = [
-      ...data.champions.filter((c) => hit(c.name)).map((c) => ({ kind: 'Champion', name: c.name, sub: c.title, icon: c.icon, view: 'champions', id: c.id })),
+      ...data.champions.filter((c) => hit(c.name)).map(championResult),
       ...data.items.filter((i) => i.rift && hit(i.name)).map((i) => ({ kind: 'Item', name: i.name, sub: `${i.gold.total} Gold`, icon: i.icon, view: 'items', id: i.id })),
       ...data.runeTrees.flatMap((t) => t.slots.flat()).filter((r) => hit(r.name)).map((r) => ({ kind: 'Rune', name: r.name, sub: data.treeById.get(r.treeId).name, icon: r.icon, view: 'runes', id: r.id })),
     ];

@@ -24,10 +24,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 
 /**
  * Laufende und beendete Fearless-Serien, nur lokal in einer Datei im Nutzerordner ({@code version}, {@code active},
- * {@code finished}, neueste zuerst). Es läuft höchstens eine Serie.
+ * {@code finished}, {@code trash}, neueste zuerst; {@code trashedGames} stammt aus früheren Versionen und wird beim Lesen
+ * verworfen). Es läuft höchstens eine Serie.
  *
  * <p>Wie das Draft-Archiv: nur Champion-Keys, feste Rollen und Bans vom Brett, dazu die freie Bezeichnung. Keine
  * Namen, Riot-IDs oder PUUIDs, nichts verlässt den Rechner. Gelöschte Serien liegen wie gelöschte Archiv-Drafts
@@ -293,21 +296,22 @@ public final class FearlessStore {
 
     /**
      * Übernimmt die festen Rollen eines geänderten Archiv-Drafts in alle gleichen Spiele laufender oder beendeter Serien
-     * (dieselben zehn Champions, auch mit vertauschten Seiten). Spiele mit schon gleichen Rollen bleiben unberührt.
+     * (dieselben zehn Champions, auch mit vertauschten Seiten). Spiele mit schon gleichen Rollen und gleicher Reihenfolge
+     * bleiben unberührt (die Reihenfolge vom Brett wird mit übernommen).
      *
      * @return Anzahl der geänderten Spiele
      */
     public synchronized int updateRolesMatching(Draft changed) throws IOException {
         load();
         int[] count = {0};
-        java.util.function.UnaryOperator<FearlessSeries> sync = series -> {
+        UnaryOperator<FearlessSeries> sync = series -> {
             FearlessSeries result = series;
             for (Game game : series.games()) {
                 if (DraftArchive.changes(game.draft(), changed) != 0) {
                     continue;
                 }
-                boolean sameSides = game.draft().ally().stream().map(Slot::champion).collect(java.util.stream.Collectors.toSet())
-                        .equals(changed.ally().stream().map(Slot::champion).collect(java.util.stream.Collectors.toSet()));
+                boolean sameSides = game.draft().ally().stream().map(Slot::champion).collect(Collectors.toSet())
+                        .equals(changed.ally().stream().map(Slot::champion).collect(Collectors.toSet()));
                 FearlessSeries updated = sameSides ? result.withGameRoles(game.number(), changed.ally(), changed.enemy())
                         : result.withGameRoles(game.number(), changed.enemy(), changed.ally());
                 if (!updated.games().get(game.number() - 1).draft().equals(game.draft())) {
@@ -325,7 +329,7 @@ public final class FearlessStore {
         return count[0];
     }
 
-    private boolean update(String id, java.util.function.UnaryOperator<FearlessSeries> change) throws IOException {
+    private boolean update(String id, UnaryOperator<FearlessSeries> change) throws IOException {
         load();
         if (active != null && active.id().equals(id)) {
             write(change.apply(active), finished, Integer.MAX_VALUE);
@@ -665,11 +669,14 @@ public final class FearlessStore {
         }
     }
 
-    /** Gespeicherte Bezeichnung, auf die Höchstlänge gekürzt; {@code null}, wenn keine. */
+    /**
+     * Gespeicherte Bezeichnung, auf die Höchstlänge gekürzt; {@code null}, wenn keine. Gezählt wird wie in
+     * {@link FearlessSeries#cleanLabel} nach Codepoints: Emoji zählen einfach und werden nie halbiert.
+     */
     private static String storedLabel(JsonNode node) {
         String label = node.isTextual() ? node.asText() : null;
-        if (label != null && label.length() > FearlessSeries.MAX_LABEL_LENGTH) {
-            label = label.substring(0, FearlessSeries.MAX_LABEL_LENGTH);
+        if (label != null && label.codePointCount(0, label.length()) > FearlessSeries.MAX_LABEL_LENGTH) {
+            label = label.substring(0, label.offsetByCodePoints(0, FearlessSeries.MAX_LABEL_LENGTH));
         }
         return FearlessSeries.cleanLabel(label);
     }

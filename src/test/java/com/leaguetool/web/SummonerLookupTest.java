@@ -1,6 +1,5 @@
 package com.leaguetool.web;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.leaguetool.cache.FileCache;
@@ -10,6 +9,7 @@ import com.leaguetool.data.riot.Platform;
 import com.leaguetool.data.riot.RateLimiter;
 import com.leaguetool.data.riot.RiotApiClient;
 import com.leaguetool.testutil.FakeHttpFetcher;
+import com.leaguetool.testutil.Json;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -39,7 +39,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SummonerLookupTest {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
     private static final String EUROPE = "https://europe.api.riotgames.com";
     private static final String MATCHES = EUROPE + "/lol/match/v5/matches/";
     private static final String IDS = MATCHES + "by-puuid/p1/ids";
@@ -71,12 +70,12 @@ class SummonerLookupTest {
     }
 
     private void respondIds(int start, int count, String... ids) throws Exception {
-        http.respond(IDS + "?start=" + start + "&count=" + count, JSON.writeValueAsString(ids));
+        http.respond(IDS + "?start=" + start + "&count=" + count, Json.MAPPER.writeValueAsString(ids));
     }
 
     /** MatchDto mit p1 und {@code teammates} in Team 100, vier Gegnern in Team 200. */
     private static String match(String id, boolean win, int seconds, String... teammates) throws Exception {
-        ObjectNode info = JSON.createObjectNode().put("queueId", 420).put("gameMode", "CLASSIC").put("gameDuration", seconds)
+        ObjectNode info = Json.MAPPER.createObjectNode().put("queueId", 420).put("gameMode", "CLASSIC").put("gameDuration", seconds)
                 .put("gameCreation", 1_700_000_000_000L + id.hashCode()).put("gameEndTimestamp", 1_700_000_000_000L);
         ArrayNode participants = info.putArray("participants");
         participants.addObject().put("puuid", "p1").put("teamId", 100).put("championId", 103).put("championName", "Ahri")
@@ -88,9 +87,9 @@ class SummonerLookupTest {
         for (int i = 0; i < 4; i++) {
             participants.addObject().put("puuid", "foe-" + i).put("teamId", 200).put("riotIdGameName", "Foe").put("riotIdTagline", "X");
         }
-        ObjectNode root = JSON.createObjectNode();
+        ObjectNode root = Json.MAPPER.createObjectNode();
         root.set("info", info);
-        return JSON.writeValueAsString(root);
+        return Json.MAPPER.writeValueAsString(root);
     }
 
     private long requests(String suffix) {
@@ -206,14 +205,14 @@ class SummonerLookupTest {
         respondIds(0, 3, "L1", "L2", "L3");
         for (String id : List.of("L1", "L2", "L3")) {
             // Alter Cache: alle zehn Teilnehmer ohne teamId und Riot-ID, Team 100 zuerst.
-            ObjectNode info = JSON.createObjectNode().put("queueId", 420).put("gameDuration", 1800)
+            ObjectNode info = Json.MAPPER.createObjectNode().put("queueId", 420).put("gameDuration", 1800)
                     .put("gameEndTimestamp", 1L).put("gameCreation", 1L);
             ArrayNode participants = info.putArray("participants");
             for (int i = 0; i < 10; i++) {
                 String puuid = i == 2 ? "p1" : i == 4 ? "old-duo" : id + "-" + i;
                 participants.addObject().put("puuid", puuid).put("win", true);
             }
-            cache().writeText(FileCache.GLOBAL, SummonerHistory.LEGACY_PREFIX + id + ".json", JSON.writeValueAsString(info));
+            cache().writeText(FileCache.GLOBAL, SummonerHistory.LEGACY_PREFIX + id + ".json", Json.MAPPER.writeValueAsString(info));
         }
         http.respond(EUROPE + "/riot/account/v1/accounts/by-puuid/old-duo", "{\"puuid\":\"old-duo\",\"gameName\":\"Alt\",\"tagLine\":\"DE\"}");
 
@@ -230,7 +229,7 @@ class SummonerLookupTest {
 
     /** Volles 5-gegen-5-Match: p1 Ahri (Mid, Team 100) gegen Talon (Mid, Team 200), dazu je vier weitere Spieler. */
     private static String fullMatch(boolean win) throws Exception {
-        ObjectNode info = JSON.createObjectNode().put("queueId", 420).put("gameMode", "CLASSIC").put("gameDuration", 1800)
+        ObjectNode info = Json.MAPPER.createObjectNode().put("queueId", 420).put("gameMode", "CLASSIC").put("gameDuration", 1800)
                 .put("gameCreation", 1_700_000_000_000L).put("gameEndTimestamp", 1_700_001_800_000L);
         ArrayNode participants = info.putArray("participants");
         ObjectNode own = participants.addObject().put("puuid", "p1").put("teamId", 100).put("teamPosition", "MIDDLE")
@@ -250,9 +249,9 @@ class SummonerLookupTest {
             participants.addObject().put("puuid", "foe-" + i).put("teamId", 200).put("teamPosition", positions[i])
                     .put("championId", 20 + i);
         }
-        ObjectNode root = JSON.createObjectNode();
+        ObjectNode root = Json.MAPPER.createObjectNode();
         root.set("info", info);
-        return JSON.writeValueAsString(root);
+        return Json.MAPPER.writeValueAsString(root);
     }
 
     @Test
@@ -282,7 +281,7 @@ class SummonerLookupTest {
         http.respond(MATCHES + "F1", fullMatch(true));
         // Historie im alten Format: Match ohne Schema, Lane-Gegner und Details.
         SummonerHistory old = new SummonerHistory("p1");
-        old.add("F1", JSON.readTree(fullMatch(true)).path("info"), 1);
+        old.add("F1", Json.MAPPER.readTree(fullMatch(true)).path("info"), 1);
         cache().writeBytes(FileCache.GLOBAL, SummonerHistory.cacheKey("p1"), old.changedGzip());
 
         Map<String, Object> first = lookup().lookup("Ich#EUW", 1);
@@ -294,7 +293,7 @@ class SummonerLookupTest {
 
     @Test
     void allMasteriesKeepGradesAndProgress() throws Exception {
-        var rows = SummonerLookup.mastery(JSON.readTree("[{\"championId\":412,\"championLevel\":20,\"championPoints\":236876,"
+        var rows = SummonerLookup.mastery(Json.MAPPER.readTree("[{\"championId\":412,\"championLevel\":20,\"championPoints\":236876,"
                 + "\"lastPlayTime\":1,\"championPointsSinceLastLevel\":51276,\"championPointsUntilNextLevel\":-40276,"
                 + "\"milestoneGrades\":[\"A-\",\"S\"],\"championSeasonMilestone\":2,"
                 + "\"nextSeasonMilestone\":{\"requireGradeCounts\":{\"A-\":1},\"rewardMarks\":1}}]"));
@@ -325,7 +324,7 @@ class SummonerLookupTest {
     private void storeHistory(String puuid, Map<String, String> matches) throws Exception {
         SummonerHistory history = new SummonerHistory(puuid);
         for (Map.Entry<String, String> e : matches.entrySet()) {
-            assertTrue(history.add(e.getKey(), JSON.readTree(e.getValue().replace("\"p1\"", "\"" + puuid + "\"")).path("info")));
+            assertTrue(history.add(e.getKey(), Json.MAPPER.readTree(e.getValue().replace("\"p1\"", "\"" + puuid + "\"")).path("info")));
         }
         cache().writeBytes(FileCache.GLOBAL, SummonerHistory.cacheKey(puuid), history.changedGzip());
     }
@@ -517,7 +516,7 @@ class SummonerLookupTest {
 
     @Test
     void durationIsNormalizedToSeconds() {
-        ObjectNode info = new ObjectMapper().createObjectNode();
+        ObjectNode info = Json.MAPPER.createObjectNode();
         assertEquals(-1, SummonerLookup.durationSeconds(info));
         info.put("gameDuration", 1_500_000);
         assertEquals(1500, SummonerLookup.durationSeconds(info));
@@ -547,8 +546,8 @@ class SummonerLookupTest {
 
     @Test
     void practiceToolQueueIsExcluded() {
-        assertEquals(true, SummonerLookup.isExcluded(3140));
-        assertEquals(false, SummonerLookup.isExcluded(420));
+        assertTrue(SummonerLookup.isExcluded(3140));
+        assertFalse(SummonerLookup.isExcluded(420));
     }
 
     @Test

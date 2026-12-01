@@ -1,7 +1,6 @@
 package com.leaguetool.data.lolalytics;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.leaguetool.testutil.Json;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -144,12 +143,8 @@ public final class LolalyticsPages {
         }
 
         String html() {
-            try {
-                String json = new ObjectMapper().writeValueAsString(Map.of("objs", objects));
-                return "<html><script type=\"qwik/json\">" + json + "</script></html>";
-            } catch (JsonProcessingException e) {
-                throw new IllegalStateException(e);
-            }
+            String json = Json.write(Map.of("objs", objects));
+            return "<html><script type=\"qwik/json\">" + json + "</script></html>";
         }
     }
 }

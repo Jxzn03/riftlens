@@ -1,7 +1,7 @@
 // Ansicht "Champions": sortierbare Liste und Detail mit Werten, Wiki-Vergleich, Build und Match-Statistik.
 import { html, useMemo, useEffect, useState, useCallback } from '/vendor/htm-preact.js';
 import {
-  useStore, useViewState, useFetch, useStatsUrl, useSourceLabel, useDeferredUrl, useWinRateClass, select, go, normalize,
+  useStore, useViewState, useFetch, useStatsUrl, useSourceLabel, useDeferredUrl, useWinRateClass, select, go, normalize, matchesChampion, number,
   sortRows, activeSort, percent, setPref, useChampionRole, useChampionStatsUrl,
   useBuildQuery, useBuildItems, runePageRunes, importRunePage, useFavorites, gamePatch,
 } from './core.js';
@@ -25,7 +25,7 @@ const WR_DECIMALS = 2;
 const ciText = (stats, decimals) => `(KI ${(stats.lower * 100).toFixed(decimals)}–${percent(stats.upper, decimals)})`;
 const winRateText = (stats, decimals = 1) => `${percent(stats.winRate, decimals)} ${ciText(stats, decimals)}`;
 const summary = (line, decimals = 1) =>
-  `${winRateText(line, decimals)} WR · ${percent(line.pickRate)} PR · ${line.games.toLocaleString('de-DE')} Spiele`;
+  `${winRateText(line, decimals)} WR · ${percent(line.pickRate)} PR · ${number(line.games)} Spiele`;
 /** Wartezeit, bevor eine Champion-Seite bei Lolalytics angefragt wird (Durchklicken der Liste). */
 const REPORT_DELAY = 350;
 
@@ -47,7 +47,7 @@ const NAME_COLUMN = {
 };
 
 const banRate = (r) => (r.stats ? r.stats.banRate : null);
-const gamesCell = (r) => (stat(r, 'games') === null ? html`<span class="muted">–</span>` : stat(r, 'games').toLocaleString('de-DE'));
+const gamesCell = (r) => (stat(r, 'games') === null ? html`<span class="muted">–</span>` : number(stat(r, 'games')));
 
 function rateColumns(tips) {
   return [
@@ -127,7 +127,7 @@ export function ChampionsView({ id }) {
     const q = normalize(view.q);
     const filtered = rows.filter((r) => (!hideRarePicks || playedEnoughOnRole(r))
       && (!favoritesOnly || favorites.has(r.c.key))
-      && (!q || r.c.name.toLowerCase().includes(q) || r.c.id.toLowerCase().includes(q)));
+      && (!q || matchesChampion(r.c, q)));
     return sortRows(filtered, columns, sort);
   }, [rows, view.q, sort.key, sort.dir, columns, hideRarePicks, favoritesOnly, favorites]);
 
@@ -288,7 +288,7 @@ function BuildValues({ levels, level, build, data }) {
     ${build.length === 0 && !levels.runeCount
       ? html`<p class="muted">Kein Build – in der Ansicht Items Gegenstände zum Build-Rechner hinzufügen und unter Runen eine Runenseite wählen.</p>`
       : html`<div class="build-strip"><${ItemIcons} data=${data} ids=${build} size=${32} /><${RuneIcons} data=${data} ids=${runes} size=${28} />
-          <span class="muted">${levels.itemCount} Items (${levels.gold.toLocaleString('de-DE')} Gold), ${runeText}, Level ${level}. Mit dauerhaften prozentualen Item-Effekten (z. B. Rabadon's), ohne sonstige Passiven.</span></div>
+          <span class="muted">${levels.itemCount} Items (${number(levels.gold)} Gold), ${runeText}, Level ${level}. Mit dauerhaften prozentualen Item-Effekten (z. B. Rabadon's), ohne sonstige Passiven.</span></div>
         <${StatTable} head=${['Wert', 'Gesamt', 'davon Bonus']} rows=${levels.finals[level - 1]}
           cells=${(r) => [r.label, html`<strong>${r.total}</strong>`, r.bonus]} />
         ${data.itemPassives ? html`<${PassiveStatus} info=${data.itemPassives} />` : null}`}
@@ -328,8 +328,9 @@ function dimClass(line) {
   return '';
 }
 
-/** Rangliste: beste nach Bayes-Untergrenze, sonst häufigste. */
 /**
+ * Rangliste: beste nach Bayes-Untergrenze, sonst häufigste.
+ *
  * @param withMostPlayed zeigt immer vier verschiedene Einträge in der Reihenfolge der Rangliste, kompakt im selben Platz;
  *                       der meistgespielte ist immer dabei und markiert: an seinem Rang, wenn er unter den ersten vier
  *                       steht, sonst statt des vierten (Backend liefert dafür vier); die Zeilen verteilen sich auf die Höhe des Nachbarn (bündig mit „Items nach dem
@@ -353,7 +354,7 @@ function Ranking({ title, tip, ranking, render, children, withMostPlayed = false
     <div class="rank-key">${render(line.key)}${label ? html`<${Tag} kind="soft">${label}<//>` : null}${line.snowball && !columns ? html`<span data-tip=${advancedTips ? SNOWBALL_TIP : undefined}><${Tag} kind="soft">Snowballing<//></span>` : null}</div>
     <div class="rank-stats" data-tip=${advancedTips ? summary(line, WR_DECIMALS) : undefined}>
       <span class=${line.belowMin || line.snowball ? '' : winRateClass(line.winRate)}>${percent(line.winRate, WR_DECIMALS)}</span>
-      <small>${percent(line.pickRate)} PR · ${line.snowball && columns ? 'Snowballing' : `${line.games.toLocaleString('de-DE')}${columns ? '' : ' Spiele'}`}</small>
+      <small>${percent(line.pickRate)} PR · ${line.snowball && columns ? 'Snowballing' : `${number(line.games)}${columns ? '' : ' Spiele'}`}</small>
     </div>
   </div>`;
   return html`<div class=${`ranking ${withMostPlayed ? 'compact' : ''} ${columns ? 'columns' : ''}`}>
@@ -441,7 +442,7 @@ const RUNE_PAGE_TIP = 'Lolalytics liefert je Runenseite nur Winrate und Spiele d
 function runeDetails(page) {
   const details = {};
   for (const s of page.runeStats || []) {
-    details[s.id] = `${percent(s.winRate, WR_DECIMALS)} WR · ${s.games.toLocaleString('de-DE')} Spiele`;
+    details[s.id] = `${percent(s.winRate, WR_DECIMALS)} WR · ${number(s.games)} Spiele`;
   }
   return details;
 }
@@ -505,8 +506,8 @@ function derivedNote(ranking, advancedTips) {
 const LATE_ITEMS_TIP = 'Häufigste Items auf den Itemplätzen 3 bis 5 laut Lolalytics, Boots zählen nicht mit. Spiele und Winrate sind über alle drei Plätze zusammengerechnet, die Winrate nach Spielen gewichtet. Die Liste gilt über alle Spiele, nicht für einen bestimmten Core-Build. Winrates späterer Itemplätze sind überhöht, weil vor allem gut laufende Spiele so weit kommen.';
 
 function lateItemTip(line) {
-  const slots = line.slots.map((s) => `Itemplatz ${s.slot}: ${s.games.toLocaleString('de-DE')}`).join(' · ');
-  return `${percent(line.winRate, WR_DECIMALS)} WR · ${line.games.toLocaleString('de-DE')} Spiele (${slots})`;
+  const slots = line.slots.map((s) => `Itemplatz ${s.slot}: ${number(s.games)}`).join(' · ');
+  return `${percent(line.winRate, WR_DECIMALS)} WR · ${number(line.games)} Spiele (${slots})`;
 }
 
 /** Eigener Eintrag: Lolalytics kennt nur Builds mit 3 Items, danach gibt es Listen je Itemplatz. */
@@ -540,7 +541,7 @@ function MatchReport({ champion, report, data }) {
     const starterItems = (ids) => html`<${ItemIcons} data=${data} ids=${ids} size=${24} />`;
     body = html`
       <div class="report-head">
-        <div class="kpi"><strong>${r.games.toLocaleString('de-DE')}</strong><span>Spiele</span></div>
+        <div class="kpi"><strong>${number(r.games)}</strong><span>Spiele</span></div>
         <div class="kpi"><strong class=${winRateClass(r.winRate)}>${percent(r.winRate, WR_DECIMALS)}</strong><span>${ciText(r, WR_DECIMALS)}</span></div>
         <div class="kpi"><strong>${percent(r.pickRate)}</strong><span>Pickrate</span></div>
         <div class="kpi"><strong>${percent(r.banRate)}</strong><span>Banrate</span></div>
@@ -563,7 +564,7 @@ function MatchReport({ champion, report, data }) {
   }
   // Mindest-Stichprobe der Ranglisten (Bayes-Grenze) steht ohne Erklärung neben dem Zeitraum.
   const minGames = report.data && report.data.minGames;
-  return html`<${Card} title="Match-Statistik" aside=${html`${minGames ? html`<span class="muted">≥ ${minGames.toLocaleString('de-DE')} Spiele</span>` : null}<span class="muted">${sourceLabel}</span>`}>${body}<//>`;
+  return html`<${Card} title="Match-Statistik" aside=${html`${minGames ? html`<span class="muted">≥ ${number(minGames)} Spiele</span>` : null}<span class="muted">${sourceLabel}</span>`}>${body}<//>`;
 }
 
 function StatsTab({ champion, report, data }) {
@@ -626,8 +627,8 @@ const listValue = (line) => (line.pick == null ? line.winRate : line.pick);
 
 function counterLineTip(line) {
   return line.pick == null
-    ? `${percent(line.winRate, WR_DECIMALS)} WR · ${line.games.toLocaleString('de-DE')} Spiele (ohne Deltas nach Winrate sortiert)`
-    : `Pick-WR ${percent(line.pick, WR_DECIMALS)} · WR ${percent(line.winRate, WR_DECIMALS)} · Bewertung ${line.rating > 0 ? '+' : ''}${(line.rating * 100).toFixed(2)} · ${line.games.toLocaleString('de-DE')} Spiele`;
+    ? `${percent(line.winRate, WR_DECIMALS)} WR · ${number(line.games)} Spiele (ohne Deltas nach Winrate sortiert)`
+    : `Pick-WR ${percent(line.pick, WR_DECIMALS)} · WR ${percent(line.winRate, WR_DECIMALS)} · Bewertung ${line.rating > 0 ? '+' : ''}${(line.rating * 100).toFixed(2)} · ${number(line.games)} Spiele`;
 }
 
 function CounterList({ title, tip, lines, data }) {
@@ -639,7 +640,7 @@ function CounterList({ title, tip, lines, data }) {
       <div class="rank-key"><${CounterChampion} data=${data} championKey=${line.champion} /></div>
       <div class="rank-stats" data-tip=${advancedTips ? counterLineTip(line) : undefined}>
         <span class=${winRateClass(listValue(line))}>${percent(listValue(line), WR_DECIMALS)}</span>
-        <small>${line.games.toLocaleString('de-DE')} Spiele</small>
+        <small>${number(line.games)} Spiele</small>
       </div>
     </div>`)}
   </div>`;
@@ -673,7 +674,7 @@ function DeltaRanking({ name, lines, data, damping }) {
         html`<span class=${winRateClass(line.winRate)}>${percent(line.winRate, WR_DECIMALS)}</span>`,
         line.pick === null ? html`<span class="muted">–</span>` : html`<strong class=${winRateClass(line.pick)}>${percent(line.pick, WR_DECIMALS)}</strong>`,
         signedPoints(line.delta1), signedPoints(line.delta2), html`<strong>${signedPoints(line.rating)}</strong>`,
-        line.games.toLocaleString('de-DE'),
+        number(line.games),
       ])} />`;
   }
   return html`<div class="ranking counter-delta">
@@ -689,7 +690,7 @@ function DeltaRanking({ name, lines, data, damping }) {
  * nur die (gespiegelte) Winrate laut Daten, die eigene Bewertung steht ausschließlich im Eintrag Advanced Stats.
  */
 function Counters({ champion, counters, data, source }) {
-  return html`<${Card} title=${`Counters gegen ${champion.name}`} aside=${html`<span class="muted">${source} · Picks ${counters.lane} · ab ${counters.minGames.toLocaleString('de-DE')} Spielen</span>`}>
+  return html`<${Card} title=${`Counters gegen ${champion.name}`} aside=${html`<span class="muted">${source} · Picks ${counters.lane} · ab ${number(counters.minGames)} Spielen</span>`}>
     <div class="rankings">
       <${CounterList} title="Beste Picks dagegen" tip=${`Höchste Pick-WR gegen ${champion.name}: Erwartung aus der Stärke beider Champions plus Bewertung (gedämpfter Matchup-Effekt). Trifft die besten Picks auf neuen Spielen besser als die rohe Winrate.`} lines=${counters.best} data=${data} />
       <${CounterList} title="Schlechteste Picks dagegen" tip=${`Niedrigste Pick-WR gegen ${champion.name}, gleiche Rechnung wie bei den besten Picks.`} lines=${counters.worst} data=${data} />
@@ -732,7 +733,7 @@ function BlindPick({ name, blind, data, lane }) {
       <span class="blind-pick-counters">
         ${blind.counters.map((c) => {
           const champion = data.championByKey.get(c.champion);
-          return html`<span key=${c.champion} class="blind-pick-counter" data-tip=${`${champion?.name || c.champion}: ${points(c.effect)} Punkte für ${name} (gedämpft), ${c.games.toLocaleString('de-DE')} Spiele`}>
+          return html`<span key=${c.champion} class="blind-pick-counter" data-tip=${`${champion?.name || c.champion}: ${points(c.effect)} Punkte für ${name} (gedämpft), ${number(c.games)} Spiele`}>
             ${champion ? html`<${Img} src=${champion.icon} size=${24} cls="round" />` : null}<b class=${c.effect < 0 ? 'bad' : 'good'}>${points(c.effect)}</b>
           </span>`;
         })}

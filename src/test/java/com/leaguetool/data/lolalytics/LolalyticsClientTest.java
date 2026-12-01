@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -70,6 +71,70 @@ class LolalyticsClientTest {
             for (int i = 1; i < starts.size(); i++) {
                 long gapMs = (starts.get(i) - starts.get(i - 1)) / 1_000_000;
                 assertTrue(gapMs >= INTERVAL.toMillis() - 5, "Abstand " + i + ": " + gapMs + " ms");
+            }
+        }
+    }
+
+    @Test
+    void staleEntryIsReturnedAtOnceWhileAnotherRequestIsThrottled() throws Exception {
+        Duration interval = Duration.ofMillis(1000);
+        List<Long> starts = new ArrayList<>();
+        FakeHttpFetcher fake = new FakeHttpFetcher();
+        for (String slug : List.of("ahri", "zed")) {
+            fake.respond(buildUrl(slug), LolalyticsPages.build());
+        }
+        com.leaguetool.data.http.HttpFetcher timed = (url, headers) -> {
+            synchronized (starts) {
+                starts.add(System.nanoTime());
+            }
+            return fake.get(url, headers);
+        };
+        FileCache cache = new FileCache(tmp);
+        LolalyticsClient client = new LolalyticsClient(timed, cache, interval);
+        client.build("zed", "emerald_plus", null, LolalyticsPeriod.LAST_30_DAYS);
+        Files.setLastModifiedTime(cache.pathFor(FileCache.GLOBAL, "lolalytics/build_v4_zed_emerald_plus_main_30d.json"),
+                FileTime.from(Instant.now().minus(Duration.ofDays(2))));
+
+        // Ahri wartet in der Drosselung auf den nächsten Platz (eine Sekunde nach Zed).
+        Thread waiting = Thread.ofPlatform().daemon().start(() -> {
+            try {
+                client.build("ahri", "emerald_plus", null, LolalyticsPeriod.LAST_30_DAYS);
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        });
+        // Drosselung und Einplanung nutzen nicht den Monitor des Clients: Auch wenn ihn jemand hält, wartet keiner.
+        java.util.concurrent.CountDownLatch held = new java.util.concurrent.CountDownLatch(1);
+        Thread holder = Thread.ofPlatform().daemon().start(() -> {
+            synchronized (client) {
+                held.countDown();
+                try {
+                    Thread.sleep(interval.toMillis() * 2);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        });
+        held.await();
+        Thread.sleep(100);
+
+        long before = System.nanoTime();
+        assertTrue(client.build("zed", "emerald_plus", null, LolalyticsPeriod.LAST_30_DAYS, true) != null);
+        long tookMs = (System.nanoTime() - before) / 1_000_000;
+        assertTrue(tookMs < interval.toMillis() / 2, "veralteter Eintrag kam erst nach " + tookMs + " ms");
+
+        waiting.join(10_000);
+        Instant deadline = Instant.now().plusSeconds(10);
+        while (fake.requests().size() < 3 && Instant.now().isBefore(deadline)) {
+            Thread.sleep(20);
+        }
+        holder.interrupt();
+        // Abrufzahl und Abstand bleiben: Zed, Ahri (wartend), dann die Erneuerung von Zed.
+        assertEquals(List.of(buildUrl("zed"), buildUrl("ahri"), buildUrl("zed")), fake.requests());
+        synchronized (starts) {
+            for (int i = 1; i < starts.size(); i++) {
+                long gapMs = (starts.get(i) - starts.get(i - 1)) / 1_000_000;
+                assertTrue(gapMs >= interval.toMillis() - 5, "Abstand " + i + ": " + gapMs + " ms");
             }
         }
     }
@@ -147,8 +212,8 @@ class LolalyticsClientTest {
     void lanesAreTheFiveRoles() {
         assertTrue(LolalyticsClient.isLane("middle"));
         assertTrue(LolalyticsClient.isLane("support"));
-        assertEquals(false, LolalyticsClient.isLane("all"));
-        assertEquals(false, LolalyticsClient.isLane(""));
-        assertEquals(false, LolalyticsClient.isLane(null));
+        assertFalse(LolalyticsClient.isLane("all"));
+        assertFalse(LolalyticsClient.isLane(""));
+        assertFalse(LolalyticsClient.isLane(null));
     }
 }

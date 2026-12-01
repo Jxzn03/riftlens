@@ -19,6 +19,15 @@ function createStore(initial) {
   };
 }
 
+/**
+ * Leere Runenseite: Primärbaum mit Keystone und drei Reihen, Sekundärbaum mit zwei Runen aus verschiedenen Reihen,
+ * drei Shards und Stapel/Schalter je Rune (Werte siehe calc.RuneEffects).
+ */
+export const EMPTY_RUNE_PAGE = Object.freeze({
+  primary: null, keystone: null, rows: [null, null, null], secondary: null, secondaryRunes: [],
+  shards: [null, null, null], stacks: {},
+});
+
 export const store = createStore({
   data: null,
   bootError: null,
@@ -37,19 +46,22 @@ export const store = createStore({
   buildChampion: null, // Champion-Key, auf den der Build angewendet wird (bestimmt die Rolle)
   buildRole: '', // zuletzt angewendete Rolle des Build-Champions (setzt den Modus)
   buildAuto: { known: true, role: '' }, // automatische Rolle des Build-Champions aus dem Cache (BuildRoleSync)
-  runePage: null, // wird unten mit EMPTY_RUNE_PAGE belegt
+  runePage: EMPTY_RUNE_PAGE,
   split: {},
   prefs: { level: 1, haste: 0, previewLevel: 11, advancedTips: false },
   favorites: [], // Champion-Keys des eigenen Pools, nur lokal gespeichert
   favoriteInfo: {}, // je Favorit (Champion-Key) feste Rollen, „Üben“ und „Off-Meta“, nur lokal gespeichert
   avoid: [], // Marvins-Liste: Champion-Keys, die man besser nicht spielt (Draft-Optionen), nur lokal gespeichert
   views: {},
-  meta: null,
   busy: 0,
   status: '',
   dialog: null,
+  confirm: null, // offene Rückfrage von `confirmDialog` (ui.js)
   palette: false,
   connected: true,
+  lcu: null, // Stand des Client-Abgleichs (`/api/lcu`, Ereignis `lcu`)
+  window: null, // Fensterlage, gesetzt von trackWindow
+  // draftDetailsOpen, draftOverviewOpen, draftFearlessLocksOpen fehlen bewusst: draft.js unterscheidet undefined (Standard) von false.
   toast: null,
   update: null, // Stand der Update-Prüfung (`/api/update`)
   releaseNotes: null, // geöffnete Versionshinweise: { mode: 'new' | 'history', current, releases }
@@ -555,7 +567,9 @@ export function loadData(minVersion = 0) {
   wantedVersion = 0;
   bootstrapLoad = loadBootstrap().finally(() => {
     bootstrapLoad = null;
-    if (wantedVersion > (store.get().data?.version ?? -1)) {
+    // Nur nachladen, wenn während des Ladens eine neuere Version gemeldet wurde. Ohne Meldung (0) nie: Sonst liefe nach
+    // einem fehlgeschlagenen Laden (keine Daten) eine Endlosschleife von Anfragen an.
+    if (wantedVersion > 0 && wantedVersion > (store.get().data?.version ?? 0)) {
       loadData(wantedVersion);
     }
   });
@@ -872,16 +886,7 @@ export function moveInBuild(from, to) {
 }
 
 // ------------------------------------------------------------------ Runenseite des Build-Rechners
-
-/**
- * Leere Runenseite: Primärbaum mit Keystone und drei Reihen, Sekundärbaum mit zwei Runen aus verschiedenen Reihen,
- * drei Shards und Stapel/Schalter je Rune (Werte siehe calc.RuneEffects).
- */
-export const EMPTY_RUNE_PAGE = Object.freeze({
-  primary: null, keystone: null, rows: [null, null, null], secondary: null, secondaryRunes: [],
-  shards: [null, null, null], stacks: {},
-});
-store.set({ runePage: EMPTY_RUNE_PAGE });
+// Leere Seite: EMPTY_RUNE_PAGE (oben beim Store).
 
 export function setRunePage(patch) {
   store.set({ runePage: { ...store.get().runePage, ...patch } });
@@ -1312,10 +1317,19 @@ export function percent(fraction, decimals = 1) {
   return fraction === null || fraction === undefined || Number.isNaN(fraction) ? '–' : `${(fraction * 100).toFixed(decimals)} %`;
 }
 
+/** Zahl im deutschen Format (Tausenderpunkt, höchstens drei Nachkommastellen), z. B. 12.345; mit Optionen direkt `toLocaleString`. */
+export function number(value) {
+  return value.toLocaleString('de-DE');
+}
+
 export function normalize(text) {
   return (text || '').trim().toLowerCase();
 }
 
+/** Namenssuche der Champion-Listen: Name oder ID enthält die Anfrage (schon mit `normalize` aufbereitet). */
+export function matchesChampion(champion, query) {
+  return champion.name.toLowerCase().includes(query) || champion.id.toLowerCase().includes(query);
+}
 const collator = new Intl.Collator('de', { sensitivity: 'base', numeric: true });
 
 /** Die Sortierung, falls ihre Spalte in dieser Ansicht existiert, sonst nach Name. */

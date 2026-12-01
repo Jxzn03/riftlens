@@ -210,7 +210,6 @@ class ChampionBuildCalculatorTest {
         assertEquals(480, f.abilityHaste(AbilitySlot.Q, false), EPS);
         assertEquals(500, f.abilityHaste(AbilitySlot.R, false), EPS, "Ability + Ultimate Haste zusammen gekappt");
         assertEquals(20, f.summonerSpellHaste(), EPS);
-        assertEquals(300 * 100.0 / 120, f.summonerSpellCooldown(300), EPS, "Flash: 300 s mit 20 Summoner Spell Haste");
     }
 
     @Test
@@ -286,7 +285,6 @@ class ChampionBuildCalculatorTest {
         FinalStats f = ChampionBuildCalculator.compute(AHRI, 1, StatBlock.of(StatType.ABILITY_HASTE, 100));
         assertEquals(100, f.abilityHaste(), EPS);
         assertEquals(0.5, f.cooldownReduction(), EPS);
-        assertEquals(5, f.cooldown(10), EPS);
     }
 
     @Test

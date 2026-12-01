@@ -18,22 +18,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CalcReviewRegressionTest {
 
     @Test
-    void scalingParsesOfPrefixNbspAndParentheses() {
-        assertEquals(Optional.of(new Scaling(0.08, ScalingStat.MAX_HEALTH)), Scaling.parse("8% of maximum health"));
-        assertEquals(Optional.of(new Scaling(0.5, ScalingStat.AP)), Scaling.parse("50 % AP"));
-        assertEquals(Optional.of(new Scaling(0.6, ScalingStat.BONUS_AD)), Scaling.parse("(+  60% bonus AD)"));
+    void scalingStatParsesPrefixAndParentheses() {
         assertEquals(Optional.of(ScalingStat.BONUS_AD), ScalingStat.parse("(bonus AD)"));
         assertEquals(Optional.of(ScalingStat.AP), ScalingStat.parse("of AP"));
-    }
-
-    @Test
-    void levelScalingUsesRawValuePerLevel() {
-        Optional<Scaling> perLevel = Scaling.parse("10 per level");
-        assertEquals(Optional.of(new Scaling(10, ScalingStat.LEVEL)), perLevel);
-        DamageInput input = new DamageInput(1, 18, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-        assertEquals(180.0, perLevel.orElseThrow().contribution(input), 1e-9);
-        assertTrue(Scaling.parse("10% per level").isEmpty(), "Prozent pro Level ist mehrdeutig");
-        assertTrue(Scaling.parse("10 AP").isEmpty(), "ohne % keine Ratio");
     }
 
     @Test

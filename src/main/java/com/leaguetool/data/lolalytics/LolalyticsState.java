@@ -39,6 +39,14 @@ final class LolalyticsState {
     /** Tier-Nummer des Seitenzustands → Anzeige; 0 = ohne Tier. */
     private static final List<String> TIERS = List.of("", "S+", "S", "S-", "A+", "A", "A-", "B+", "B", "B-", "C+", "C",
             "C-", "D+", "D", "D-");
+    /** Listen der Champion-Seite, die in den Cache übernommen werden (je höchstens {@link #MAX_ENTRIES} Einträge). */
+    private static final List<String> BUILD_LISTS = List.of("startSet", "builtBootSet3", "boots", "skillOrder", "skill6",
+            "skill15", "spells");
+    /**
+     * Itemplätze (Boots zählen nicht mit): 1–2 für „Erstes/Zweites Item“, 3–5 für „Items nach dem Core-Build“. Optional,
+     * damit eine geänderte Seite nur diese Anzeige kostet; ältere Cache-Einträge ohne 1–2 bleiben gültig.
+     */
+    private static final List<Integer> ITEM_SLOTS = List.of(1, 2, 3, 4, 5);
 
     private LolalyticsState() {
     }
@@ -90,14 +98,6 @@ final class LolalyticsState {
     }
 
     // ------------------------------------------------------------------ Champion-Seite
-
-    private static final List<String> BUILD_LISTS = List.of("startSet", "builtBootSet3", "boots", "skillOrder", "skill6",
-            "skill15", "spells");
-    /**
-     * Itemplätze (Boots zählen nicht mit): 1–2 für „Erstes/Zweites Item“, 3–5 für „Items nach dem Core-Build“. Optional,
-     * damit eine geänderte Seite nur diese Anzeige kostet; ältere Cache-Einträge ohne 1–2 bleiben gültig.
-     */
-    private static final List<Integer> ITEM_SLOTS = List.of(1, 2, 3, 4, 5);
 
     static String extractBuild(String html) throws IOException {
         JsonNode objects = objects(html);
@@ -337,15 +337,25 @@ final class LolalyticsState {
         throw new IOException("Lolalytics: erwartete Daten nicht gefunden (Seite geändert?): " + String.join(", ", fields));
     }
 
-    private static JsonNode resolve(JsonNode objects, JsonNode reference, int depth) {
-        if (reference == null || !reference.isTextual() || depth > MAX_DEPTH) {
-            return reference == null || depth > MAX_DEPTH ? NullNode.getInstance() : reference;
+    private static JsonNode resolve(JsonNode objects, JsonNode reference, int depth) throws IOException {
+        if (reference == null || depth > MAX_DEPTH) {
+            return NullNode.getInstance();
+        }
+        if (!reference.isTextual()) {
+            return reference;
         }
         Matcher m = REFERENCE.matcher(reference.textValue());
         if (!m.lookingAt()) {
             return reference;
         }
-        JsonNode target = objects.path(Integer.parseInt(m.group(), 36));
+        int index;
+        try {
+            index = Integer.parseInt(m.group(), 36);
+        } catch (NumberFormatException e) {
+            // Zu langer Verweis (über den int-Bereich): Aufbau passt nicht mehr, klare Meldung statt Laufzeitfehler.
+            throw new IOException("Lolalytics: ungültiger Verweis im Seitenzustand (Seite geändert?): " + abbreviate(m.group()), e);
+        }
+        JsonNode target = objects.path(index);
         if (target.isObject()) {
             ObjectNode copy = JsonNodeFactory.instance.objectNode();
             for (Map.Entry<String, JsonNode> e : target.properties()) {
@@ -355,9 +365,16 @@ final class LolalyticsState {
         }
         if (target.isArray()) {
             ArrayNode copy = JsonNodeFactory.instance.arrayNode();
-            target.forEach(v -> copy.add(resolve(objects, v, depth + 1)));
+            for (JsonNode v : target) {
+                copy.add(resolve(objects, v, depth + 1));
+            }
             return copy;
         }
         return target.isMissingNode() ? NullNode.getInstance() : target;
+    }
+
+    /** Kürzt einen Wert für die Fehlermeldung, damit kein langer Seitentext darin landet. */
+    private static String abbreviate(String value) {
+        return value.length() <= 20 ? value : value.substring(0, 20) + "…";
     }
 }

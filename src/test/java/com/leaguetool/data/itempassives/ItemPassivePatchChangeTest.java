@@ -1,7 +1,6 @@
 package com.leaguetool.data.itempassives;
 
 import com.leaguetool.data.UpdateReport;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.leaguetool.cache.FileCache;
 import com.leaguetool.calc.BuildCalculator;
 import com.leaguetool.calc.ItemPassive;
@@ -9,6 +8,7 @@ import com.leaguetool.calc.ItemPassives;
 import com.leaguetool.calc.StatType;
 import com.leaguetool.data.GameData;
 import com.leaguetool.data.wiki.WikiClient;
+import com.leaguetool.data.wiki.WikiTestPages;
 import com.leaguetool.model.Item;
 import com.leaguetool.model.ItemGold;
 import com.leaguetool.testutil.FakeHttpFetcher;
@@ -56,9 +56,7 @@ class ItemPassivePatchChangeTest {
         String lua = "return { [\"Sterak's Gage\"] = { [\"id\"] = 3053, [\"effects\"] = { [\"pass\"] = { "
                 + "[\"name\"] = \"The Claws that Catch\", "
                 + "[\"description\"] = \"Gain bonus attack damage equal to " + percent + "% base AD.\" } } } }";
-        http.respond(url, new ObjectMapper().writeValueAsString(Map.of("query", Map.of("pages",
-                List.of(Map.of("title", "Module:ItemData/data", "revisions", List.of(Map.of("slots",
-                        Map.of("main", Map.of("content", lua))))))))));
+        http.respond(url, WikiTestPages.queryResponse("Module:ItemData/data", lua));
     }
 
     private static GameData patch(String version) {

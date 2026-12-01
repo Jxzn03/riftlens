@@ -13,6 +13,7 @@ import com.leaguetool.model.Role;
 import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -53,7 +54,7 @@ final class PoolEndpoint {
         Set<Integer> champions = new LinkedHashSet<>();
         list.forEach(node -> champions.add(DraftEndpoint.championKey(node, data)));
         // Favoriten mit dieser Rolle als fester Rolle zählen immer, die übrigen nur, wenn sie die Rolle wirklich spielen.
-        Set<Integer> fixed = new java.util.HashSet<>();
+        Set<Integer> fixed = new HashSet<>();
         body.path("fixed").forEach(node -> fixed.add(node.asInt(-1)));
         int topX = Math.max(1, Math.min(MAX_TOP_X, body.path("topX").asInt(1)));
 

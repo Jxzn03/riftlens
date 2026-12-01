@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BayesScoreTest {
@@ -36,7 +37,8 @@ class BayesScoreTest {
         StatLine<String> solid = line("solid", 5_000, 2_750);
         StatLine<String> weak = line("weak", 6_000, 3_000);
         List<StatLine<String>> best = BayesScore.best(List.of(lucky, solid, weak), 10);
-        assertEquals(List.of(solid, lucky, weak).get(0), best.get(0));
+        assertSame(solid, best.get(0));
+        assertEquals(List.of(solid, lucky, weak), best, "kleine Stichprobe landet vor der schwachen Linie");
     }
 
     @Test

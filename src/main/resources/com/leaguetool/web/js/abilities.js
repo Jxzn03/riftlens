@@ -1,7 +1,7 @@
 // Ansicht "Abilities": Fähigkeiten je Rang, Abklingzeit mit Ability Haste, Wiki-Details, Schadensvorschau.
 import { html, useMemo, useEffect, useState } from '/vendor/htm-preact.js';
 import {
-  useStore, useViewState, useFetch, useSettled, select, go, normalize, percent, setPref, useBuildQuery, useBuildItems, runePageRunes,
+  useStore, useViewState, useFetch, useSettled, select, go, normalize, matchesChampion, number, percent, setPref, useBuildQuery, useBuildItems, runePageRunes,
 } from './core.js';
 import {
   Img, Card, Button, Select, SearchInput, Slider, DataGrid, VirtualTable, MasterDetail, Empty, Skeleton, ErrorNote,
@@ -21,7 +21,7 @@ const COLUMNS = [{
 const HASTE_CAP = 500;
 /** Abklingzeit mit Haste (Formel wie calc.CooldownCalculator): Basis × 100 / (100 + Haste). */
 const withHaste = (base, haste, cap = HASTE_CAP) => (base * 100) / (100 + Math.min(cap, Math.max(0, haste)));
-const seconds = (value) => Number(value.toFixed(2)).toLocaleString('de-DE');
+const seconds = (value) => number(Number(value.toFixed(2)));
 
 export function AbilitiesView({ id }) {
   const data = useStore((s) => s.data);
@@ -29,7 +29,7 @@ export function AbilitiesView({ id }) {
   const sorted = useMemo(() => [...data.champions].sort((a, b) => a.name.localeCompare(b.name, 'de')), [data]);
   const visible = useMemo(() => {
     const q = normalize(view.q);
-    return sorted.filter((c) => !q || c.name.toLowerCase().includes(q) || c.id.toLowerCase().includes(q));
+    return sorted.filter((c) => !q || matchesChampion(c, q));
   }, [sorted, view.q]);
 
   useEffect(() => {

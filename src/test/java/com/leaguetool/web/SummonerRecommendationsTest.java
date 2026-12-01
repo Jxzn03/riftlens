@@ -1,10 +1,10 @@
 package com.leaguetool.web;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.leaguetool.data.lolalytics.LolalyticsFullTierList;
 import com.leaguetool.model.Role;
+import com.leaguetool.testutil.Json;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -18,7 +18,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SummonerRecommendationsTest {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
 
     private static Map<String, Object> row(int champion, String position, boolean win) {
         return Dto.obj("queueId", 420, "remake", false, "championKey", champion, "position", position, "win", win);
@@ -181,7 +180,7 @@ class SummonerRecommendationsTest {
     }
 
     private static JsonNode stored(int champion, int opponent, boolean win, int queue) {
-        ObjectNode m = JSON.createObjectNode().put("x", SummonerHistory.SCHEMA).put("queueId", queue).put("gameDuration", 1800)
+        ObjectNode m = Json.MAPPER.createObjectNode().put("x", SummonerHistory.SCHEMA).put("queueId", queue).put("gameDuration", 1800)
                 .put("gameEndTimestamp", 1L).put("gameCreation", 1L);
         m.putObject("p").put("championId", champion).put("win", win).put("kills", 3).put("deaths", 1).put("assists", 2);
         if (opponent > 0) {

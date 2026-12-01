@@ -2,6 +2,8 @@ package com.leaguetool.data.wiki;
 
 import com.leaguetool.model.AbilitySlot;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.List;
 import java.util.Map;
@@ -93,16 +95,19 @@ class WikiLevelingParserTest {
         assertTrue(l.text().endsWith("(+ 0.5 per 100 AP)"), l.text());
     }
 
-    @Test
-    void normalizesStatNames() {
-        assertEquals("AP", WikiLevelingParser.normalizeStat("AP"));
-        assertEquals("AD", WikiLevelingParser.normalizeStat("attack damage"));
-        assertEquals("bonus AD", WikiLevelingParser.normalizeStat("bonus AD"));
-        assertEquals("maximum health", WikiLevelingParser.normalizeStat("of max health"));
-        assertEquals("bonus health", WikiLevelingParser.normalizeStat("bonus health"));
-        assertEquals("armor", WikiLevelingParser.normalizeStat("armor"));
-        assertEquals("bonus magic resistance", WikiLevelingParser.normalizeStat("bonus MR"));
-        assertEquals("target's maximum health", WikiLevelingParser.normalizeStat("of the target's maximum health."));
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '"', textBlock = """
+            AP                                  | AP
+            attack damage                       | AD
+            bonus AD                            | bonus AD
+            of max health                       | maximum health
+            bonus health                        | bonus health
+            armor                               | armor
+            bonus MR                            | bonus magic resistance
+            of the target's maximum health.     | target's maximum health
+            """)
+    void normalizesStatNames(String raw, String expected) {
+        assertEquals(expected, WikiLevelingParser.normalizeStat(raw));
     }
 
     @Test

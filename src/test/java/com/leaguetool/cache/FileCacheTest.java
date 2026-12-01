@@ -78,6 +78,56 @@ class FileCacheTest {
     }
 
     @Test
+    void writeFailureKeepsTheFreshlyFetchedContent() throws IOException {
+        FileCache cache = new FileCache(tmp);
+        // Eine Datei an Stelle des Ordners: Das Schreiben des Eintrags schlägt fehl.
+        Files.createDirectories(tmp.resolve(FileCache.GLOBAL));
+        Files.writeString(tmp.resolve(FileCache.GLOBAL).resolve("blocked"), "keine Ordner");
+        int[] fetches = {0};
+        FileCache.CacheResult result = cache.getFreshOrStale(FileCache.GLOBAL, "blocked/x.json", Duration.ofHours(1),
+                () -> {
+                    fetches[0]++;
+                    return "frisch";
+                });
+        assertEquals("frisch", result.content());
+        assertFalse(result.fromCache());
+        assertFalse(result.stale());
+        assertEquals(1, fetches[0], "genau ein Abruf");
+    }
+
+    @Test
+    void entryDeletedWhileReadingIsFetchedInsteadOfFailing() throws Exception {
+        FileCache cache = new FileCache(tmp);
+        Path file = cache.pathFor(FileCache.GLOBAL, "race.json");
+        java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean();
+        // Ein zweiter Thread löscht den Eintrag laufend (wie DDragonClient beim Aufräumen).
+        Thread deleter = Thread.ofPlatform().daemon().start(() -> {
+            while (!stop.get()) {
+                try {
+                    Files.deleteIfExists(file);
+                } catch (IOException ignored) {
+                    // Windows: Datei gerade geöffnet
+                }
+            }
+        });
+        try {
+            long end = System.nanoTime() + 300_000_000L;
+            while (System.nanoTime() < end) {
+                try {
+                    cache.writeText(FileCache.GLOBAL, "race.json", "alt");
+                    String content = cache.getFreshOrStale(FileCache.GLOBAL, "race.json", Duration.ofHours(1), () -> "neu").content();
+                    assertTrue(content.equals("alt") || content.equals("neu"), content);
+                } catch (IOException ignored) {
+                    // echte Ein-/Ausgabefehler (z. B. Löschen läuft unter Windows) sind erlaubt, nur keine Laufzeitfehler
+                }
+            }
+        } finally {
+            stop.set(true);
+            deleter.join(2000);
+        }
+    }
+
+    @Test
     void freshOrStaleWithoutEntryRethrows() {
         FileCache cache = new FileCache(tmp);
         assertThrows(ConnectException.class, () -> cache.getFreshOrStale(FileCache.GLOBAL, "missing.json",

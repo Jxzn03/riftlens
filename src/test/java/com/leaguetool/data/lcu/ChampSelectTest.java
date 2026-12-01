@@ -1,8 +1,8 @@
 package com.leaguetool.data.lcu;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.leaguetool.model.Role;
+import com.leaguetool.testutil.Json;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -14,7 +14,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ChampSelectTest {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
 
     /**
      * Ranked-Draft, Pick-Phase: Ahri (eigener Platz 2) gesperrt, Lee Sin zeigt gerade Jarvan, Platz 3 hat Thresh
@@ -56,7 +55,7 @@ class ChampSelectTest {
 
     static JsonNode json(String text) {
         try {
-            return JSON.readTree(text);
+            return Json.MAPPER.readTree(text);
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }

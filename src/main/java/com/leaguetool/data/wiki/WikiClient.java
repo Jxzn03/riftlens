@@ -33,7 +33,8 @@ import java.util.stream.Collectors;
  * Client für das League-Wiki (MediaWiki-API) für Zusatzdaten: Champion-Basiswerte aus
  * {@code Module:ChampionData/data} und Fähigkeitsdetails aus {@code Template:Data_<Champion>/<Fähigkeit>}.
  *
- * <p>Antworten werden im {@link FileCache#GLOBAL}-Scope gespeichert und sind 3 Tage frisch, höchstens aber bis zum
+ * <p>Antworten werden im {@link FileCache#GLOBAL}-Scope gespeichert und sind 3 Tage frisch (Itemdaten 1 Tag, siehe
+ * {@code ITEM_DATA_MAX_AGE}), höchstens aber bis zum
  * nächsten Patchwechsel (Fähigkeiten und Werte ändern sich mit dem Patch); danach wird
  * netz-first geladen, bei Fehlern mit Rückfall auf den veralteten Cache. Ergebnisse werden zusätzlich im
  * Speicher gehalten. Weiterleitungen (z. B. "The Darkin Blade 2" → "The Darkin Blade") werden von der API
@@ -349,7 +350,7 @@ public final class WikiClient {
     }
 
     /**
-     * Lädt einen Eintrag aus dem Cache (3 Tage frisch, danach netz-first mit Rückfall auf den veralteten
+     * Lädt einen Eintrag aus dem Cache (3 Tage frisch, Itemdaten 1 Tag, danach netz-first mit Rückfall auf den veralteten
      * Eintrag) und parst ihn. Netzantworten werden vor dem Speichern geparst, damit eine unlesbare Antwort den
      * Cache nicht überschreibt. Ein frischer, aber unlesbarer Eintrag wird verworfen und neu geladen; ein frischer
      * Eintrag, der laut {@code complete} nicht mehr zur Anfrage passt, ebenfalls (ohne Netz bleibt er nutzbar).

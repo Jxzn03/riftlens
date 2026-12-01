@@ -170,6 +170,16 @@ class LolalyticsStateTest {
     }
 
     @Test
+    void overlongReferenceFailsWithAClearMessage() {
+        // Ein langer Kleinbuchstaben-Wert sieht wie ein Verweis aus, passt aber nicht in den int-Bereich.
+        String html = "<script type=\"qwik/json\">{\"objs\":[{\"cid\":\"zzzzzzzzzz\",\"analysed\":\"1\",\"avgWr\":\"1\","
+                + "\"champPath\":\"1\",\"patch\":\"1\"},5]}</script>";
+        IOException e = assertThrows(IOException.class, () -> LolalyticsState.extractTierList(html));
+        assertTrue(e.getMessage().contains("Seite geändert?"), e.getMessage());
+        assertTrue(e.getCause() instanceof NumberFormatException);
+    }
+
+    @Test
     void periodSelectsUrlAndSeparateCacheEntries() throws IOException {
         FakeHttpFetcher http = new FakeHttpFetcher()
                 .respond(BASE + "&patch=30", LolalyticsPages.tierList())

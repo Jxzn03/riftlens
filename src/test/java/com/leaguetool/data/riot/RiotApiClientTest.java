@@ -129,6 +129,15 @@ class RiotApiClientTest {
     }
 
     @Test
+    void recentMatchIdsAskForAllModesWithStartAndCount() throws Exception {
+        String url = EUROPE + "/lol/match/v5/matches/by-puuid/p-1/ids?start=100&count=50";
+        http.respond(url, "[\"EUW1_9\",\"EUW1_8\",7,null]");
+
+        assertEquals(List.of("EUW1_9", "EUW1_8"), client().recentMatchIds("p-1", 100, 50), "Nur Texte sind IDs");
+        assertEquals(List.of(url), http.urls(), "kein queue- und kein startTime-Filter");
+    }
+
+    @Test
     void retriesAfter429WithRetryAfter() throws Exception {
         String url = EUW + "/lol/status/v4/platform-data";
         http.respond(url, ScriptedFetcher.status(429, "Retry-After", "3"), okStatus());
@@ -254,6 +263,10 @@ class RiotApiClientTest {
         assertThrows(IllegalArgumentException.class, () -> c.apexLeague(RiotApi.RANKED_SOLO_QUEUE, Tier.GOLD));
         assertThrows(IllegalArgumentException.class, () -> c.matchIdsByPuuid("p", 420, 0, 0, null));
         assertThrows(IllegalArgumentException.class, () -> c.matchIdsByPuuid("p", 420, 0, 101, null));
+        assertThrows(IllegalArgumentException.class, () -> c.matchIdsByPuuid("p", 420, -1, 20, null));
+        assertThrows(IllegalArgumentException.class, () -> c.recentMatchIds("p", 0, 0));
+        assertThrows(IllegalArgumentException.class, () -> c.recentMatchIds("p", 0, 101));
+        assertThrows(IllegalArgumentException.class, () -> c.recentMatchIds("p", -1, 20));
         assertThrows(IllegalArgumentException.class, () -> c.match(""));
         assertTrue(http.requests().isEmpty());
     }

@@ -92,14 +92,4 @@ public record FinalStats(
     public double summonerSpellHaste() {
         return bonus.get(StatType.SUMMONER_SPELL_HASTE);
     }
-
-    /** Abklingzeit einer Fähigkeit mit dem Fähigkeitstempo dieses Champions. */
-    public double cooldown(double baseCooldown) {
-        return CooldownCalculator.cooldown(baseCooldown, abilityHaste);
-    }
-
-    /** Abklingzeit eines Beschwörerzaubers mit der Summoner Spell Haste dieses Builds. */
-    public double summonerSpellCooldown(double baseCooldown) {
-        return CooldownCalculator.summonerSpellCooldown(baseCooldown, summonerSpellHaste());
-    }
 }

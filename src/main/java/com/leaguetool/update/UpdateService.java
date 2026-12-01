@@ -27,6 +27,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
@@ -445,7 +446,7 @@ public final class UpdateService implements AutoCloseable {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("seq", seq);
         m.put("current", currentText);
-        m.put("phase", phase.name().toLowerCase(java.util.Locale.ROOT));
+        m.put("phase", phase.name().toLowerCase(Locale.ROOT));
         m.put("autoCheck", settings.updateCheckEnabled());
         m.put("checkedAt", checkedAt == null ? null : checkedAt.toString());
         Map<String, Object> release = null;

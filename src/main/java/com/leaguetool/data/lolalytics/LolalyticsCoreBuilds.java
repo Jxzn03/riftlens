@@ -84,7 +84,7 @@ public final class LolalyticsCoreBuilds {
         if (top != null && !chosen.contains(top) && !chosen.isEmpty()) {
             chosen.set(chosen.size() - 1, top);
         }
-        chosen.sort(java.util.Comparator.comparingInt(best::indexOf));
+        chosen.sort(Comparator.comparingInt(best::indexOf));
         List<StatLine<K>> ordered = new ArrayList<>(chosen);
         diverse.stream().filter(l -> !chosen.contains(l)).forEach(ordered::add);
         return ordered;

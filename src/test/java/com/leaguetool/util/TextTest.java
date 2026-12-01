@@ -29,16 +29,6 @@ class TextTest {
     }
 
     @Test
-    void shortensPatches() {
-        assertEquals("16.22", Patches.shortPatch("16.22.1"));
-        assertEquals("16.22", Patches.shortPatch("16.22.712.5432"));
-        assertEquals(true, Patches.isRegularVersion("16.22.1"));
-        assertEquals(false, Patches.isRegularVersion("lolpatch_7.20"));
-        assertEquals(List.of("16.22.1", "16.3.1", "15.24.1"),
-                List.of("16.3.1", "15.24.1", "16.22.1").stream().sorted(Patches.NEWEST_FIRST).toList());
-    }
-
-    @Test
     void tinyNegativeValuesNeverShowMinusZero() {
         assertEquals("0", Text.num(-0.0004));
         assertEquals("0", Text.num(-0.0));

@@ -15,6 +15,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Öffnet die Oberfläche als eigenes Fenster ohne Browser-Leisten (App-Modus von Edge/Chrome) mit einem
@@ -43,17 +45,17 @@ public final class AppWindow {
             return;
         }
         try {
-            if (System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).startsWith("windows")) {
+            if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows")) {
                 String root = System.getenv("SystemRoot");
                 Path taskkill = Path.of(root == null || root.isBlank() ? "C:\\Windows" : root, "System32", "taskkill.exe");
                 new ProcessBuilder(taskkill.toString(), "/PID", Long.toString(process.pid()))
                         .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                         .redirectError(ProcessBuilder.Redirect.DISCARD)
-                        .start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+                        .start().waitFor(5, TimeUnit.SECONDS);
             } else {
                 process.destroy();
             }
-            process.waitFor(3, java.util.concurrent.TimeUnit.SECONDS);
+            process.waitFor(3, TimeUnit.SECONDS);
         } catch (IOException e) {
             // Fenster bleibt offen und zeigt „Verbindung getrennt“
         } catch (InterruptedException e) {

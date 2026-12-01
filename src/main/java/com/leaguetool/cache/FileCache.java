@@ -7,10 +7,12 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -27,6 +29,7 @@ public final class FileCache {
     /** Scope für patch-unabhängige Einträge. */
     public static final String GLOBAL = "_global";
 
+    private static final System.Logger LOG = System.getLogger(FileCache.class.getName());
     private static final Pattern UNSAFE_CHARS = Pattern.compile("[^A-Za-z0-9._/\\-]");
 
     private final Path root;
@@ -130,7 +133,7 @@ public final class FileCache {
     private static void deleteTree(Path dir) throws IOException {
         try (var paths = Files.walk(dir)) {
             // Tiefste Pfade zuerst, damit die Ordner beim Löschen leer sind.
-            for (Path p : paths.sorted(java.util.Comparator.reverseOrder()).toList()) {
+            for (Path p : paths.sorted(Comparator.reverseOrder()).toList()) {
                 try {
                     Files.deleteIfExists(p);
                 } catch (IOException ignored) {
@@ -168,18 +171,37 @@ public final class FileCache {
     public CacheResult getFreshOrStale(String scope, String key, Duration maxAge, Instant notBefore,
                                        IoSupplier<String> fetcher) throws IOException {
         if (isFresh(scope, key, maxAge, notBefore)) {
-            return new CacheResult(readText(scope, key).orElseThrow(), true, false);
+            // Die Datei kann zwischen Prüfung und Lesen gelöscht werden (anderer Thread): dann normal abrufen.
+            Optional<String> cached = readIfPresent(scope, key);
+            if (cached.isPresent()) {
+                return new CacheResult(cached.get(), true, false);
+            }
         }
+        String fresh;
         try {
-            String fresh = fetcher.get();
-            writeText(scope, key, fresh);
-            return new CacheResult(fresh, false, false);
+            fresh = fetcher.get();
         } catch (IOException e) {
-            Optional<String> stale = readText(scope, key);
+            Optional<String> stale = readIfPresent(scope, key);
             if (stale.isPresent()) {
                 return new CacheResult(stale.get(), true, true);
             }
             throw e;
+        }
+        // Getrennt vom Abruf: Ein Schreibfehler (Platte voll, Datei gesperrt) verwirft den frischen Inhalt nicht.
+        try {
+            writeText(scope, key, fresh);
+        } catch (IOException e) {
+            LOG.log(System.Logger.Level.WARNING, "Cache-Eintrag konnte nicht gespeichert werden: " + key + " (" + e + ")");
+        }
+        return new CacheResult(fresh, false, false);
+    }
+
+    /** Wie {@link #readText}, aber eine gerade gelöschte Datei gilt als fehlend statt als Fehler. */
+    private Optional<String> readIfPresent(String scope, String key) throws IOException {
+        try {
+            return readText(scope, key);
+        } catch (NoSuchFileException e) {
+            return Optional.empty();
         }
     }
 

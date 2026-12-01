@@ -6,6 +6,7 @@ import com.leaguetool.data.riot.LeagueEntry;
 import com.leaguetool.data.riot.RiotAccount;
 import com.leaguetool.data.riot.RiotApiClient;
 import com.leaguetool.data.riot.RiotApiException;
+import com.leaguetool.model.Role;
 import com.leaguetool.util.Json;
 
 import java.io.IOException;
@@ -13,6 +14,7 @@ import java.io.InterruptedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -24,6 +26,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ExecutionException;
@@ -33,6 +36,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.LongSupplier;
+import java.util.stream.Collectors;
 
 /**
  * Fragt einen Summoner über die Riot-API ab: Profil, Ränge, Meisterschaft, die letzten Matches (bis
@@ -86,8 +90,9 @@ final class SummonerLookup {
             Map.entry(840, "Coop vs. KI"), Map.entry(850, "Coop vs. KI"), Map.entry(870, "Coop vs. KI"),
             Map.entry(880, "Coop vs. KI"), Map.entry(890, "Coop vs. KI"), Map.entry(2300, "Brawl"),
             Map.entry(2400, "ARAM: Mayhem"), Map.entry(3100, "Custom Games"), Map.entry(3130, "Custom Games"));
-    private static final Map<String, String> POSITIONS = Map.of("TOP", "Top", "JUNGLE", "Jungle", "MIDDLE", "Mid",
-            "BOTTOM", "ADC", "UTILITY", "Support");
+    /** Position aus match-v5 ({@code teamPosition}) → Beschriftung (z. B. {@code MIDDLE} → „Mid“). */
+    private static final Map<String, String> POSITIONS = Arrays.stream(Role.values())
+            .collect(Collectors.toUnmodifiableMap(Role::name, Role::label));
     private static final Map<String, String> RANKED_QUEUES = Map.of("RANKED_SOLO_5x5", "Solo/Duo", "RANKED_FLEX_SR", "Flex");
 
     private final RiotApiClient api;
@@ -209,7 +214,7 @@ final class SummonerLookup {
             List<String> grades = new ArrayList<>();
             m.path("milestoneGrades").forEach(g -> grades.add(g.asText()));
             JsonNode next = m.path("nextSeasonMilestone");
-            Map<String, Integer> required = new java.util.TreeMap<>();
+            Map<String, Integer> required = new TreeMap<>();
             next.path("requireGradeCounts").fields().forEachRemaining(e -> required.put(e.getKey(), e.getValue().asInt()));
             rows.add(Dto.obj("championKey", m.path("championId").asInt(), "level", m.path("championLevel").asInt(),
                     "points", m.path("championPoints").asLong(), "lastPlayed", m.path("lastPlayTime").asLong(),
@@ -316,6 +321,16 @@ final class SummonerLookup {
     }
 
     /**
+     * Eine Match-Zeile der Antwort mit ihrem gespeicherten Match ({@code mates}-Verweise) und dem Remake-Merkmal.
+     * Die Zeilen-Map bleibt veränderbar: {@link #mates} hängt ihr die Verweise an.
+     */
+    private record MatchRow(Map<String, Object> row, JsonNode stored, boolean remake) {
+        static MatchRow of(Map<String, Object> row, JsonNode stored) {
+            return new MatchRow(row, stored, (Boolean) row.get("remake"));
+        }
+    }
+
+    /**
      * Remakes und Übungstool zählen nicht zur Wertung: Für jedes solche Spiel wird ein älteres nachgeladen, damit die
      * angefragte Anzahl gewerteter Spiele zusammenkommt (höchstens {@value #MAX_TOP_UP} zusätzliche Matches). Von Riot
      * nicht mehr gelieferte Matches (404) werden nicht ersetzt.
@@ -370,19 +385,16 @@ final class SummonerLookup {
             }
             throw e;
         }
-        List<Map<String, Object>> rows = new ArrayList<>();
-        List<JsonNode> stored = new ArrayList<>();
+        List<MatchRow> found = new ArrayList<>();
         for (String id : ids) {
-            history.match(id).filter(m -> !isExcluded(m.path("queueId").asInt())).ifPresent(m -> {
-                rows.add(matchRow(id, m, m.path("p")));
-                stored.add(m);
-            });
+            history.match(id).filter(m -> !isExcluded(m.path("queueId").asInt()))
+                    .ifPresent(m -> found.add(MatchRow.of(matchRow(id, m, m.path("p")), m)));
         }
-        List<Map<String, Object>> mates = mates(history, rows, stored);
+        List<Map<String, Object>> mates = mates(history, found);
         // Das Ergebnis steht fest: ein Fehler beim Speichern (Virenscanner, Platte voll) verwirft es nicht.
         // save() hat die Historie wieder als geändert markiert, der nächste Abruf schreibt sie erneut.
         trySave(history);
-        return new Matches(rows, mates);
+        return new Matches(found.stream().map(MatchRow::row).toList(), mates);
     }
 
     /**
@@ -586,12 +598,11 @@ final class SummonerLookup {
      * Jede Match-Zeile bekommt {@code mates} mit Verweisen in diese Liste; die Winrate je Duo rechnet die Anzeige,
      * damit der Modus-Filter mitwirkt.
      */
-    private List<Map<String, Object>> mates(SummonerHistory history, List<Map<String, Object>> rows,
-                                            List<JsonNode> stored) throws IOException {
+    private List<Map<String, Object>> mates(SummonerHistory history, List<MatchRow> found) throws IOException {
         Map<Integer, Integer> games = new HashMap<>();
-        for (int i = 0; i < rows.size(); i++) {
-            if (!(Boolean) rows.get(i).get("remake")) {
-                stored.get(i).path("mates").forEach(ref -> games.merge(ref.asInt(), 1, Integer::sum));
+        for (MatchRow m : found) {
+            if (!m.remake()) {
+                m.stored().path("mates").forEach(ref -> games.merge(ref.asInt(), 1, Integer::sum));
             }
         }
         List<Integer> selected = games.entrySet().stream()
@@ -606,15 +617,15 @@ final class SummonerLookup {
             position.put(ref, result.size());
             result.add(Dto.obj("name", mate.name(), "tag", mate.tag()));
         }
-        for (int i = 0; i < rows.size(); i++) {
+        for (MatchRow m : found) {
             List<Integer> refs = new ArrayList<>();
-            stored.get(i).path("mates").forEach(ref -> {
+            m.stored().path("mates").forEach(ref -> {
                 Integer pos = position.get(ref.asInt());
                 if (pos != null) {
                     refs.add(pos);
                 }
             });
-            rows.get(i).put("mates", refs);
+            m.row().put("mates", refs);
         }
         return result;
     }

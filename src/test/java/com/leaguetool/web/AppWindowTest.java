@@ -1,7 +1,7 @@
 package com.leaguetool.web;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.leaguetool.testutil.Json;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -10,12 +10,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class AppWindowTest {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
     private static final AppWindow.PositionCheck ANYWHERE = (x, y, w, h) -> true;
     private static final AppWindow.PositionCheck NOWHERE = (x, y, w, h) -> false;
 
     private static JsonNode window(String json) throws Exception {
-        return JSON.readTree(json);
+        return Json.MAPPER.readTree(json);
     }
 
     @Test

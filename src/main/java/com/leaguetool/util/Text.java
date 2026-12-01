@@ -3,6 +3,7 @@ package com.leaguetool.util;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /** Text-Hilfen: Data-Dragon-Markup in Klartext, Zahlenformatierung. */
 public final class Text {
@@ -119,6 +120,6 @@ public final class Text {
         if (allSame) {
             return num(values.get(0));
         }
-        return values.stream().map(Text::num).collect(java.util.stream.Collectors.joining(" / "));
+        return values.stream().map(Text::num).collect(Collectors.joining(" / "));
     }
 }

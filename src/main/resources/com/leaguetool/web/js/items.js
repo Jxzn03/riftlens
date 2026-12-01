@@ -1,7 +1,7 @@
 // Ansicht "Items": Liste mit Filtern, Build-Rechner und Detail mit Werten und Baupfad.
 import { html, useMemo, useEffect, useState, useRef, useCallback } from '/vendor/htm-preact.js';
 import {
-  useStore, useViewState, useFetch, select, go, normalize, sortRows, addToBuild, removeFromBuild, moveInBuild, store,
+  useStore, useViewState, useFetch, select, go, normalize, number, sortRows, addToBuild, removeFromBuild, moveInBuild, store,
   MAX_BUILD, runePageRunes, useBuildItems, canAddToBuild, setBuildMode, isBoots, isJunglePet, isSupportItem, supportLocked, upgradedBootsLocked, api, JACK_RUNE, jackText, useStatsUrl, useChampionRole,
   applyBuildRole, BUILD_ROLES, modeForRole, roleForMode,
 } from './core.js';
@@ -391,7 +391,7 @@ function BuildPanel({ data, selected, drag, setDrag }) {
     <header class="card-head">
       <h3>Build-Rechner</h3>
       <div class="card-aside">
-        ${all.length ? html`<strong class="gold">${(totals ? totals.gold : 0).toLocaleString('de-DE')} Gold</strong>` : null}
+        ${all.length ? html`<strong class="gold">${number(totals ? totals.gold : 0)} Gold</strong>` : null}
         <${Button} icon="x" kind="ghost" disabled=${!championSet} onClick=${() => { store.set({ buildChampion: null }); setBuildMode(''); }}>Champion entfernen<//>
         <${Button} icon="trash" kind="ghost" disabled=${!all.length} onClick=${() => { store.set({ build: [], buildBoots: null }); setBuildMode(''); }}>Leeren<//>
       </div>
@@ -582,7 +582,7 @@ function goldValueOf(data, item) {
   };
 }
 
-const goldText = (value) => Math.round(value).toLocaleString('de-DE');
+const goldText = (value) => number(Math.round(value));
 const formatAmount = (value) => `+${value.toLocaleString('de-DE', { maximumFractionDigits: 1 })}`;
 const percentText = (ratio, digits = 1) => `${(ratio * 100).toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits })} %`;
 

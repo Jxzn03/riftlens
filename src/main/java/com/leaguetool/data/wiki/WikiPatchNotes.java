@@ -1,5 +1,6 @@
 package com.leaguetool.data.wiki;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -443,7 +444,7 @@ public final class WikiPatchNotes {
     /** Zerlegt Text mit (auch verschachtelten) Marken in Teile; innen gilt der innere Stil. */
     static List<Part> parts(String marked) {
         List<Part> parts = new ArrayList<>();
-        java.util.ArrayDeque<String[]> stack = new java.util.ArrayDeque<>(); // {Stil, Bezug}
+        ArrayDeque<String[]> stack = new ArrayDeque<>(); // {Stil, Bezug}
         StringBuilder current = new StringBuilder();
         int i = 0;
         while (i < marked.length()) {

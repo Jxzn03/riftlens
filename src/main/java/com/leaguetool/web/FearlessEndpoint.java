@@ -40,13 +40,11 @@ import java.util.Set;
  *   endgültig löschen, {@code DELETE /api/fearless/trash}: Papierkorb leeren</li>
  * </ul>
  *
- * <p>Nur lokal in {@value #FILE_NAME}. Die Daten kommen ausschließlich vom Draft-Brett und aus der Eingabe des Nutzers;
+ * <p>Nur lokal in {@code fearless-series.json}. Die Daten kommen ausschließlich vom Draft-Brett und aus der Eingabe des Nutzers;
  * es gibt keine Abfrage beim League-Client, bei Riot oder Lolalytics. Die Bezeichnung geht nirgendwohin hinaus. Die
  * Reihenfolge Top bis Support kommt nur aus den festgelegten Rollen ({@link RoleOrder}).
  */
 final class FearlessEndpoint {
-
-    static final String FILE_NAME = "fearless-series.json";
 
     private final WebContext ctx;
     private final FearlessStore store;
@@ -56,7 +54,7 @@ final class FearlessEndpoint {
     FearlessEndpoint(WebContext ctx, DraftArchive drafts) {
         this.ctx = ctx;
         this.drafts = drafts;
-        this.store = new FearlessStore(ctx.settings().home().resolve(FILE_NAME));
+        this.store = new FearlessStore(ctx.settings().fearlessFile());
     }
 
     Object handle(String method, List<String> path, JsonNode body) throws IOException {
@@ -153,7 +151,7 @@ final class FearlessEndpoint {
                 // Je Spiel zuerst dein Team, dann der Gegner, jeweils Top bis Support (Sperrleiste im Tab).
                 "locked", active == null ? List.of() : locked(active.locked()),
                 "finished", store.finished(limit()).stream().map(s -> series(ordered(s))).toList(),
-                "trashDays", com.leaguetool.draft.DraftArchive.TRASH_RETENTION.toDays(),
+                "trashDays", DraftArchive.TRASH_RETENTION.toDays(),
                 "trash", trash(),
                 "formats", Arrays.stream(Format.values()).map(Format::name).toList(),
                 "maxLabelLength", FearlessSeries.MAX_LABEL_LENGTH,

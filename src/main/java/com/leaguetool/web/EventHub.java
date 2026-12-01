@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
@@ -51,14 +52,18 @@ final class EventHub implements AutoCloseable {
         exchange.getResponseHeaders().set("Cache-Control", "no-store");
         exchange.sendResponseHeaders(200, 0);
         OutputStream out = exchange.getResponseBody();
-        writer.execute(() -> {
-            Client client = new Client(exchange, out);
-            if (client.send(": verbunden\n\n")) {
-                clients.add(client);
-                everConnected = true;
-                lastActive = System.nanoTime();
-            }
-        });
+        try {
+            writer.execute(() -> {
+                Client client = new Client(exchange, out);
+                if (client.send(": verbunden\n\n")) {
+                    clients.add(client);
+                    everConnected = true;
+                    lastActive = System.nanoTime();
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            exchange.close(); // Programm wird beendet
+        }
     }
 
     void publish(String event, Object data) {
@@ -68,8 +73,10 @@ final class EventHub implements AutoCloseable {
         } catch (JsonProcessingException e) {
             throw new IllegalArgumentException("Ereignis nicht serialisierbar: " + event, e);
         }
-        if (!writer.isShutdown()) {
+        try {
             writer.execute(() -> broadcast(payload));
+        } catch (RejectedExecutionException e) {
+            // Programm wird beendet (close lief eben): Ereignisse sind dann egal, der Aufrufer soll nicht scheitern.
         }
     }
 

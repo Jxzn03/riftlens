@@ -18,12 +18,14 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /**
  * Archiv der zuletzt vollständigen Drafts, nur lokal in einer Datei im Nutzerordner.
@@ -84,8 +86,8 @@ public final class DraftArchive {
         if (shown == null || shown.isEmpty()) {
             return Map.of();
         }
-        Map<Integer, Role> open = new java.util.HashMap<>();
-        java.util.stream.Stream.concat(draft.ally().stream(), draft.enemy().stream())
+        Map<Integer, Role> open = new HashMap<>();
+        Stream.concat(draft.ally().stream(), draft.enemy().stream())
                 .filter(slot -> slot.forcedRole() == null && shown.get(slot.champion()) != null)
                 .forEach(slot -> open.put(slot.champion(), shown.get(slot.champion())));
         return Map.copyOf(open);
@@ -132,17 +134,18 @@ public final class DraftArchive {
         return load().stream().filter(e -> e.id().equals(id)).findFirst();
     }
 
-    /**
-     * Nimmt einen vollständigen Draft auf, wenn er sich von jedem der gezeigten Einträge in mindestens
-     * {@link #MIN_CHANGES} Champions unterscheidet. Ältere Einträge über {@code limit} fallen dabei weg.
-     *
-     * @throws IllegalArgumentException wenn der Draft nicht vollständig ist
-     */
+    /** Wie {@link #record(Draft, String, Map, int)} ohne angezeigte Auto-Rollen. */
     public synchronized Outcome record(Draft draft, String patch, int limit) throws IOException {
         return record(draft, patch, Map.of(), limit);
     }
 
-    /** @param shownRoles angezeigte Auto-Rollen beim Aufnehmen, siehe {@link Entry} */
+    /**
+     * Nimmt einen vollständigen Draft auf, wenn er sich von jedem der gezeigten Einträge in mindestens
+     * {@link #MIN_CHANGES} Champions unterscheidet. Ältere Einträge über {@code limit} fallen dabei weg.
+     *
+     * @param shownRoles angezeigte Auto-Rollen beim Aufnehmen, siehe {@link Entry}
+     * @throws IllegalArgumentException wenn der Draft nicht vollständig ist
+     */
     public synchronized Outcome record(Draft draft, String patch, Map<Integer, Role> shownRoles, int limit) throws IOException {
         if (!draft.complete()) {
             throw new IllegalArgumentException("Nur vollständige Drafts werden archiviert.");
@@ -168,18 +171,19 @@ public final class DraftArchive {
         return new Outcome(true, entry, 0);
     }
 
-    /**
-     * Ändert nur die festen Rollen eines gespeicherten Eintrags (z. B. im Nachhinein korrigiert). Zeitpunkt, Patch und Bans
-     * bleiben, die Reihenfolge je Team kommt vom Brett; ein Draft mit anderen Champions geht weiter über {@link #record}.
-     *
-     * @return der geänderte Eintrag oder {@code null}, wenn es ihn nicht gibt
-     * @throws IllegalArgumentException wenn sich Champions unterscheiden oder eine Rolle doppelt vergeben ist
-     */
+    /** Wie {@link #updateRoles(String, List, List, Map)} ohne angezeigte Auto-Rollen. */
     public synchronized Entry updateRoles(String id, List<Slot> ally, List<Slot> enemy) throws IOException {
         return updateRoles(id, ally, enemy, Map.of());
     }
 
-    /** @param shownRoles die jetzt angezeigten Auto-Rollen (ersetzen die gespeicherten), siehe {@link Entry} */
+    /**
+     * Ändert nur die festen Rollen eines gespeicherten Eintrags (z. B. im Nachhinein korrigiert). Zeitpunkt, Patch und Bans
+     * bleiben, die Reihenfolge je Team kommt vom Brett; ein Draft mit anderen Champions geht weiter über {@link #record}.
+     *
+     * @param shownRoles die jetzt angezeigten Auto-Rollen (ersetzen die gespeicherten), siehe {@link Entry}
+     * @return der geänderte Eintrag oder {@code null}, wenn es ihn nicht gibt
+     * @throws IllegalArgumentException wenn sich Champions unterscheiden oder eine Rolle doppelt vergeben ist
+     */
     public synchronized Entry updateRoles(String id, List<Slot> ally, List<Slot> enemy, Map<Integer, Role> shownRoles) throws IOException {
         List<Entry> all = new ArrayList<>(load());
         for (int i = 0; i < all.size(); i++) {
@@ -194,17 +198,19 @@ public final class DraftArchive {
         return null;
     }
 
-    /**
-     * Übernimmt die festen Rollen eines geänderten Drafts (z. B. Fearless-Spiel) in alle gleichen Einträge
-     * ({@link #changes} = 0), auch mit vertauschten Seiten. Einträge mit schon gleichen Rollen bleiben unberührt.
-     *
-     * @return Anzahl der geänderten Einträge
-     */
+    /** Wie {@link #updateRolesMatching(Draft, Map)} ohne angezeigte Auto-Rollen. */
     public synchronized int updateRolesMatching(Draft changed) throws IOException {
         return updateRolesMatching(changed, Map.of());
     }
 
-    /** @param shownRoles angezeigte Auto-Rollen des geänderten Drafts, siehe {@link Entry} */
+    /**
+     * Übernimmt die festen Rollen eines geänderten Drafts (z. B. Fearless-Spiel) in alle gleichen Einträge
+     * ({@link #changes} = 0), auch mit vertauschten Seiten. Einträge mit schon gleichen Rollen und gleicher Reihenfolge bleiben
+     * unberührt (die Reihenfolge vom Brett wird mit übernommen).
+     *
+     * @param shownRoles angezeigte Auto-Rollen des geänderten Drafts, siehe {@link Entry}
+     * @return Anzahl der geänderten Einträge
+     */
     public synchronized int updateRolesMatching(Draft changed, Map<Integer, Role> shownRoles) throws IOException {
         List<Entry> all = new ArrayList<>(load());
         int count = 0;
@@ -251,19 +257,20 @@ public final class DraftArchive {
         return count;
     }
 
+    /** Wie {@link #reconstruct(Draft, Instant, String, Map)} ohne angezeigte Auto-Rollen. */
+    public synchronized Entry reconstruct(Draft draft, Instant savedAt, String patch) throws IOException {
+        return reconstruct(draft, savedAt, patch, Map.of());
+    }
+
     /**
      * Legt einen Draft (z. B. ein Fearless-Spiel) wieder an, wenn es weder unter den Einträgen noch im Papierkorb einen
      * gleichen gibt ({@link #changes} = 0), etwa nach endgültigem Löschen. Ohne Varianten-Regel und ohne Kürzung auf das
      * Limit; einsortiert nach {@code savedAt} wie beim Wiederherstellen.
      *
+     * @param shownRoles angezeigte Auto-Rollen des Drafts, siehe {@link Entry}
      * @return der neue Eintrag oder {@code null}, wenn ein gleicher existiert
      * @throws IllegalArgumentException wenn der Draft nicht vollständig ist
      */
-    public synchronized Entry reconstruct(Draft draft, Instant savedAt, String patch) throws IOException {
-        return reconstruct(draft, savedAt, patch, Map.of());
-    }
-
-    /** @param shownRoles angezeigte Auto-Rollen des Drafts, siehe {@link Entry} */
     public synchronized Entry reconstruct(Draft draft, Instant savedAt, String patch, Map<Integer, Role> shownRoles) throws IOException {
         if (!draft.complete()) {
             throw new IllegalArgumentException("Nur vollständige Drafts werden archiviert.");
@@ -323,7 +330,7 @@ public final class DraftArchive {
     }
 
     private static List<Slot> teamWithRoles(List<Slot> stored, List<Slot> changed) {
-        java.util.Map<Integer, Role> roles = new java.util.HashMap<>();
+        Map<Integer, Role> roles = new HashMap<>();
         Set<Role> used = new HashSet<>();
         for (Slot slot : changed) {
             if (roles.containsKey(slot.champion())) {

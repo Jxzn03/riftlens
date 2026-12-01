@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -175,7 +176,7 @@ public final class LcuLocator {
         try {
             JsonNode associated = Json.MAPPER.readTree(installs.toFile()).path("associated_client");
             associated.fieldNames().forEachRemaining(folder -> {
-                if (folder.toLowerCase().contains("league of legends")) {
+                if (folder.toLowerCase(Locale.ROOT).contains("league of legends")) {
                     folders.add(Path.of(folder));
                 }
             });

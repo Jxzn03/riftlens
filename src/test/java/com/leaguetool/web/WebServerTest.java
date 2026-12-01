@@ -8,6 +8,7 @@ import com.leaguetool.data.http.HttpResult;
 import com.leaguetool.data.lolalytics.LolalyticsPages;
 import com.leaguetool.testutil.FakeHttpFetcher;
 import com.leaguetool.testutil.Fixtures;
+import com.leaguetool.testutil.Json;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,7 +46,7 @@ class WebServerTest {
     Path home;
 
     private final HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
-    private final ObjectMapper json = new ObjectMapper();
+    private final ObjectMapper json = Json.MAPPER;
     private AppSettings settings;
     private FakeHttpFetcher fake;
     private WebContext ctx;
@@ -680,11 +681,13 @@ class WebServerTest {
         assertFalse(expired.body().contains(SECRET_KEY));
     }
 
+    /** Rückbau-Regression: keine Riot-Statistik, kein Sammler, keine globalen Gegenstandsstatistiken von Lolalytics. */
     @Test
-    void riotStatisticsAndCollectorAreGone() throws Exception {
-        assertEquals(404, get("/api/collector", true).statusCode());
+    void removedEndpointsStayGone() throws Exception {
         settings.setLolalyticsEnabled(true);
         fake.respond("https://lolalytics.com/lol/tierlist/?tier=emerald_plus&lane=all&patch=30", LolalyticsPages.tierList());
+        assertEquals(404, get("/api/collector", true).statusCode());
+        assertEquals(404, get("/api/stats/items", true).statusCode());
         assertFalse(get("/api/stats/meta", true).body().contains("matchCount"));
     }
 
@@ -1254,13 +1257,6 @@ class WebServerTest {
     }
 
     @Test
-    void lolalyticsHasNoGlobalItemStats() throws Exception {
-        settings.setLolalyticsEnabled(true);
-        fake.respond("https://lolalytics.com/lol/tierlist/?tier=emerald_plus&lane=all&patch=30", LolalyticsPages.tierList());
-        assertEquals(404, get("/api/stats/items", true).statusCode());
-    }
-
-    @Test
     void disabledLolalyticsIsReported() throws Exception {
         assertEquals(412, get("/api/stats/champions", true).statusCode());
     }
@@ -1273,6 +1269,38 @@ class WebServerTest {
                 .PUT(HttpRequest.BodyPublishers.ofString("{\"theme\":\"light\"}")).build();
         assertEquals(200, http.send(put, HttpResponse.BodyHandlers.ofString()).statusCode());
         assertEquals("{\"theme\":\"light\"}", get("/api/ui-state", true).body());
+    }
+
+    @Test
+    void brokenJsonIsABadRequestAndALocalWriteFailureAServerError() throws Exception {
+        // Kaputtes JSON ist eine ungültige Anfrage, kein Fehler externer Daten (vorher 502).
+        HttpResponse<String> broken = send("PUT", "/api/ui-state", "{kaputt");
+        assertEquals(400, broken.statusCode());
+        assertTrue(broken.body().contains("Ungültiges JSON"), broken.body());
+        assertEquals(400, send("POST", "/api/fearless", "{\"format\":").statusCode());
+        assertEquals(400, send("POST", "/api/settings", "[").statusCode());
+
+        // Lokaler Schreibfehler (Datei statt Ordner): 500 mit Meldung statt 502.
+        Files.writeString(home.resolve("modern-ui"), "Datei statt Ordner");
+        HttpResponse<String> failed = send("PUT", "/api/ui-state", "{\"theme\":\"light\"}");
+        assertEquals(500, failed.statusCode());
+        assertTrue(failed.body().contains("Lokale Datei"), failed.body());
+    }
+
+    /** Getter wirft: Jackson kann die Antwort nicht serialisieren. */
+    public static final class Unserializable {
+        public String getValue() {
+            throw new IllegalStateException("kaputt");
+        }
+    }
+
+    @Test
+    void unserializableResponseIsAServerErrorWithMessage() {
+        ApiException e = org.junit.jupiter.api.Assertions.assertThrows(ApiException.class,
+                () -> WebServer.responseBytes(new Unserializable(), "GET test"));
+        assertEquals(500, e.status());
+        assertTrue(e.getMessage().contains("Antwort konnte nicht erzeugt werden"), e.getMessage());
+        assertEquals("[1]", new String(WebServer.responseBytes(List.of(1), "GET test"), StandardCharsets.UTF_8));
     }
 
     @Test

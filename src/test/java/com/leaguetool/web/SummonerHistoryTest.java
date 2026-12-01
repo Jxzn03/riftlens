@@ -1,8 +1,8 @@
 package com.leaguetool.web;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.leaguetool.testutil.Json;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -15,12 +15,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SummonerHistoryTest {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
     private static final String ME = "p1";
 
     /** Match mit {@code ME} in Team 100; {@code teammates} im selben Team, {@code enemies} in Team 200. */
     static ObjectNode info(long creation, List<String> teammates, List<String> enemies) {
-        ObjectNode info = JSON.createObjectNode().put("queueId", 420).put("gameMode", "CLASSIC")
+        ObjectNode info = Json.MAPPER.createObjectNode().put("queueId", 420).put("gameMode", "CLASSIC")
                 .put("gameDuration", 1800).put("gameCreation", creation).put("gameEndTimestamp", creation + 1_800_000);
         ArrayNode participants = info.putArray("participants");
         participants.addObject().put("puuid", ME).put("teamId", 100).put("championId", 103).put("win", true);
@@ -40,13 +39,13 @@ class SummonerHistoryTest {
         assertFalse(match.path("p").has("puuid"), "die eigene PUUID steht nur einmal in der Datei");
         assertEquals(1, match.path("mates").size(), "Gegner und KI-Spieler zählen nicht");
         assertEquals("duo", history.mate(match.path("mates").get(0).asInt()).puuid());
-        assertFalse(history.add("M2", info(2, List.of(), List.of()).set("participants", JSON.createArrayNode())),
+        assertFalse(history.add("M2", info(2, List.of(), List.of()).set("participants", Json.MAPPER.createArrayNode())),
                 "Spieler fehlt im Match");
     }
 
     @Test
     void arenaPairsBySubteamAndLegacyByParticipantOrder() {
-        ObjectNode arena = JSON.createObjectNode();
+        ObjectNode arena = Json.MAPPER.createObjectNode();
         ObjectNode own = arena.objectNode().put("playerSubteamId", 3).put("teamId", 0);
         assertTrue(SummonerHistory.sameTeam(own, 0, arena.objectNode().put("playerSubteamId", 3).put("teamId", 0), 5, 16));
         assertFalse(SummonerHistory.sameTeam(own, 0, arena.objectNode().put("playerSubteamId", 4).put("teamId", 0), 1, 16));

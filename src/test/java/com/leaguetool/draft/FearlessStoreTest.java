@@ -3,15 +3,15 @@ package com.leaguetool.draft;
 import com.leaguetool.draft.FearlessSeries.Format;
 import com.leaguetool.draft.FearlessSeries.Game;
 import com.leaguetool.draft.FearlessSeries.Result;
+import com.leaguetool.testutil.MovableClock;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.List;
 
 import static com.leaguetool.draft.FearlessSeriesTest.draft;
@@ -26,6 +26,8 @@ class FearlessStoreTest {
 
     private static final int LIMIT = 10;
 
+    private static final Instant START = Instant.parse("2026-11-16T18:00:00Z");
+
     @TempDir
     Path tmp;
 
@@ -34,7 +36,7 @@ class FearlessStoreTest {
     }
 
     private FearlessStore store() {
-        return new FearlessStore(file(), Clock.fixed(Instant.parse("2026-11-16T18:00:00Z"), ZoneOffset.UTC));
+        return new FearlessStore(file(), new MovableClock(START));
     }
 
     @Test
@@ -54,6 +56,40 @@ class FearlessStoreTest {
         assertEquals(10, reloaded.locked().size());
         String stored = Files.readString(file());
         assertFalse(stored.contains("puuid") || stored.contains("gameName"), "Nur Champion-Keys, Rollen, Bans, Bezeichnung");
+    }
+
+    @Test
+    void emojiLabelSurvivesARestartAndIsCutByCodepoints() throws IOException {
+        String emoji = "🔥"; // 🔥: ein Codepoint, zwei UTF-16-Einheiten
+        String forty = emoji.repeat(40);
+        store().start(Format.BO3, forty, LIMIT);
+        assertEquals(forty, store().active().orElseThrow().label(), "40 Emoji sind gültig und bleiben nach Neustart");
+
+        // Von Hand verlängert: gekürzt auf 60 Codepoints, ohne halbes Surrogat-Paar.
+        com.fasterxml.jackson.databind.JsonNode root = com.leaguetool.util.Json.MAPPER.readTree(file().toFile());
+        assertTrue(replaceText(root, forty, emoji.repeat(70)), "Bezeichnung in der Datei gefunden");
+        com.leaguetool.util.Json.MAPPER.writeValue(file().toFile(), root);
+        assertEquals(emoji.repeat(FearlessSeries.MAX_LABEL_LENGTH), store().active().orElseThrow().label());
+    }
+
+    /** Ersetzt jeden Textwert {@code from} im Baum; {@code true}, wenn einer gefunden wurde. */
+    private static boolean replaceText(com.fasterxml.jackson.databind.JsonNode node, String from, String to) {
+        boolean found = false;
+        if (node instanceof com.fasterxml.jackson.databind.node.ObjectNode object) {
+            for (var e : object.properties()) {
+                if (e.getValue().isTextual() && e.getValue().asText().equals(from)) {
+                    object.put(e.getKey(), to);
+                    found = true;
+                } else {
+                    found |= replaceText(e.getValue(), from, to);
+                }
+            }
+        } else if (node.isArray()) {
+            for (com.fasterxml.jackson.databind.JsonNode child : node) {
+                found |= replaceText(child, from, to);
+            }
+        }
+        return found;
     }
 
     @Test
@@ -151,30 +187,6 @@ class FearlessStoreTest {
         }
     }
 
-    /** Uhr, die sich von Hand vorstellen lässt. */
-    private static final class MovableClock extends Clock {
-        private Instant now = Instant.parse("2026-11-16T18:00:00Z");
-
-        void advance(java.time.Duration duration) {
-            now = now.plus(duration);
-        }
-
-        @Override
-        public java.time.ZoneId getZone() {
-            return ZoneOffset.UTC;
-        }
-
-        @Override
-        public Clock withZone(java.time.ZoneId zone) {
-            return this;
-        }
-
-        @Override
-        public Instant instant() {
-            return now;
-        }
-    }
-
     private static FearlessSeries finishedSeries(FearlessStore store, String label) throws IOException {
         FearlessSeries series = store.start(Format.OPEN, label, LIMIT);
         store.addGame(draft(0), null, "", LIMIT);
@@ -184,10 +196,10 @@ class FearlessStoreTest {
 
     @Test
     void deletedSeriesGoesToTrashAndCanBeRestoredInItsPlace() throws IOException {
-        MovableClock clock = new MovableClock();
+        MovableClock clock = new MovableClock(START);
         FearlessStore store = new FearlessStore(file(), clock);
         FearlessSeries older = finishedSeries(store, "alt");
-        clock.advance(java.time.Duration.ofHours(1));
+        clock.advance(Duration.ofHours(1));
         FearlessSeries newer = finishedSeries(store, "neu");
 
         assertTrue(store.delete(older.id(), LIMIT));
@@ -206,14 +218,14 @@ class FearlessStoreTest {
 
     @Test
     void seriesTrashIsPurgedAfterSevenDays() throws IOException {
-        MovableClock clock = new MovableClock();
+        MovableClock clock = new MovableClock(START);
         FearlessStore store = new FearlessStore(file(), clock);
         FearlessSeries series = finishedSeries(store, "weg");
         store.delete(series.id(), LIMIT);
 
         clock.advance(DraftArchive.TRASH_RETENTION.minusMinutes(1));
         assertEquals(1, new FearlessStore(file(), clock).trash().size());
-        clock.advance(java.time.Duration.ofMinutes(1));
+        clock.advance(Duration.ofMinutes(1));
         assertTrue(new FearlessStore(file(), clock).trash().isEmpty());
         assertFalse(Files.readString(file()).contains(series.id()), "Auch aus der Datei entfernt");
     }

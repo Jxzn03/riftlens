@@ -9,6 +9,9 @@ const DEFAULTS = { q: '' };
 const PAGE_ID = 'page';
 const rowLabel = (slot) => (slot === 0 ? 'Keystone' : `Reihe ${slot}`);
 const SHARD_ROW_LABELS = ['Offensive', 'Flex', 'Defensive'];
+// Bildgrößen der Runen [Keystone, übrige Reihen]: Runenseite und größere Baum-Ansicht.
+const PAGE_SIZES = [50, 36];
+const TREE_SIZES = [58, 40];
 
 /** Route: "page" (oder leer) für die Runenseite, Runen-ID oder "t<Baum-ID>" für einen Baum ohne gewählte Rune. */
 function resolve(data, id) {
@@ -172,13 +175,19 @@ function TreePicker({ data, value, onPick, exclude }) {
   </div>`;
 }
 
-function RuneRow({ row, slot, selected, onPick }) {
+/**
+ * Eine Reihe Runen zum Anklicken (Runenseite und Baum-Ansicht).
+ *
+ * @param sizes Bildgröße [Keystone, übrige Reihen]
+ * @param keystoneLabel Beschriftung der Keystone-Reihe
+ */
+function RuneRow({ row, slot, selected, onPick, sizes = PAGE_SIZES, keystoneLabel = rowLabel(0) }) {
   return html`<div class="rune-row">
-    <span class="rune-row-label">${slot === 0 ? 'Keystone' : `Reihe ${slot}`}</span>
+    <span class="rune-row-label">${slot === 0 ? keystoneLabel : rowLabel(slot)}</span>
     <div class="rune-row-items">
       ${row.map((r) => html`<button type="button" key=${r.id} data-tip=${r.short}
         class=${`rune-btn ${slot === 0 ? 'keystone' : ''} ${selected(r) ? 'selected' : ''}`} onClick=${() => onPick(r)}>
-        <${Img} src=${r.icon} size=${slot === 0 ? 50 : 36} /><span>${r.name}</span>
+        <${Img} src=${r.icon} size=${sizes[slot === 0 ? 0 : 1]} /><span>${r.name}</span>
       </button>`)}
     </div>
   </div>`;
@@ -259,16 +268,8 @@ function TreeDetail({ tree, rune, data }) {
     </header>
 
     <div class="rune-tree">
-      ${tree.slots.map((row, slot) => html`<div class="rune-row" key=${slot}>
-        <span class="rune-row-label">${slot === 0 ? 'Keystones' : `Reihe ${slot}`}</span>
-        <div class="rune-row-items">
-          ${row.map((r) => html`<button type="button" key=${r.id} data-tip=${r.short}
-            class=${`rune-btn ${slot === 0 ? 'keystone' : ''} ${rune && r.id === rune.id ? 'selected' : ''}`}
-            onClick=${() => select('runes', r.id)}>
-            <${Img} src=${r.icon} size=${slot === 0 ? 58 : 40} /><span>${r.name}</span>
-          </button>`)}
-        </div>
-      </div>`)}
+      ${tree.slots.map((row, slot) => html`<${RuneRow} key=${slot} row=${row} slot=${slot} sizes=${TREE_SIZES} keystoneLabel="Keystones"
+        selected=${(r) => rune && r.id === rune.id} onPick=${(r) => select('runes', r.id)} />`)}
     </div>
 
     <${Card} title="Rune-Detail">
