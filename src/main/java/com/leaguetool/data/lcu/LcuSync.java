@@ -60,6 +60,8 @@ public final class LcuSync implements AutoCloseable {
 
     private volatile State state = State.of(Status.OFF, "Abgleich mit dem League-Client ist aus.");
     private boolean enabled;
+    /** Zählt jedes Ein-/Ausschalten: ein laufender Abgleich einer früheren Runde plant keine Folge mehr. */
+    private long generation;
     private ScheduledFuture<?> next;
     private LcuTransport transport;
     private long pickableGameId = -1;
@@ -98,6 +100,7 @@ public final class LcuSync implements AutoCloseable {
             return;
         }
         enabled = value;
+        generation++;
         if (next != null) {
             next.cancel(false);
             next = null;
@@ -106,7 +109,8 @@ public final class LcuSync implements AutoCloseable {
             // Sofort als eingeschaltet melden, sonst springt der Schalter bis zur ersten Abfrage zurück.
             update(State.of(Status.CONNECTING, "Suche den League-Client …"));
             if (background) {
-                next = scheduler.schedule(this::tick, 0, TimeUnit.MILLISECONDS);
+                long gen = generation;
+                next = scheduler.schedule(() -> tick(gen), 0, TimeUnit.MILLISECONDS);
             }
         } else {
             transport = null;
@@ -115,16 +119,17 @@ public final class LcuSync implements AutoCloseable {
         }
     }
 
-    private void tick() {
+    private void tick(long gen) {
         State current = pollOnce();
         synchronized (this) {
-            if (enabled && background) {
+            // Nur die Kette der aktuellen Runde läuft weiter, sonst entstünden nach schnellem Aus/An zwei Ketten.
+            if (enabled && background && gen == generation) {
                 long delay = switch (current.status()) {
                     case CHAMP_SELECT -> CHAMP_SELECT_DELAY_MS;
                     case IDLE -> IDLE_DELAY_MS;
                     default -> NO_CLIENT_DELAY_MS;
                 };
-                next = scheduler.schedule(this::tick, delay, TimeUnit.MILLISECONDS);
+                next = scheduler.schedule(() -> tick(gen), delay, TimeUnit.MILLISECONDS);
             }
         }
     }

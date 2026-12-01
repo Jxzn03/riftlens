@@ -1,7 +1,7 @@
 // Summoner-Tab: aktuelles Spiel (Riot Spectator-v5). Zeigt Name, Rang und auf Knopfdruck die Champion-Winrate.
 // Nur auf Anfrage: einmal beim Wechsel auf den Bereich für den gerade angezeigten Summoner, sonst per Knopf. Nie aus der
 // Champion-Auswahl, kein regelmäßiges Nachladen.
-import { html, useEffect, useState } from '/vendor/htm-preact.js';
+import { html, useEffect, useRef, useState } from '/vendor/htm-preact.js';
 import { api, go, percent } from './core.js';
 import { Icon, Img, Button, Card, Spinner, SpellIcons } from './ui.js';
 
@@ -21,16 +21,24 @@ export function LiveSection({ accounts, platform, current, data }) {
   const [riotId, setRiotId] = useState('');
   const [state, setState] = useState({ loading: false, error: null, result: null });
   const [champ, setChamp] = useState({});
+  // Zählt die Abfragen: Antworten einer überholten Abfrage (Spiel oder Champion-Winrate) landen nicht im neuen Stand.
+  const generation = useRef(0);
 
   // `account`: Nummer des eigenen Kontos, wenn keine Riot-ID angegeben ist.
   const query = async (id, account = 0, region = platform) => {
+    const gen = ++generation.current;
     setState({ loading: true, error: null, result: null });
     setChamp({});
     try {
       const params = new URLSearchParams({ riotId: id.trim(), platform: region, account: String(account) });
-      setState({ loading: false, error: null, result: await api.get(`/api/summoner/live?${params}`) });
+      const result = await api.get(`/api/summoner/live?${params}`);
+      if (gen === generation.current) {
+        setState({ loading: false, error: null, result });
+      }
     } catch (error) {
-      setState({ loading: false, error: error.message, result: null });
+      if (gen === generation.current) {
+        setState({ loading: false, error: error.message, result: null });
+      }
     }
   };
   const queryCurrent = () => (current.account >= 0 ? query('', current.account) : query(current.riotId, 0, current.platform));
@@ -41,12 +49,17 @@ export function LiveSection({ accounts, platform, current, data }) {
     }
   }, []);
   const loadChampion = async (slot) => {
+    const gen = generation.current;
     setChamp((c) => ({ ...c, [slot]: { loading: true } }));
     try {
       const stats = await api.get(`/api/summoner/live/${slot}/champion`);
-      setChamp((c) => ({ ...c, [slot]: stats }));
+      if (gen === generation.current) {
+        setChamp((c) => ({ ...c, [slot]: stats }));
+      }
     } catch (error) {
-      setChamp((c) => ({ ...c, [slot]: { error: error.message } }));
+      if (gen === generation.current) {
+        setChamp((c) => ({ ...c, [slot]: { error: error.message } }));
+      }
     }
   };
   const result = state.result;

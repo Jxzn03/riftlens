@@ -9,9 +9,11 @@ import com.leaguetool.data.riot.RiotApiException;
 import com.leaguetool.util.Json;
 
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -22,11 +24,15 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.LongSupplier;
 
 /**
  * Fragt einen Summoner über die Riot-API ab: Profil, Ränge, Meisterschaft, die letzten Matches (bis
@@ -45,8 +51,28 @@ final class SummonerLookup {
     static final int MIN_SHARED_GAMES = 3;
     private static final int MAX_MATES = 15;
     private static final int MAX_NAME_LOOKUPS = 10;
-    /** Zwischendurch speichern, damit ein abgebrochener langer Abruf nicht von vorn beginnt. */
-    private static final int SAVE_EVERY = 50;
+    /**
+     * Zwischendurch höchstens so oft speichern (Nanosekunden), damit ein abgebrochener langer Abruf (Fenster zu, Update,
+     * Absturz) nicht von vorn beginnt. Zeitbasiert statt nach Anzahl: Bei etwa 1 s je Match gingen sonst bis zu 50 verloren.
+     */
+    static final long SAVE_INTERVAL_NANOS = 5_000_000_000L;
+    private static final System.Logger LOG = System.getLogger(SummonerLookup.class.getName());
+    /** Eine Sperre je PUUID: Abfragen desselben Spielers laufen nacheinander und laden Matches nur einmal. */
+    private static final ConcurrentMap<String, ReentrantLock> LOCKS = new ConcurrentHashMap<>();
+    /** So viele gelesene Historien (nach Dateistand) bleiben für lesende Aufrufer im Speicher. */
+    private static final int READ_CACHE_SIZE = 4;
+    private static final Map<String, CachedHistory> READ_CACHE = Collections.synchronizedMap(
+            new LinkedHashMap<>(8, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, CachedHistory> eldest) {
+                    return size() > READ_CACHE_SIZE;
+                }
+            });
+    /** Wie lange ein bei account-v1 nicht auflösbarer Mitspieler nicht erneut gefragt wird (Millisekunden). */
+    static final long UNRESOLVED_MILLIS = 6L * 60 * 60 * 1000;
+    private static final int MAX_UNRESOLVED = 500;
+    /** Mitspieler-PUUID zu Ablaufzeitpunkt: nur im Speicher, nur um Abrufe zu sparen. */
+    private static final ConcurrentMap<String, Long> UNRESOLVED = new ConcurrentHashMap<>();
     /** Matches unter dieser Dauer (Sekunden) gelten als Remake. */
     private static final int MIN_DURATION_SEC = 300;
     private static final int PARALLEL_DOWNLOADS = 4;
@@ -68,6 +94,12 @@ final class SummonerLookup {
     private final FileCache cache;
     private final String patch;
     private final Progress progress;
+    private final LongSupplier clock;
+    private final long saveIntervalNanos;
+
+    /** Gelesene Historie samt Dateistand, mit dem sie gültig bleibt. */
+    private record CachedHistory(long modified, long size, SummonerHistory history) {
+    }
 
     /** Fortschritt beim Laden: {@code done} von {@code total} neuen Matches, {@code cached} kamen aus dem Cache. */
     @FunctionalInterface
@@ -76,10 +108,18 @@ final class SummonerLookup {
     }
 
     SummonerLookup(RiotApiClient api, FileCache cache, String patch, Progress progress) {
+        this(api, cache, patch, progress, System::nanoTime, SAVE_INTERVAL_NANOS);
+    }
+
+    /** Mit eigener Uhr und eigenem Speicherabstand (Tests). */
+    SummonerLookup(RiotApiClient api, FileCache cache, String patch, Progress progress, LongSupplier clock,
+                   long saveIntervalNanos) {
         this.api = api;
         this.cache = cache;
         this.patch = patch;
         this.progress = progress;
+        this.clock = clock;
+        this.saveIntervalNanos = saveIntervalNanos;
     }
 
     Map<String, Object> lookup(String riotId, int matchCount) throws IOException {
@@ -90,8 +130,9 @@ final class SummonerLookup {
             List<LeagueEntry> ranked = api.leagueEntriesByPuuid(account.puuid());
             JsonNode masteries = api.championMasteries(account.puuid());
             Matches matches = matches(account.puuid(), matchCount);
+            // "puuid" nur für den Aufrufer (eigenes Konto erkennen); SummonerEndpoint entfernt es vor der Antwort.
             return Dto.obj(
-                    "gameName", account.gameName(), "tagLine", account.tagLine(), "platform", api.platform().id(),
+                    "puuid", account.puuid(), "gameName", account.gameName(), "tagLine", account.tagLine(), "platform", api.platform().id(),
                     "level", summoner.path("summonerLevel").asInt(),
                     "icon", Dto.patchIcon(patch, "profileicon", summoner.path("profileIconId").asInt() + ".png"),
                     "ranked", ranked.stream().filter(e -> e.queueType() != null && e.queueType().startsWith("RANKED_")).map(SummonerLookup::ranked).toList(),
@@ -281,8 +322,28 @@ final class SummonerLookup {
      */
     static final int MAX_TOP_UP = 30;
 
+    /**
+     * Abfragen desselben Spielers laufen nacheinander: Die zweite liest die fertige Datei der ersten, lädt keine Matches
+     * doppelt und überschreibt deren Ergebnis nicht. Andere Spieler blockieren sich nicht.
+     */
     private Matches matches(String puuid, int count) throws IOException {
-        SummonerHistory history = loadHistory(cache, puuid);
+        ReentrantLock lock = LOCKS.computeIfAbsent(puuid, k -> new ReentrantLock());
+        try {
+            lock.lockInterruptibly();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new InterruptedIOException("Abfrage unterbrochen");
+        }
+        try {
+            return matchesLocked(puuid, count);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private Matches matchesLocked(String puuid, int count) throws IOException {
+        // Frische, private Instanz: Diese Abfrage verändert sie, gelesene (gecachte) Instanzen bleiben unberührt.
+        SummonerHistory history = readHistory(cache, puuid);
         List<String> ids = new ArrayList<>();
         try {
             boolean more = fetch(history, puuid, ids, count);
@@ -318,7 +379,9 @@ final class SummonerLookup {
             });
         }
         List<Map<String, Object>> mates = mates(history, rows, stored);
-        save(history);
+        // Das Ergebnis steht fest: ein Fehler beim Speichern (Virenscanner, Platte voll) verwirft es nicht.
+        // save() hat die Historie wieder als geändert markiert, der nächste Abruf schreibt sie erneut.
+        trySave(history);
         return new Matches(rows, mates);
     }
 
@@ -377,8 +440,36 @@ final class SummonerLookup {
         return rows;
     }
 
-    /** Gespeicherte Historie des Spielers (ohne Abruf) oder eine leere. */
+    /**
+     * Gespeicherte Historie des Spielers (ohne Abruf) oder eine leere, nur für lesende Aufrufer: Die Instanz wird nach
+     * Dateistand (Änderungszeit und Größe) wiederverwendet und darf nicht verändert werden. Wer Matches nachlädt,
+     * nimmt {@link #readHistory}.
+     */
     static SummonerHistory loadHistory(FileCache cache, String puuid) {
+        Optional<Path> file = cache.file(FileCache.GLOBAL, SummonerHistory.cacheKey(puuid));
+        if (file.isEmpty()) {
+            return new SummonerHistory(puuid);
+        }
+        String key = file.get().toAbsolutePath().toString();
+        try {
+            long modified = Files.getLastModifiedTime(file.get()).toMillis();
+            long size = Files.size(file.get());
+            CachedHistory cached = READ_CACHE.get(key);
+            if (cached != null && cached.modified() == modified && cached.size() == size) {
+                return cached.history();
+            }
+            SummonerHistory history = SummonerHistory.read(puuid, Files.readAllBytes(file.get()));
+            READ_CACHE.put(key, new CachedHistory(modified, size, history));
+            return history;
+        } catch (IOException e) {
+            // Beschädigte Datei: neu aufbauen, die Matches werden erneut geladen.
+            READ_CACHE.remove(key);
+            return new SummonerHistory(puuid);
+        }
+    }
+
+    /** Frische, private Instanz aus der Datei (ohne Lese-Cache) oder eine leere; für Abfragen, die sie verändern. */
+    private static SummonerHistory readHistory(FileCache cache, String puuid) {
         Optional<Path> file = cache.file(FileCache.GLOBAL, SummonerHistory.cacheKey(puuid));
         if (file.isPresent()) {
             try {
@@ -388,6 +479,15 @@ final class SummonerLookup {
             }
         }
         return new SummonerHistory(puuid);
+    }
+
+    /** Speichert, ohne bei einem Fehler abzubrechen (Zwischenstand und Abschluss); der Fehler wird protokolliert. */
+    private void trySave(SummonerHistory history) {
+        try {
+            save(history);
+        } catch (IOException e) {
+            LOG.log(System.Logger.Level.WARNING, "Match-Historie konnte nicht gespeichert werden: " + e.getMessage(), e);
+        }
     }
 
     private void save(SummonerHistory history) throws IOException {
@@ -434,10 +534,12 @@ final class SummonerLookup {
                     return null;
                 }));
             }
-            for (int i = 0; i < downloads.size(); i++) {
-                await(downloads.get(i));
-                if ((i + 1) % SAVE_EVERY == 0) {
-                    save(history);
+            long lastSave = clock.getAsLong();
+            for (Future<?> download : downloads) {
+                await(download);
+                if (clock.getAsLong() - lastSave >= saveIntervalNanos) {
+                    trySave(history);
+                    lastSave = clock.getAsLong();
                 }
             }
         } finally {
@@ -522,22 +624,56 @@ final class SummonerLookup {
         int lookups = 0;
         for (int ref : refs) {
             SummonerHistory.Mate mate = history.mate(ref);
-            if (!mate.name().isBlank() || lookups >= MAX_NAME_LOOKUPS) {
+            if (!mate.name().isBlank() || lookups >= MAX_NAME_LOOKUPS || isUnresolved(mate.puuid())) {
                 continue;
             }
             lookups++;
             try {
                 RiotAccount account = api.accountByPuuid(mate.puuid());
-                if (!account.gameName().isBlank()) {
+                if (account.gameName().isBlank()) {
+                    markUnresolved(mate.puuid());
+                } else {
                     history.rename(ref, account.gameName(), account.tagLine());
                 }
             } catch (RiotApiException e) {
                 if (e.isAuthProblem()) {
                     throw e;
                 }
-                // Konto unbekannt oder Fehler: ohne Namen anzeigen.
+                // Konto unbekannt (gelöscht, gesperrt): ohne Namen anzeigen und eine Zeit lang nicht erneut fragen.
+                // Andere Fehler (Server, Rate-Limit) können vorübergehend sein und werden beim nächsten Mal wiederholt.
+                if (e.isNotFound()) {
+                    markUnresolved(mate.puuid());
+                }
             }
         }
+    }
+
+    private static boolean isUnresolved(String puuid) {
+        Long until = UNRESOLVED.get(puuid);
+        if (until == null) {
+            return false;
+        }
+        if (until <= System.currentTimeMillis()) {
+            UNRESOLVED.remove(puuid, until);
+            return false;
+        }
+        return true;
+    }
+
+    private static void markUnresolved(String puuid) {
+        if (UNRESOLVED.size() >= MAX_UNRESOLVED) {
+            long now = System.currentTimeMillis();
+            UNRESOLVED.values().removeIf(until -> until <= now);
+            if (UNRESOLVED.size() >= MAX_UNRESOLVED) {
+                UNRESOLVED.clear();
+            }
+        }
+        UNRESOLVED.put(puuid, System.currentTimeMillis() + UNRESOLVED_MILLIS);
+    }
+
+    /** Nur für Tests: vergessene Namenssuchen zurücksetzen. */
+    static void forgetUnresolved() {
+        UNRESOLVED.clear();
     }
 
     /**

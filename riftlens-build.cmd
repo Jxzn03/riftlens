@@ -31,7 +31,7 @@ if errorlevel 1 (
 if defined NOLAUNCH goto done
 
 rem Startzeit: gemeinsames Klassen-Archiv wird beim ersten Lauf automatisch angelegt.
-start "" javaw -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:+AutoCreateSharedArchive "-XX:SharedArchiveFile=%USERPROFILE%\.leaguetool\modern-ui\app.jsa" -jar "%JAR%"
+start "" javaw -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xms16m -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30 -XX:+AutoCreateSharedArchive "-XX:SharedArchiveFile=%USERPROFILE%\.leaguetool\modern-ui\app.jsa" -jar "%JAR%"
 
 :done
 endlocal

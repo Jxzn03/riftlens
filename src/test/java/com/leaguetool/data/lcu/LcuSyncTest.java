@@ -10,6 +10,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -148,5 +149,34 @@ class LcuSyncTest {
         assertEquals(List.of("/lol-champ-select/v1/session", "/lol-champ-select/v1/pickable-champion-ids"),
                 EnumSet.allOf(LcuEndpoint.class).stream().map(LcuEndpoint::path).toList(),
                 "Neue Endpunkte nur nach Prüfung, siehe docs/client-sync.md");
+    }
+
+    @Test
+    void quickOffOnDuringARunningPollDoesNotCreateASecondPollingChain() throws Exception {
+        AtomicInteger sessionCalls = new AtomicInteger();
+        AtomicInteger lookupCalls = new AtomicInteger();
+        java.util.concurrent.atomic.AtomicReference<LcuSync> holder = new java.util.concurrent.atomic.AtomicReference<>();
+        LcuTransport transport = endpoint -> {
+            if (endpoint == LcuEndpoint.CHAMP_SELECT_SESSION) {
+                sessionCalls.incrementAndGet();
+            }
+            return Optional.ofNullable(endpoint == LcuEndpoint.CHAMP_SELECT_SESSION
+                    ? ChampSelectTest.json(ChampSelectTest.DRAFT) : ChampSelectTest.json("[103]"));
+        };
+        Supplier<Optional<LcuLockfile>> locator = () -> {
+            if (lookupCalls.incrementAndGet() == 1) {
+                // Der Abgleich läuft gerade und hält den Monitor; Aus und An kommen währenddessen (hier
+                // wiederbetretend aus demselben Thread, damit die Reihenfolge feststeht).
+                holder.get().setEnabled(false);
+                holder.get().setEnabled(true);
+            }
+            return Optional.of(LOCKFILE);
+        };
+        try (LcuSync background = new LcuSync(locator, lockfile -> transport, state -> { }, true)) {
+            holder.set(background);
+            background.setEnabled(true);
+            Thread.sleep(2300); // in der Auswahl jede Sekunde: eine Kette ergibt etwa 4, zwei Ketten etwa 6 Abfragen
+            assertTrue(sessionCalls.get() <= 5, "Abfragen: " + sessionCalls.get());
+        }
     }
 }

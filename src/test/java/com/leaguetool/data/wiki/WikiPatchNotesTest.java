@@ -238,4 +238,18 @@ class WikiPatchNotesTest {
         assertTrue(WikiPatchNotes.parsePatchPage("").isEmpty());
         assertTrue(WikiPatchNotes.parseChampionHistory(null).isEmpty());
     }
+
+    @Test
+    void statStyleUsesPrecompiledRulesInOrderAndKeepsLineBreakBehaviour() {
+        assertEquals("ap", WikiPatchNotes.statStyle("bonus AP", null));
+        assertEquals("ad", WikiPatchNotes.statStyle("40", "attack damage"));
+        assertEquals("health", WikiPatchNotes.statStyle("max HP", null));
+        assertEquals("mr", WikiPatchNotes.statStyle("magic resistance", null));
+        assertEquals("as", WikiPatchNotes.statStyle("attack speed", null));
+        assertEquals("haste", WikiPatchNotes.statStyle("ability haste", null));
+        assertEquals("ap", WikiPatchNotes.statStyle("ability power and armor", null), "erste Regel gewinnt");
+        assertEquals("scale", WikiPatchNotes.statStyle("something else", null));
+        // wie zuvor String.matches: ".*" überspringt keine Zeilenumbrüche
+        assertEquals("scale", WikiPatchNotes.statStyle("bonus\nAP", null));
+    }
 }

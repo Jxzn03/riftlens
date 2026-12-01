@@ -6,6 +6,22 @@
   <title>RiftLens</title>
   <link rel="icon" href="/favicon.svg">
   <link rel="stylesheet" href="/app.css">
+  <!-- Alle Module vorab ankündigen: Der Browser lädt sie parallel statt Importebene für Importebene. Neue Dateien in js/
+       hier ergänzen (geprüft von IndexModulePreloadTest). -->
+  <link rel="modulepreload" href="/vendor/htm-preact.js">
+  <link rel="modulepreload" href="/js/core.js">
+  <link rel="modulepreload" href="/js/ui.js">
+  <link rel="modulepreload" href="/js/shell.js">
+  <link rel="modulepreload" href="/js/champions.js">
+  <link rel="modulepreload" href="/js/items.js">
+  <link rel="modulepreload" href="/js/runes.js">
+  <link rel="modulepreload" href="/js/abilities.js">
+  <link rel="modulepreload" href="/js/summoner.js">
+  <link rel="modulepreload" href="/js/summoner-stats.js">
+  <link rel="modulepreload" href="/js/summoner-live.js">
+  <link rel="modulepreload" href="/js/draft.js">
+  <link rel="modulepreload" href="/js/patch.js">
+  <link rel="modulepreload" href="/js/pool.js">
 </head>
 <body>
   <div id="app">

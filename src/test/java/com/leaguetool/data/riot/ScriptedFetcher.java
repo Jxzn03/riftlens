@@ -3,6 +3,7 @@ package com.leaguetool.data.riot;
 import com.leaguetool.data.http.HttpFetcher;
 import com.leaguetool.data.http.HttpResult;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -21,6 +22,7 @@ final class ScriptedFetcher implements HttpFetcher {
     }
 
     private final Map<String, Deque<HttpResult>> responses = new HashMap<>();
+    private final Map<String, Deque<IOException>> failures = new HashMap<>();
     private final List<Request> requests = new ArrayList<>();
 
     ScriptedFetcher respond(String url, HttpResult... results) {
@@ -49,9 +51,19 @@ final class ScriptedFetcher implements HttpFetcher {
         return requests.stream().map(Request::url).toList();
     }
 
+    /** Die nächsten Abrufe dieser URL werfen der Reihe nach diese Ausnahmen, danach gelten die Antworten. */
+    synchronized ScriptedFetcher fail(String url, IOException... errors) {
+        failures.computeIfAbsent(url, u -> new ArrayDeque<>()).addAll(List.of(errors));
+        return this;
+    }
+
     @Override
-    public synchronized HttpResult get(String url, Map<String, String> headers) {
+    public synchronized HttpResult get(String url, Map<String, String> headers) throws IOException {
         requests.add(new Request(url, Map.copyOf(headers)));
+        Deque<IOException> pending = failures.get(url);
+        if (pending != null && !pending.isEmpty()) {
+            throw pending.pollFirst();
+        }
         Deque<HttpResult> queue = responses.get(url);
         if (queue == null || queue.isEmpty()) {
             return new HttpResult(404, "not found".getBytes(StandardCharsets.UTF_8), Map.of());

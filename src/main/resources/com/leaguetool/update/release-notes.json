@@ -1,5 +1,42 @@
 [
   {
+    "version": "2.4.3",
+    "date": "2026-12-01",
+    "title": "Performance: schnellerer Start, weniger Speicher, Fehlerbehebungen",
+    "sections": [
+      {
+        "kind": "new",
+        "items": [
+          "Champions: Pool-Analyse der Favoriten je Rolle auf Knopfdruck (Abdeckung, Wertung, Lücken, Bann-Vorschläge, Beitrag, ähnliche Champions, Heatmap)",
+          "Champions: Box „Blind-Pick“ mit Einstufung je Lane, direkt nach den Pick-Listen"
+        ]
+      },
+      {
+        "kind": "improved",
+        "items": [
+          "Allgemein: Belegter Arbeitsspeicher von rund 570 MB auf rund 120 MB gesenkt",
+          "Allgemein: Schnellerer Start durch ein Klassen-Archiv, die Oberfläche ist etwa doppelt so schnell sichtbar",
+          "Allgemein: Der erste Start am Tag wartet nicht mehr auf den Wiki-Abruf der Item-Daten",
+          "Champions: Patch-Historie lädt rund achtmal schneller, Suche und Durchklicken lösen weniger Neuaufbau und Abrufe aus",
+          "Champions: Counters je Lane gedämpft, Favoriten merken beim Speichern die angezeigte Rolle",
+          "Summoner: Abfragen speichern ihren Zwischenstand häufiger und überstehen kurze Netzaussetzer"
+        ]
+      },
+      {
+        "kind": "fixed",
+        "items": [
+          "Draft: Im Zeitraum „Patch“ zählt ein durchschnittlicher Champion wieder als 50 %, statt das Team mit mehr Picks zu verzerren",
+          "Pool-Analyse: Champions ohne Daten senken das Perzentil nicht mehr",
+          "Allgemein: Nach „Neu laden“ oder einem Patchwechsel zeigen offene Ansichten keine alten Daten mehr",
+          "Allgemein: Gleichzeitige Ladevorgänge können sich nicht mehr überschreiben, hängende Downloads blockieren den Start nicht mehr",
+          "Summoner: Zwei gleichzeitige Abfragen desselben Spielers laden nicht mehr doppelt",
+          "Allgemein: Tooltips bleiben nicht mehr stehen, keine falsche Meldung „Rollen nicht gespeichert“",
+          "Update: Nach einem abgebrochenen Update startet die App wieder"
+        ]
+      }
+    ]
+  },
+  {
     "version": "2.4.2",
     "date": "2026-11-27",
     "title": "Items: Baupfad und Jack of All Trades",

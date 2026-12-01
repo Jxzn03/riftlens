@@ -17,15 +17,18 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 /**
@@ -58,7 +61,7 @@ public final class WebServer implements AutoCloseable {
     private final String token;
     private final String host;
     private final String cookieName;
-    private final Map<String, byte[]> resources = new HashMap<>();
+    private final Map<String, Resource> resources = new HashMap<>();
 
     private WebServer(WebContext ctx, int port) throws IOException {
         this.ctx = ctx;
@@ -193,7 +196,15 @@ public final class WebServer implements AutoCloseable {
             // Fehler beim Abruf externer Daten: Meldung an die Oberfläche statt abgebrochener Verbindung.
             throw new ApiException(502, WebContext.message(e));
         }
-        byte[] bytes = result instanceof byte[] raw ? raw : Json.MAPPER.writeValueAsBytes(result);
+        byte[] bytes;
+        try {
+            bytes = result instanceof byte[] raw ? raw : Json.MAPPER.writeValueAsBytes(result);
+        } catch (IOException e) {
+            // Programmfehler, kein abgebrochenes Fenster: protokollieren, sonst bliebe er unsichtbar.
+            System.err.println("Antwort auf " + ex.getRequestMethod() + " " + path + " nicht serialisierbar");
+            e.printStackTrace();
+            throw e;
+        }
         ex.getResponseHeaders().set("Cache-Control", "no-store");
         send(ex, 200, "application/json; charset=utf-8", bytes);
     }
@@ -225,7 +236,11 @@ public final class WebServer implements AutoCloseable {
         try {
             file = ctx.image(ref);
         } catch (IOException e) {
-            // Ohne Netz bleiben nicht gecachte Bilder leer (die Oberfläche blendet sie aus).
+            // Ohne Netz bleiben nicht gecachte Bilder leer (die Oberfläche blendet sie aus). Der Server versucht es
+            // erst nach einer Weile wieder, so lange darf auch der Browser die Antwort behalten (offline nicht: Nach
+            // dem Umschalten sollen die Bilder gleich kommen).
+            ex.getResponseHeaders().set("Cache-Control", ctx.settings().offline() ? "no-store"
+                    : "private, max-age=" + TimeUnit.NANOSECONDS.toSeconds(WebContext.IMAGE_RETRY_NANOS));
             sendText(ex, 404, "Not Found");
             return;
         }
@@ -282,18 +297,47 @@ public final class WebServer implements AutoCloseable {
             sendText(ex, 404, "Not Found");
             return;
         }
-        byte[] bytes = resource(resource);
-        if (bytes == null) {
+        Resource file = resource(resource);
+        if (file == null) {
             sendText(ex, 404, "Not Found");
             return;
         }
-        ex.getResponseHeaders().set("Cache-Control", "no-store");
+        // Inhalt kommt aus dem Jar und ändert sich während des Laufs nicht: Der Browser darf ihn behalten, fragt aber
+        // jedes Mal nach (no-cache) und bekommt bei gleichem Stand nur 304. Ein Update ändert den ETag.
+        ex.getResponseHeaders().set("Cache-Control", "no-cache");
+        ex.getResponseHeaders().set("ETag", file.etag());
         ex.getResponseHeaders().set("Content-Security-Policy", CSP);
-        send(ex, 200, contentType(resource), bytes);
+        if (matchesEtag(ex.getRequestHeaders().getFirst("If-None-Match"), file.etag())) {
+            ex.sendResponseHeaders(304, -1);
+            ex.close();
+            return;
+        }
+        send(ex, 200, contentType(resource), file.bytes());
     }
 
-    private synchronized byte[] resource(String name) throws IOException {
-        byte[] cached = resources.get(name);
+    /** {@code If-None-Match} enthält den ETag (auch als Liste oder schwach mit {@code W/}) oder {@code *}. */
+    static boolean matchesEtag(String header, String etag) {
+        if (header == null) {
+            return false;
+        }
+        for (String candidate : header.split(",")) {
+            String tag = candidate.strip();
+            if (tag.startsWith("W/")) {
+                tag = tag.substring(2);
+            }
+            if (tag.equals("*") || tag.equals(etag)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Statische Datei mit ETag (Hash des Inhalts). */
+    private record Resource(byte[] bytes, String etag) {
+    }
+
+    private synchronized Resource resource(String name) throws IOException {
+        Resource cached = resources.get(name);
         if (cached != null) {
             return cached;
         }
@@ -302,8 +346,18 @@ public final class WebServer implements AutoCloseable {
                 return null;
             }
             byte[] bytes = in.readAllBytes();
-            resources.put(name, bytes);
-            return bytes;
+            Resource file = new Resource(bytes, etag(bytes));
+            resources.put(name, file);
+            return file;
+        }
+    }
+
+    private static String etag(byte[] bytes) {
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(bytes);
+            return "\"" + HexFormat.of().formatHex(hash, 0, 16) + "\"";
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 fehlt", e);
         }
     }
 

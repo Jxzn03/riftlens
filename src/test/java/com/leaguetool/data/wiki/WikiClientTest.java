@@ -273,4 +273,123 @@ class WikiClientTest {
         Path file = cache.pathFor(FileCache.GLOBAL, key);
         Files.setLastModifiedTime(file, FileTime.from(Instant.now().minus(Duration.ofDays(5))));
     }
+
+    private static final String PATCH_URL = QUERY + "V26.23";
+    private static final String AHRI_HISTORY_URL = QUERY + "Ahri%2FPatch%20history";
+
+    /** Wiki-Antwort mit einer einzelnen Seite. */
+    private static String pageResponse(String title, String content) throws IOException {
+        var root = com.leaguetool.util.Json.MAPPER.createObjectNode();
+        var page = root.putObject("query").putArray("pages").addObject();
+        page.put("title", title);
+        page.putArray("revisions").addObject().putObject("slots").putObject("main").put("content", content);
+        return com.leaguetool.util.Json.MAPPER.writeValueAsString(root);
+    }
+
+    private static final String PATCH_CONTENT = "== League of Legends V26.23 ==\n=== Champions ===\n;{{ci|Ahri}}\n* Charm range increased.\n";
+
+    private static void waitUntil(java.util.function.BooleanSupplier condition) throws InterruptedException {
+        long end = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (!condition.getAsBoolean()) {
+            assertTrue(System.nanoTime() < end, "Zeitüberschreitung im Test");
+            Thread.sleep(10);
+        }
+    }
+
+    @Test
+    void concurrentAbilityRequestsLoadAndParseOnlyOnce() throws Exception {
+        WikiClient c = client();
+        c.championData();
+        java.util.concurrent.CountDownLatch release = http.hold(AHRI_URL);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var first = pool.submit(() -> c.abilities("Ahri"));
+            waitUntil(() -> http.requests().contains(AHRI_URL));
+            var second = pool.submit(() -> c.abilities("Ahri")); // wartet auf die Sperre statt selbst abzurufen
+            Thread.sleep(150);
+            release.countDown();
+            assertSame(first.get(5, java.util.concurrent.TimeUnit.SECONDS), second.get(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(1, http.requests().stream().filter(AHRI_URL::equals).count());
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void concurrentPatchNotesRequestsFetchOnlyOnce() throws Exception {
+        http.respond(PATCH_URL, pageResponse("V26.23", PATCH_CONTENT));
+        WikiClient c = client();
+        java.util.concurrent.CountDownLatch release = http.hold(PATCH_URL);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var first = pool.submit(() -> c.patchNotes("V26.23", true));
+            waitUntil(() -> http.requests().contains(PATCH_URL));
+            var second = pool.submit(() -> c.patchNotes("V26.23", true));
+            Thread.sleep(150);
+            release.countDown();
+            var a = first.get(5, java.util.concurrent.TimeUnit.SECONDS);
+            assertFalse(a.isEmpty());
+            assertSame(a, second.get(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(1, http.requests().stream().filter(PATCH_URL::equals).count());
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void staleStateBelongsToTheLoadAndNotToTheLastRequest() throws Exception {
+        WikiClient c = client();
+        c.championData();
+        cache.writeText(FileCache.GLOBAL, "wiki/patch/V26.23.json", pageResponse("V26.23", PATCH_CONTENT));
+        cache.writeText(FileCache.GLOBAL, "wiki/abilities/Ahri.json", Fixtures.read("wiki/abilities-Ahri.json"));
+        makeOld("wiki/abilities/Ahri.json");
+        http.setOffline(true);
+
+        var notes = c.patchNotesLoaded("V26.23", true);
+        assertFalse(notes.stale(), "frische Patch-Seite aus dem Cache");
+        assertEquals(5, c.abilities("Ahri").size()); // veralteter Eintrag ohne Netz
+        assertTrue(c.isStale(), "gemeinsames Feld wurde überschrieben");
+        assertFalse(c.patchNotesLoaded("V26.23", true).stale(), "je Ladevorgang: weiterhin aktuell");
+
+        // umgekehrt: veraltete Patch-Seite ohne Netz, danach ein frischer Ladevorgang
+        makeOld("wiki/patch/V26.23.json");
+        assertTrue(c.patchNotesLoaded("V26.23", true).stale());
+        c.championData();
+        assertTrue(c.patchNotesLoaded("V26.23", true).stale());
+    }
+
+    @Test
+    void parsedPatchHistoryIsKeptWhileTheCacheFileIsUnchanged() throws Exception {
+        http.respond(AHRI_HISTORY_URL, pageResponse("Ahri/Patch history", "\n;[[V26.06]]\n* Charm range increased.\n"));
+        WikiClient c = client();
+        var first = c.championPatchHistory("Ahri");
+        assertEquals(1, first.size());
+        assertSame(first, c.championPatchHistory("Ahri"));
+        assertSame(first, c.championPatchHistoryLoaded("Ahri").value());
+        assertEquals(1, http.requests().stream().filter(AHRI_HISTORY_URL::equals).count());
+
+        // Datei wurde von außen ersetzt (andere Änderungszeit): neu lesen und parsen
+        cache.writeText(FileCache.GLOBAL, "wiki/patchhistory/Ahri.json",
+                pageResponse("Ahri/Patch history", "\n;[[V26.07]]\n* Charm range reduced.\n"));
+        Files.setLastModifiedTime(cache.pathFor(FileCache.GLOBAL, "wiki/patchhistory/Ahri.json"),
+                FileTime.from(Instant.now().minus(Duration.ofHours(1))));
+        var second = c.championPatchHistory("Ahri");
+        assertEquals("V26.07", second.get(0).patch());
+        assertEquals(1, http.requests().stream().filter(AHRI_HISTORY_URL::equals).count());
+    }
+
+    @Test
+    void wikiRequestsAskForGzipButChampionDataStaysPlainText() throws Exception {
+        java.util.List<Map<String, String>> sent = new java.util.concurrent.CopyOnWriteArrayList<>();
+        com.leaguetool.data.http.HttpFetcher spy = (url, headers) -> {
+            sent.add(headers);
+            return http.get(url, headers);
+        };
+        assertEquals(5, new WikiClient(spy, cache, API).championData().size());
+        assertEquals(List.of(Map.of("Accept-Encoding", "gzip")), sent);
+        assertEquals(Fixtures.read("wiki/championdata.json"),
+                cache.readText(FileCache.GLOBAL, "wiki/championdata.json").orElseThrow(), "Cache-Datei unverändert");
+    }
 }

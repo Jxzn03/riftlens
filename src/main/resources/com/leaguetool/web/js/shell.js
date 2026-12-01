@@ -1,7 +1,7 @@
 // App-Rahmen: Navigation, Filterleiste, Schnellsuche, Dialoge, Statuszeile.
 import { html, useState, useEffect, useMemo, useRef } from '/vendor/htm-preact.js';
 import { store, useStore, useFetch, useStatsUrl, api, go, normalize, percent, toast, setPref, clearFavorites, TIERS, gamePatch,
-  checkUpdate, installUpdate, updateLabel, showReleaseHistory, closeReleaseNotes } from './core.js';
+  checkUpdate, installUpdate, updateLabel, showReleaseHistory, closeReleaseNotes, clearResponseCache } from './core.js';
 import { Icon, Img, Button, Select, Segmented, Switch, Spinner, Loading, ErrorNote, ConfirmHost, confirmDialog } from './ui.js';
 import { ChampionsView } from './champions.js';
 import { ItemsView, BuildRoleSync } from './items.js';
@@ -41,6 +41,10 @@ export function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
+  // Gleiches Element wie beim letzten Rendern: Schnellsuche, Dialoge oder Theme rendern die Ansicht nicht mit. Die
+  // Ansichten hängen nur an `id` und eigenen Store-Abos (auch `data`).
+  const View = VIEW_COMPONENTS[route.view];
+  const view = useMemo(() => html`<${View} key=${route.view} id=${route.id} />`, [View, route.view, route.id]);
 
   if (bootError && !data) {
     return html`<div class="boot boot-error">
@@ -53,12 +57,11 @@ export function App() {
   if (!data) {
     return html`<div class="boot"><div class="boot-mark"></div><p>Lade Spieldaten …</p></div>`;
   }
-  const View = VIEW_COMPONENTS[route.view];
   return html`<div class="app">
     <${Rail} active=${route.view} />
     <div class="main">
       <${TopBar} data=${data} view=${route.view} />
-      <main class="content"><${View} key=${route.view} id=${route.id} /></main>
+      <main class="content">${view}</main>
       <${StatusBar} />
     </div>
     ${palette ? html`<${Palette} data=${data} />` : null}
@@ -386,7 +389,13 @@ function SettingsDialog() {
         body.riotApiKey = key.trim();
       }
       await api.post('/api/settings', body);
-      store.set({ dialog: null, status: 'Einstellungen gespeichert. Lade Spieldaten …' });
+      // Neu geladen wird nur bei Sprache, Offline-Modus oder Wiki (wie im Backend); sonst nur gemerkte Antworten verwerfen.
+      const before = loaded.data;
+      const reloads = form.locale !== before.locale || form.offline !== before.offline || form.wikiEnabled !== before.wikiEnabled;
+      if (!reloads) {
+        clearResponseCache();
+      }
+      store.set({ dialog: null, status: reloads ? 'Einstellungen gespeichert. Lade Spieldaten …' : 'Einstellungen gespeichert.' });
     } catch (e) {
       setError(e);
     } finally {

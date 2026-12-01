@@ -1,6 +1,6 @@
 // Wiederverwendbare Bausteine: Icons, Bilder, Karten, Regler, virtualisierte Tabelle, Geteilte Ansicht.
 import { html, useState, useEffect, useLayoutEffect, useRef } from '/vendor/htm-preact.js';
-import { store, useStore, useWinRateClass, go, toggleFavorite } from './core.js';
+import { store, useStore, useWinRateClass, go, toggleFavorite, shownRole } from './core.js';
 
 // ------------------------------------------------------------------ Icons
 
@@ -53,7 +53,7 @@ export function FavoriteToggle({ championKey, name, size = 16, label = false }) 
   const on = useStore((s) => s.favorites.includes(championKey));
   const text = on ? `${name} aus den Favoriten entfernen` : `${name} zu den Favoriten`;
   return html`<button type="button" class=${`fav-toggle ${on ? 'on' : ''} ${label ? 'btn' : ''}`} aria-pressed=${on} aria-label=${text}
-    data-tip=${label ? undefined : text} onClick=${(e) => { e.stopPropagation(); toggleFavorite(championKey); }}>
+    data-tip=${label ? undefined : text} onClick=${(e) => { e.stopPropagation(); toggleFavorite(championKey, shownRole(championKey)); }}>
     <${Icon} name="star" size=${size} />${label ? html`<span>${on ? 'Favorit' : 'Als Favorit'}</span>` : null}
   </button>`;
 }
@@ -330,6 +330,21 @@ export function installTooltips() {
   });
   document.addEventListener('scroll', hide, true);
   document.addEventListener('mousedown', hide);
+  // Maus verlässt das Fenster (mouseout ohne neues Ziel) oder das Fenster verliert den Fokus.
+  document.addEventListener('mouseout', (e) => {
+    if (!e.relatedTarget && current) {
+      hide();
+    }
+  });
+  window.addEventListener('blur', hide);
+  // Das Element unter der Maus verschwindet ohne Mausbewegung (z. B. Escape schließt einen Dialog, Pfeiltasten).
+  const hideIfGone = () => {
+    if (current && !current.isConnected) {
+      hide();
+    }
+  };
+  document.addEventListener('keydown', hideIfGone);
+  document.addEventListener('keyup', hideIfGone);
 }
 
 /** „?“, das beim Hovern beliebigen Inhalt (z. B. eine Tabelle) als Tooltip zeigt. */

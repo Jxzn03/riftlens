@@ -58,7 +58,7 @@ public final class DDragonClient {
     public List<String> versions(boolean checkNow) throws IOException {
         Duration maxAge = checkNow ? Duration.ZERO : VERSIONS_MAX_AGE;
         FileCache.CacheResult r = cache.getFreshOrStale(FileCache.GLOBAL, VERSIONS_KEY, maxAge, () -> {
-            String text = http.getText(baseUrl + "/api/versions.json");
+            String text = http.getTextCompressed(baseUrl + "/api/versions.json");
             regularVersions(text); // validieren, bevor gecacht wird
             return text;
         });
@@ -158,7 +158,7 @@ public final class DDragonClient {
                 cache.delete(patch, key);
             }
         }
-        String fresh = http.getText(baseUrl + "/cdn/" + patch + "/data/" + locale + "/" + file);
+        String fresh = http.getTextCompressed(baseUrl + "/cdn/" + patch + "/data/" + locale + "/" + file);
         T result = parse.parse(fresh);
         cache.writeText(patch, key, fresh);
         return result;

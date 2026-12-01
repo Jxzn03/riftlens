@@ -222,20 +222,34 @@ public final class WikiLevelingParser {
      * "MR" → "magic resistance", "attack damage"/"ability power" → "AD"/"AP", "the target's" → "target's".
      */
     static String normalizeStat(String stat) {
-        String s = stat.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
-        s = s.replaceAll("[.,;:]+$", "").trim();
-        s = s.replaceAll("^of\\s+", "");
-        s = s.replaceAll("\\bthe target's\\b", "target's");
-        s = s.replaceAll("\\bmax\\b", "maximum");
-        s = s.replaceAll("\\bmr\\b", "magic resistance");
-        s = s.replaceAll("\\bmagic resist\\b", "magic resistance");
-        s = s.replaceAll("\\bhp\\b", "health");
-        s = s.replaceAll("\\battack damage\\b", "AD");
-        s = s.replaceAll("\\bability power\\b", "AP");
-        s = s.replaceAll("\\bad\\b", "AD");
-        s = s.replaceAll("\\bap\\b", "AP");
+        String s = WS_RUN.matcher(stat.trim().toLowerCase(Locale.ROOT)).replaceAll(" ");
+        s = TRAILING_PUNCT.matcher(s).replaceAll("").trim();
+        s = LEADING_OF.matcher(s).replaceAll("");
+        s = THE_TARGETS.matcher(s).replaceAll("target's");
+        s = WORD_MAX.matcher(s).replaceAll("maximum");
+        s = WORD_MR.matcher(s).replaceAll("magic resistance");
+        s = WORD_MAGIC_RESIST.matcher(s).replaceAll("magic resistance");
+        s = WORD_HP.matcher(s).replaceAll("health");
+        s = WORD_ATTACK_DAMAGE.matcher(s).replaceAll("AD");
+        s = WORD_ABILITY_POWER.matcher(s).replaceAll("AP");
+        s = WORD_AD.matcher(s).replaceAll("AD");
+        s = WORD_AP.matcher(s).replaceAll("AP");
         return s.trim();
     }
+
+    // Vorkompilierte Muster für normalizeStat (gleiche Reihenfolge wie zuvor mit replaceAll).
+    private static final Pattern WS_RUN = Pattern.compile("\\s+");
+    private static final Pattern TRAILING_PUNCT = Pattern.compile("[.,;:]+$");
+    private static final Pattern LEADING_OF = Pattern.compile("^of\\s+");
+    private static final Pattern THE_TARGETS = Pattern.compile("\\bthe target's\\b");
+    private static final Pattern WORD_MAX = Pattern.compile("\\bmax\\b");
+    private static final Pattern WORD_MR = Pattern.compile("\\bmr\\b");
+    private static final Pattern WORD_MAGIC_RESIST = Pattern.compile("\\bmagic resist\\b");
+    private static final Pattern WORD_HP = Pattern.compile("\\bhp\\b");
+    private static final Pattern WORD_ATTACK_DAMAGE = Pattern.compile("\\battack damage\\b");
+    private static final Pattern WORD_ABILITY_POWER = Pattern.compile("\\bability power\\b");
+    private static final Pattern WORD_AD = Pattern.compile("\\bad\\b");
+    private static final Pattern WORD_AP = Pattern.compile("\\bap\\b");
 
     /** Ersetzt Marker durch den Klartext des jeweiligen {@code {{ap|...}}} bzw. {@code {{pp|...}}}. */
     private static String plain(String text, List<Marker> markers) {

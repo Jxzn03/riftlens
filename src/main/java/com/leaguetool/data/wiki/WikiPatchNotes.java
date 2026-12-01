@@ -431,8 +431,10 @@ public final class WikiPatchNotes {
     /** Wiki-Markup zu Text mit Marken, Leerraum zusammengefasst. */
     private static String rich(String raw) {
         String text = WikiMarkup.toPlain(raw, WikiPatchNotes::template);
-        return text.replace('\n', ' ').replaceAll("\\s{2,}", " ").trim();
+        return MULTI_SPACE.matcher(text.replace('\n', ' ')).replaceAll(" ").trim();
     }
+
+    private static final Pattern MULTI_SPACE = Pattern.compile("\\s{2,}");
 
     private static String mark(String style, String ref, String text) {
         return START + style + SEP + (ref == null ? "" : ref) + SEP + text + END;
@@ -520,38 +522,35 @@ public final class WikiPatchNotes {
     /** Wertfarbe eines {@code {{as|…}}} wie im Wiki: aus dem Typ-Argument oder Schlüsselwörtern im Text. */
     static String statStyle(String text, String type) {
         String t = ((type == null ? "" : type) + " " + text).toLowerCase(Locale.ROOT);
-        if (t.matches(".*\\b(ap|ability power|magic damage)\\b.*")) {
-            return "ap";
-        }
-        if (t.matches(".*\\b(ad|attack damage|physical damage)\\b.*")) {
-            return "ad";
-        }
-        if (t.matches(".*\\b(health|hp|heal|healing)\\b.*")) {
-            return "health";
-        }
-        if (t.matches(".*\\bmana\\b.*")) {
-            return "mana";
-        }
-        if (t.matches(".*\\b(magic resist(ance)?|mr)\\b.*")) {
-            return "mr";
-        }
-        if (t.matches(".*\\barmor\\b.*")) {
-            return "armor";
-        }
-        if (t.matches(".*\\b(attack speed|as)\\b.*")) {
-            return "as";
-        }
-        if (t.matches(".*\\b(movement speed|move speed|ms)\\b.*")) {
-            return "ms";
-        }
-        if (t.matches(".*\\bcrit(ical)?\\b.*")) {
-            return "crit";
-        }
-        if (t.matches(".*\\b(ability haste|haste)\\b.*")) {
-            return "haste";
+        for (StyleRule rule : STYLE_RULES) {
+            if (rule.pattern().matcher(t).matches()) {
+                return rule.style();
+            }
         }
         return "scale";
     }
+
+    /**
+     * Vorkompilierte Muster für {@link #statStyle} in Prüfreihenfolge. Gleiche Semantik wie
+     * {@code String.matches(".*\\b(...)\\b.*")} (ohne DOTALL), nur ohne Neukompilieren je Aufruf.
+     */
+    private record StyleRule(String style, Pattern pattern) {
+        StyleRule(String style, String alternatives) {
+            this(style, Pattern.compile(".*\\b" + alternatives + "\\b.*"));
+        }
+    }
+
+    private static final List<StyleRule> STYLE_RULES = List.of(
+            new StyleRule("ap", "(ap|ability power|magic damage)"),
+            new StyleRule("ad", "(ad|attack damage|physical damage)"),
+            new StyleRule("health", "(health|hp|heal|healing)"),
+            new StyleRule("mana", "mana"),
+            new StyleRule("mr", "(magic resist(ance)?|mr)"),
+            new StyleRule("armor", "armor"),
+            new StyleRule("as", "(attack speed|as)"),
+            new StyleRule("ms", "(movement speed|move speed|ms)"),
+            new StyleRule("crit", "crit(ical)?"),
+            new StyleRule("haste", "(ability haste|haste)"));
 
     private static String template(String name, List<String> positional, Map<String, String> named) {
         String first = positional.isEmpty() ? "" : positional.get(0);

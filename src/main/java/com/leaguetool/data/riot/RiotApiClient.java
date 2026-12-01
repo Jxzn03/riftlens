@@ -4,11 +4,13 @@ import com.leaguetool.data.http.Interrupts;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.leaguetool.data.http.HttpFetcher;
 import com.leaguetool.data.http.HttpResult;
+import com.leaguetool.data.http.OfflineAwareFetcher;
 import com.leaguetool.model.Tier;
 import com.leaguetool.util.Json;
 
 import java.io.IOException;
 import java.io.InterruptedIOException;
+import java.net.SocketTimeoutException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -27,6 +29,7 @@ import java.util.function.Supplier;
  *   <li>HTTP 429: {@code Retry-After} (Sekunden, Standard 1) wird beachtet, der Limiter global pausiert,
  *       bis zu 5 Wiederholungen.</li>
  *   <li>HTTP 500/502/503/504: bis zu 3 Wiederholungen mit Backoff 1 s, 2 s, 4 s.</li>
+ *   <li>Netzfehler (Timeout, Verbindungsabbruch, DNS): wie 5xx mit gemeinsamem Zähler; Abbruch und Offline-Modus nicht.</li>
  *   <li>sonstige Fehlerstatus: {@link RiotApiException} mit deutscher Meldung.</li>
  * </ul>
  *
@@ -209,7 +212,23 @@ public final class RiotApiClient implements RiotApi {
         int serverRetries = 0;
         while (true) {
             acquire(url);
-            HttpResult r = http.get(url, headers);
+            HttpResult r;
+            try {
+                r = http.get(url, headers);
+            } catch (OfflineAwareFetcher.OfflineException e) {
+                throw e;
+            } catch (IOException e) {
+                // Timeout, Verbindungsabbruch, DNS: wie ein 5xx mit begrenztem Backoff wiederholen (derselbe GET).
+                // Eine Unterbrechung (InterruptedIOException, außer dem Socket-Timeout) bricht dagegen sofort ab.
+                boolean interrupted = e instanceof InterruptedIOException && !(e instanceof SocketTimeoutException)
+                        || Thread.currentThread().isInterrupted();
+                if (interrupted || serverRetries >= MAX_SERVER_RETRIES) {
+                    throw e;
+                }
+                sleep((1L << serverRetries) * NANOS_PER_SECOND, url);
+                serverRetries++;
+                continue;
+            }
             if (r.isSuccess()) {
                 try {
                     return Json.MAPPER.readTree(r.body());

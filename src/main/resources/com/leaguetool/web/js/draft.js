@@ -127,7 +127,17 @@ function shownRolesOf(view, slots) {
  */
 let archiveKey = null;
 let archiveTimer = null;
+const UNSEEN = {}; // Startwert: Der erste Aufruf rechnet immer
+let seenDraftView = UNSEEN;
+let seenFearless = UNSEEN;
 store.subscribe(() => {
+  // Nur Brett und Serienstand zählen: Andere Änderungen (z. B. `busy` je Anfrage) brauchen keine neue Prüfung.
+  const { views: { draft: draftView }, fearless } = store.get();
+  if (draftView === seenDraftView && fearless === seenFearless) {
+    return;
+  }
+  seenDraftView = draftView;
+  seenFearless = fearless;
   // Während einer Fearless-Serie nimmt die Aufzeichnung nichts auf: Erst „Spiel abschließen“ legt das Spiel (im Backend)
   // auch unter „Drafts“ an. Ein geladenes Serienspiel ebenso wenig.
   const view = store.get().views.draft;
@@ -436,7 +446,12 @@ function saveStoredRoles(target, board, setView) {
     store.set({ draftArchiveRev: (store.get().draftArchiveRev || 0) + 1 });
     // Gleiche Spiele einer Fearless-Serie haben die Rollen mitbekommen: deren Stand neu holen.
     if (next.seriesUpdated) {
-      store.set({ fearless: await api.get('/api/fearless') });
+      // Gespeichert ist schon alles: Scheitert nur das Nachladen des Serienstands, bleibt es bei der Erfolgsmeldung.
+      try {
+        store.set({ fearless: await api.get('/api/fearless') });
+      } catch {
+        // Der angezeigte Serienstand bleibt bis zum nächsten Abruf alt
+      }
       return ', auch in der Fearless-Serie';
     }
     return '';
@@ -1796,13 +1811,14 @@ function OwnPickRecord({ match, champion, data, empty = null }) {
 
 /** Gesamtbilanz gegen den eigenen Lane-Gegner am Platz des Gegners, im Tooltip die häufigsten eigenen Champions dagegen. */
 function OwnLaneRecord({ ownLane, champion, data }) {
+  const advancedTips = useStore((s) => Boolean(s.prefs.advancedTips));
   const name = (key) => data.championByKey.get(key)?.name || `Champion ${key}`;
   const vs = ownLane.vs[champion];
   if (!vs || !vs.games) {
-    return html`<span class="own-record muted" data-tip=${`Noch keine eigenen Spiele gegen ${name(champion)} als Lane-Gegner (Konten: ${ownLane.accounts})`}>Deine Bilanz –</span>`;
+    return html`<span class="own-record muted" data-tip=${advancedTips ? `Noch keine eigenen Spiele gegen ${name(champion)} als Lane-Gegner (Konten: ${ownLane.accounts})` : undefined}>Deine Bilanz –</span>`;
   }
   const top = vs.champions.slice(0, OWN_TOP_CHAMPIONS).map((c) => `${name(c.key)} ${c.wins}:${c.games - c.wins}`).join(', ');
-  return html`<span class="own-record" data-tip=${`Deine Bilanz gegen ${name(champion)} als Lane-Gegner: ${record(vs.games, vs.wins)} (${percent(vs.wins / vs.games, 0)})${top ? `. Deine häufigsten Champions dagegen: ${top}` : ''}. Konten: ${ownLane.accounts}. ${OWN_SOURCE}`}>
+  return html`<span class="own-record" data-tip=${advancedTips ? `Deine Bilanz gegen ${name(champion)} als Lane-Gegner: ${record(vs.games, vs.wins)} (${percent(vs.wins / vs.games, 0)})${top ? `. Deine häufigsten Champions dagegen: ${top}` : ''}. Konten: ${ownLane.accounts}. ${OWN_SOURCE}` : undefined}>
     Deine Bilanz <b class=${ownTone(vs.games, vs.wins)}>${vs.wins}:${vs.games - vs.wins}</b></span>`;
 }
 
@@ -2135,8 +2151,13 @@ function Archive({ data, view, setView }) {
   // Randfall: Ein voller Draft wurde archiviert, bevor die Serie startete, und ist dann auch deren Spiel 1.
   const seriesGames = useMemo(() => (fearlessState ? [...(fearlessState.active ? [fearlessState.active] : []), ...fearlessState.finished] : [])
     .flatMap((series) => series.games.map((game) => ({ series, game }))), [fearlessState]);
+  // Passendes Serienspiel je gezeigtem Eintrag, einmal je Liste und Serienstand statt je Rendern und Verwendung.
+  const seriesMatch = useMemo(() => new Map((state.list?.entries || []).slice(0, shown).map((entry) =>
+    [entry.id, seriesGames.find(({ game }) => draftChanges(entry, game) === 0) || null])), [state.list, seriesGames, shown]);
+  const matchOf = (entry) => (seriesMatch.has(entry.id) ? seriesMatch.get(entry.id)
+    : seriesGames.find(({ game }) => draftChanges(entry, game) === 0) || null);
   const fearlessBadge = (entry) => {
-    const match = seriesGames.find(({ game }) => draftChanges(entry, game) === 0);
+    const match = matchOf(entry);
     if (!match) {
       return null;
     }
@@ -2156,7 +2177,7 @@ function Archive({ data, view, setView }) {
   };
   // Gehört der Draft zu einem Fearless-Game, gilt dessen Ergebnis (dort geändert); sonst das eigene, per Klick wechselnd.
   const resultDot = (entry) => {
-    const match = seriesGames.find(({ game }) => draftChanges(entry, game) === 0);
+    const match = matchOf(entry);
     if (!match) {
       return html`<${ResultDot} result=${entry.result} advancedTips=${advancedTips} onChange=${(result) => setResult(entry, result)} />`;
     }
@@ -2169,7 +2190,7 @@ function Archive({ data, view, setView }) {
     // Gemerkt, damit spätere Rollen-Änderungen diesen Eintrag überschreiben können (nur bei gleichen Champions).
     const loadedDraft = { id: entry.id, ally: entry.ally, enemy: entry.enemy };
     // Ein Spiel einer Fearless-Serie (gleiche zehn Champions) lädt wie unter „Fearless“ mit den Sperren der Spiele davor.
-    const match = seriesGames.find(({ game }) => draftChanges(entry, game) === 0);
+    const match = matchOf(entry);
     if (match) {
       const context = seriesGameContext(match.series, match.game);
       setView({ ...boardPatch(entry, data, without), loadedDraft, fearlessContext: context });

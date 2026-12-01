@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.leaguetool.cache.FileCache;
+import com.leaguetool.config.AppSettings;
 import com.leaguetool.data.http.HttpResult;
 import com.leaguetool.data.riot.Platform;
 import com.leaguetool.data.riot.RateLimiter;
@@ -21,10 +22,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -358,6 +367,154 @@ class SummonerLookupTest {
         assertEquals(99L, merged.getFirst().get("lastPlayed"));
         assertEquals(2, merged.getFirst().get("accounts"));
     }
+    // ------------------------------------------------------------------ Gleichzeitigkeit, Speichern, Lesen
+
+    @Test
+    void concurrentLookupsOfTheSamePlayerLoadEachMatchOnce() throws Exception {
+        respondProfile();
+        respondIds(0, 3, "C1", "C2", "C3");
+        for (String id : List.of("C1", "C2", "C3")) {
+            http.respond(MATCHES + id, match(id, true, 1800));
+        }
+        CountDownLatch release = http.hold(MATCHES + "C1");
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<Map<String, Object>> first = pool.submit(() -> lookup().lookup("Ich#EUW", 3));
+            Future<Map<String, Object>> second = pool.submit(() -> lookup().lookup("Ich#EUW", 3));
+            // Beide haben ihr Profil geholt (der Mastery-Aufruf ist der letzte vor den Matches); die erste hängt an C1.
+            long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+            while (requests("/champion-masteries/by-puuid/p1") < 2 && System.nanoTime() < deadline) {
+                Thread.sleep(10);
+            }
+            assertEquals(2, requests("/champion-masteries/by-puuid/p1"));
+            release.countDown();
+
+            assertEquals(3, list(first.get(10, TimeUnit.SECONDS), "matches").size());
+            assertEquals(3, list(second.get(10, TimeUnit.SECONDS), "matches").size());
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+        for (String id : List.of("C1", "C2", "C3")) {
+            assertEquals(1, requests("/" + id), "Match " + id + " nur einmal geladen");
+        }
+        Path file = cache().file(FileCache.GLOBAL, SummonerHistory.cacheKey("p1")).orElseThrow();
+        assertEquals(3, SummonerHistory.read("p1", Files.readAllBytes(file)).size());
+    }
+
+    @Test
+    void intermediateStateIsSavedByTimeWhileTheDownloadStillRuns() throws Exception {
+        respondProfile();
+        respondIds(0, 3, "S1", "S2", "S3");
+        for (String id : List.of("S1", "S2", "S3")) {
+            http.respond(MATCHES + id, match(id, true, 1800));
+        }
+        CountDownLatch release = http.hold(MATCHES + "S3");
+        // Jede Abfrage der Uhr vergeht 10 s: nach jedem fertigen Match ist der Speicherabstand überschritten.
+        AtomicLong now = new AtomicLong();
+        RateLimiter unlimited = new RateLimiter(List.of(new RateLimiter.Window(100_000, Duration.ofSeconds(1))));
+        RiotApiClient api = new RiotApiClient(http, () -> Optional.of("RGAPI-test"), Platform.EUW1, unlimited);
+        SummonerLookup timed = new SummonerLookup(api, cache(), "16.22.1", (done, total, cached) -> { },
+                () -> now.addAndGet(10_000_000_000L), SummonerLookup.SAVE_INTERVAL_NANOS);
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<Map<String, Object>> running = pool.submit(() -> timed.lookup("Ich#EUW", 3));
+            // Der Abruf hängt an S3 (wie ein Beenden mitten im Laden): S1 und S2 müssen schon in der Datei stehen.
+            long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+            SummonerHistory saved = new SummonerHistory("p1");
+            while ((!saved.contains("S1") || !saved.contains("S2")) && System.nanoTime() < deadline) {
+                Thread.sleep(20);
+                Optional<Path> file = cache().file(FileCache.GLOBAL, SummonerHistory.cacheKey("p1"));
+                if (file.isPresent()) {
+                    saved = SummonerHistory.read("p1", Files.readAllBytes(file.get()));
+                }
+            }
+            assertTrue(saved.contains("S1") && saved.contains("S2"), "Zwischenstand gespeichert");
+            assertFalse(saved.contains("S3"));
+            assertFalse(running.isDone());
+            release.countDown();
+            assertEquals(3, list(running.get(10, TimeUnit.SECONDS), "matches").size());
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void championStatsSkipMatchesRiotNoLongerKnows() throws Exception {
+        http.respond(EUROPE + "/lol/match/v5/matches/by-puuid/p1/ids?queue=420&start=0&count=20", "[\"A\",\"B\",\"C\"]")
+                .respond(MATCHES + "A", match("A", true, 1800))
+                .respond(MATCHES + "C", match("C", false, 1800));
+        RateLimiter unlimited = new RateLimiter(List.of(new RateLimiter.Window(100_000, Duration.ofSeconds(1))));
+        RiotApiClient api = new RiotApiClient(http, () -> Optional.of("RGAPI-test"), Platform.EUW1, unlimited);
+
+        int[] stats = SummonerEndpoint.recentChampionStats(api, "p1", 103, 420);
+
+        assertEquals(List.of(2, 1, 2, 1), List.of(stats[0], stats[1], stats[2], stats[3]), "B (404) fällt weg, der Rest zählt");
+    }
+
+    @Test
+    void readOnlyHistoryIsCachedByFileStateAndNeverMutatedByLookups() throws Exception {
+        storeHistory("p1", Map.of("EUW1_A", match("EUW1_A", true, 1800)));
+        SummonerHistory first = SummonerLookup.loadHistory(cache(), "p1");
+        assertSame(first, SummonerLookup.loadHistory(cache(), "p1"), "unveränderte Datei: dieselbe Instanz");
+
+        respondProfile();
+        respondIds(0, 2, "EUW1_A", "EUW1_B");
+        http.respond(MATCHES + "EUW1_B", match("EUW1_B", false, 1800));
+        lookup().lookup("Ich#EUW", 2);
+
+        assertEquals(1, first.size(), "ein Abruf mutiert die gelesene Instanz nicht");
+        SummonerHistory second = SummonerLookup.loadHistory(cache(), "p1");
+        assertNotSame(first, second, "neuer Dateistand: neu gelesen");
+        assertEquals(2, second.size());
+    }
+
+    @Test
+    void ownAccountIsRecognisedByPuuidAfterARename() throws Exception {
+        List<AppSettings.OwnAccount> accounts = List.of(new AppSettings.OwnAccount("Alt#EUW", "euw1", "p1"));
+        assertTrue(SummonerEndpoint.isOwn(accounts, "p1"), "Riot-ID hat sich geändert, die PUUID nicht");
+        assertFalse(SummonerEndpoint.isOwn(accounts, "p2"));
+        assertFalse(SummonerEndpoint.isOwn(accounts, ""));
+        assertFalse(SummonerEndpoint.isOwn(accounts, null));
+
+        respondProfile();
+        respondIds(0, 1);
+        assertEquals("p1", lookup().lookup("Ich#EUW", 1).get("puuid"), "PUUID für den Aufrufer; der Endpunkt entfernt sie");
+    }
+
+    @Test
+    void unresolvableMateNamesAreNotRequestedAgain() throws Exception {
+        SummonerLookup.forgetUnresolved();
+        respondProfile();
+        respondIds(0, 3, "G1", "G2", "G3");
+        for (String id : List.of("G1", "G2", "G3")) {
+            http.respond(MATCHES + id, match(id, true, 1800, "ghost-e7")
+                    .replace("\"riotIdGameName\":\"Ghost-e7\"", "\"riotIdGameName\":\"\""));
+        }
+        // account-v1 kennt den Mitspieler nicht (404).
+        lookup().lookup("Ich#EUW", 3);
+        assertEquals(1, requests("/by-puuid/ghost-e7"));
+        lookup().lookup("Ich#EUW", 3);
+        assertEquals(1, requests("/by-puuid/ghost-e7"), "nicht auflösbar: eine Zeit lang nicht erneut fragen");
+        SummonerLookup.forgetUnresolved();
+    }
+
+    @Test
+    void failingFinalSaveStillReturnsTheResult() throws Exception {
+        respondProfile();
+        respondIds(0, 1, "K1");
+        http.respond(MATCHES + "K1", match("K1", true, 1800));
+        // Ziel ist ein gefülltes Verzeichnis: das atomare Ersetzen der Historiendatei schlägt fehl.
+        Path target = cache().pathFor(FileCache.GLOBAL, SummonerHistory.cacheKey("p1"));
+        Files.createDirectories(target);
+        Files.writeString(target.resolve("blockiert"), "x");
+
+        Map<String, Object> result = lookup().lookup("Ich#EUW", 1);
+
+        assertEquals(1, list(result, "matches").size());
+    }
+
     @Test
     void durationIsNormalizedToSeconds() {
         ObjectNode info = new ObjectMapper().createObjectNode();

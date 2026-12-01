@@ -2,11 +2,15 @@ package com.leaguetool.data.riot;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.leaguetool.data.http.HttpResult;
+import com.leaguetool.data.http.OfflineAwareFetcher;
 import com.leaguetool.model.Tier;
 import com.leaguetool.testutil.Fixtures;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.io.InterruptedIOException;
+import java.net.ConnectException;
+import java.net.SocketTimeoutException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -166,6 +170,38 @@ class RiotApiClientTest {
         assertEquals(500, e.status());
         assertEquals(4, http.urls().stream().filter(failing::equals).count());
         assertEquals(List.of(SECOND, 2 * SECOND, SECOND, 2 * SECOND, 4 * SECOND), time.sleeps());
+    }
+
+    @Test
+    void retriesTransientNetworkErrorsWithBackoff() throws Exception {
+        String url = EUW + "/lol/status/v4/platform-data";
+        http.fail(url, new SocketTimeoutException("timeout"), new ConnectException("reset")).respond(url, okStatus());
+        assertEquals("EUW1", client().platformStatus().path("id").asText());
+        assertEquals(3, http.requests().size());
+        assertEquals(List.of(SECOND, 2 * SECOND), time.sleeps());
+    }
+
+    @Test
+    void networkErrorsShareTheServerRetryBudgetAndThenFail() {
+        String url = EUROPE + "/lol/match/v5/matches/EUW1_8";
+        http.fail(url, new IOException("1"), new IOException("2"), new IOException("3"), new IOException("letzter"));
+        IOException e = assertThrows(IOException.class, () -> client().match("EUW1_8"));
+        assertEquals("letzter", e.getMessage());
+        assertEquals(4, http.requests().size());
+        assertEquals(List.of(SECOND, 2 * SECOND, 4 * SECOND), time.sleeps());
+    }
+
+    @Test
+    void interruptionAndOfflineModeAreNotRetried() {
+        String url = EUW + "/lol/status/v4/platform-data";
+        http.fail(url, new InterruptedIOException("abgebrochen"));
+        assertThrows(InterruptedIOException.class, () -> client().platformStatus());
+        assertEquals(1, http.requests().size());
+
+        http.fail(url, new OfflineAwareFetcher.OfflineException(url));
+        assertThrows(OfflineAwareFetcher.OfflineException.class, () -> client().platformStatus());
+        assertEquals(2, http.requests().size());
+        assertTrue(time.sleeps().isEmpty());
     }
 
     @Test

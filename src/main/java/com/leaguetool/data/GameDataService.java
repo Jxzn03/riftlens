@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -25,8 +26,11 @@ import java.util.concurrent.Future;
 public final class GameDataService {
 
     private final DDragonClient ddragon;
-    /** Schlüssel: {@code patch|championId}, damit späte Antworten nie unter einem anderen Patch landen. */
-    private final Map<String, ChampionDetail> detailCache = new ConcurrentHashMap<>();
+    /**
+     * Schlüssel: {@code patch|championId}, damit späte Antworten nie unter einem anderen Patch landen. Der Eintrag ist
+     * ein Future, damit gleichzeitige Anfragen je Champion nur einmal laden.
+     */
+    private final Map<String, CompletableFuture<ChampionDetail>> detailCache = new ConcurrentHashMap<>();
 
     public GameDataService(DDragonClient ddragon) {
         this.ddragon = ddragon;
@@ -65,8 +69,18 @@ public final class GameDataService {
             Future<List<Item>> items = exec.submit(() -> ddragon.items(patch));
             Future<List<RuneTree>> runes = exec.submit(() -> ddragon.runeTrees(patch));
             Future<List<SummonerSpell>> spells = exec.submit(() -> ddragon.summonerSpells(patch));
-            return new GameData(patch, offline,
-                    await(champions), await(items), await(runes), await(spells));
+            try {
+                return new GameData(patch, offline,
+                        await(champions), await(items), await(runes), await(spells));
+            } catch (IOException | RuntimeException e) {
+                // Bei einem Fehler nicht auf die übrigen Downloads warten (close() würde sonst darauf warten);
+                // der Rückfall auf einen gecachten Patch kann sofort beginnen.
+                champions.cancel(true);
+                items.cancel(true);
+                runes.cancel(true);
+                spells.cancel(true);
+                throw e;
+            }
         }
     }
 
@@ -92,16 +106,45 @@ public final class GameDataService {
         return ddragon.versions(false);
     }
 
-    /** Champion-Details für einen bestimmten Patch; im Speicher zwischengespeichert. */
+    /**
+     * Champion-Details für einen bestimmten Patch; im Speicher zwischengespeichert, je Champion nur einmal geladen
+     * (gleichzeitige Anfragen warten auf dasselbe Ergebnis). Einträge anderer Patches werden verworfen.
+     */
     public ChampionDetail championDetail(String patch, String championId) throws IOException {
-        String key = patch + "|" + championId;
-        ChampionDetail cached = detailCache.get(key);
-        if (cached != null) {
-            return cached;
+        String prefix = patch + "|";
+        detailCache.keySet().removeIf(k -> !k.startsWith(prefix));
+        String key = prefix + championId;
+        CompletableFuture<ChampionDetail> mine = new CompletableFuture<>();
+        CompletableFuture<ChampionDetail> existing = detailCache.putIfAbsent(key, mine);
+        if (existing != null) {
+            return awaitDetail(existing);
         }
-        ChampionDetail detail = ddragon.championDetail(patch, championId);
-        detailCache.put(key, detail);
-        return detail;
+        try {
+            ChampionDetail detail = ddragon.championDetail(patch, championId);
+            mine.complete(detail);
+            return detail;
+        } catch (Throwable e) {
+            detailCache.remove(key, mine); // Fehlschläge nicht merken
+            mine.completeExceptionally(e);
+            throw e;
+        }
+    }
+
+    private static ChampionDetail awaitDetail(CompletableFuture<ChampionDetail> future) throws IOException {
+        try {
+            return future.get();
+        } catch (InterruptedException e) {
+            throw Interrupts.toIo(e, "Laden abgebrochen");
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof IOException io) {
+                throw new IOException(io.getMessage(), io);
+            }
+            if (cause instanceof RuntimeException re) {
+                throw re;
+            }
+            throw new IOException(cause);
+        }
     }
 
     /** Andere Patches mit vollständigem Cache, neueste zuerst. */

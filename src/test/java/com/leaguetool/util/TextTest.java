@@ -37,4 +37,12 @@ class TextTest {
         assertEquals(List.of("16.22.1", "16.3.1", "15.24.1"),
                 List.of("16.3.1", "15.24.1", "16.22.1").stream().sorted(Patches.NEWEST_FIRST).toList());
     }
+
+    @Test
+    void tinyNegativeValuesNeverShowMinusZero() {
+        assertEquals("0", Text.num(-0.0004));
+        assertEquals("0", Text.num(-0.0));
+        assertEquals("-0.001", Text.num(-0.0006));
+        assertEquals("-2.5", Text.num(-2.5));
+    }
 }

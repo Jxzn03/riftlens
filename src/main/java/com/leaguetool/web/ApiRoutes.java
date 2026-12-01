@@ -52,10 +52,12 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 
 /** Die JSON-Endpunkte unter {@code /api}. */
 final class ApiRoutes {
@@ -77,6 +79,7 @@ final class ApiRoutes {
     private final DraftArchiveEndpoint archive;
     private final FearlessEndpoint fearless;
     private final SummonerEndpoint summoner;
+    private final PoolEndpoint pool;
 
     ApiRoutes(WebContext ctx, ObjectMapper json) {
         this.ctx = ctx;
@@ -85,6 +88,7 @@ final class ApiRoutes {
         this.archive = new DraftArchiveEndpoint(ctx);
         this.fearless = new FearlessEndpoint(ctx, archive.drafts());
         this.summoner = new SummonerEndpoint(ctx);
+        this.pool = new PoolEndpoint(ctx);
     }
 
     /** Antwort eines Endpunkts: ein zu serialisierendes Objekt oder fertige JSON-Bytes. */
@@ -108,6 +112,10 @@ final class ApiRoutes {
             case "GET items" -> itemWiki(path);
             case "GET patch-notes" -> patchNotes(params);
             case "POST draft" -> draft(body);
+            case "POST pool" -> {
+                JsonNode request = parse(body);
+                yield pool.handle(lolalytics(), request, statTier(request.path("tier").asText("")));
+            }
             case "GET draft-archive" -> {
                 fearless.backfillArchive(); // Serienspiele aus älteren Dateien zuerst nachtragen, sonst fehlen sie in der Liste
                 yield archive.list();
@@ -129,15 +137,20 @@ final class ApiRoutes {
 
     // ------------------------------------------------------------------ Spieldaten
 
+    /**
+     * Startdaten des aktuellen Snapshots: Daten, Version und Berichte stammen aus einem Stand. Die Antwort wird je
+     * Snapshot einmal gleich nach dem Laden serialisiert; hier wird höchstens darauf gewartet.
+     */
     private byte[] bootstrap() throws IOException {
-        GameData data = ctx.awaitData();
-        byte[] cached = ctx.bootstrapJson(data);
-        if (cached == null) {
-            cached = json.writeValueAsBytes(Dto.bootstrap(data, ctx.settings().locale(), ctx.dataVersion(), ctx.itemPassives().latest(),
-                    ctx.runeEffects().latest(), ctx.patchChange()));
-            ctx.setBootstrapJson(data, cached);
+        WebContext.Snapshot s = ctx.awaitSnapshot();
+        try {
+            return s.bootstrap().get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ApiException(503, "Laden unterbrochen");
+        } catch (ExecutionException e) {
+            return WebContext.bootstrapBytes(s); // Vorbauen gescheitert (protokolliert): erneut versuchen
         }
-        return cached;
     }
 
     private Champion championOf(GameData data, String id) {
@@ -214,10 +227,11 @@ final class ApiRoutes {
         if (!patches.contains(title)) {
             throw new ApiException(400, "Patch nicht in der Auswahl: " + title);
         }
-        List<WikiPatchNotes.Section> sections = wiki.get().patchNotes(title, title.equals(current));
+        WikiClient.Loaded<List<WikiPatchNotes.Section>> loaded = wiki.get().patchNotesLoaded(title, title.equals(current));
+        List<WikiPatchNotes.Section> sections = loaded.value();
         List<WikiPatchNotes.Line> lines = sections.stream().flatMap(s -> s.groups().stream())
                 .flatMap(g -> g.lines().stream()).toList();
-        Map<String, Object> result = Dto.patchNotes(title, data.patch(), sections, wiki.get().isStale(), abilityIcons(data, lines));
+        Map<String, Object> result = Dto.patchNotes(title, data.patch(), sections, loaded.stale(), abilityIcons(data, lines));
         result.put("current", current);
         result.put("patches", patches);
         return result;
@@ -233,32 +247,45 @@ final class ApiRoutes {
      * Abruf). Abrufe, die später fertig werden, liegen danach im Cache und zeigen beim nächsten Öffnen ihr Icon.
      */
     private Function<String, String> abilityIcons(GameData data, List<WikiPatchNotes.Line> lines) {
+        IconMemo memo = iconMemo(data);
         Map<String, Champion> champions = new HashMap<>();
         for (WikiPatchNotes.Line line : lines) {
             for (WikiPatchNotes.Part part : line.parts()) {
                 if ("ability".equals(part.style()) && part.ref() != null && part.ref().indexOf('|') > 0) {
                     String key = nameKey(part.ref().substring(0, part.ref().indexOf('|')));
-                    data.champions().stream().filter(c -> nameKey(c.name()).equals(key)).findFirst()
-                            .ifPresent(c -> champions.putIfAbsent(key, c));
+                    Champion c = memo.byName().get(key);
+                    if (c != null) {
+                        champions.putIfAbsent(key, c);
+                    }
                 }
             }
         }
-        Map<String, CompletableFuture<ChampionDetail>> loads = new HashMap<>();
-        champions.forEach((key, c) -> loads.put(key, CompletableFuture.supplyAsync(() -> {
-            try {
-                return ctx.gameDataService().championDetail(data.patch(), c.id());
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-        })));
-        try {
-            CompletableFuture.allOf(loads.values().toArray(CompletableFuture[]::new)).get(ICON_WAIT_MS, TimeUnit.MILLISECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        } catch (ExecutionException | TimeoutException e) {
-            // fehlende oder langsame Details: ohne Icon weiter
-        }
         Map<String, Map<String, String>> byChampion = new HashMap<>();
+        Map<String, CompletableFuture<ChampionDetail>> loads = new HashMap<>();
+        champions.forEach((key, c) -> {
+            Map<String, String> known = memo.icons().get(key);
+            if (known != null) {
+                byChampion.put(key, known);
+                return;
+            }
+            // Blockierender Abruf: auf den Hintergrund-Threads, nicht im Common-Pool.
+            loads.put(key, CompletableFuture.supplyAsync(() -> {
+                try {
+                    return ctx.gameDataService().championDetail(data.patch(), c.id());
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            }, ctx.background()));
+        });
+        if (!loads.isEmpty()) {
+            try {
+                CompletableFuture.allOf(loads.values().toArray(CompletableFuture[]::new)).get(ICON_WAIT_MS, TimeUnit.MILLISECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } catch (ExecutionException | TimeoutException e) {
+                // fehlende oder langsame Details: ohne Icon weiter
+            }
+        }
         loads.forEach((key, load) -> {
             if (load.isDone() && !load.isCompletedExceptionally()) {
                 Map<String, String> icons = new HashMap<>();
@@ -270,6 +297,7 @@ final class ApiRoutes {
                         icons.putIfAbsent(nameKey(form), icon);
                     }
                 }
+                memo.icons().put(key, icons);
                 byChampion.put(key, icons);
             }
         });
@@ -280,8 +308,32 @@ final class ApiRoutes {
         };
     }
 
+    private static final Pattern NON_ALNUM = Pattern.compile("[^a-z0-9]");
+
     private static String nameKey(String name) {
-        return name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+        return NON_ALNUM.matcher(name.toLowerCase(Locale.ROOT)).replaceAll("");
+    }
+
+    /**
+     * Champions nach {@link #nameKey} (erste Fundstelle gewinnt) und schon ermittelte Fähigkeits-Icons je Champion,
+     * gültig für genau einen {@link GameData}-Stand.
+     */
+    private record IconMemo(GameData data, Map<String, Champion> byName, Map<String, Map<String, String>> icons) {
+    }
+
+    private volatile IconMemo iconMemo;
+
+    private IconMemo iconMemo(GameData data) {
+        IconMemo memo = iconMemo;
+        if (memo == null || memo.data() != data) {
+            Map<String, Champion> byName = new HashMap<>();
+            for (Champion c : data.champions()) {
+                byName.putIfAbsent(nameKey(c.name()), c);
+            }
+            memo = new IconMemo(data, byName, new ConcurrentHashMap<>());
+            iconMemo = memo;
+        }
+        return memo;
     }
 
     /** Patch-Historie eines Champions laut Wiki (nur Summoner's Rift, ohne Skins). */
@@ -291,9 +343,10 @@ final class ApiRoutes {
             return Dto.obj("disabled", true);
         }
         GameData data = ctx.awaitData();
-        List<WikiPatchNotes.Entry> entries = wiki.get().championPatchHistory(champion.id());
+        WikiClient.Loaded<List<WikiPatchNotes.Entry>> loaded = wiki.get().championPatchHistoryLoaded(champion.id());
+        List<WikiPatchNotes.Entry> entries = loaded.value();
         List<WikiPatchNotes.Line> lines = entries.stream().flatMap(e -> e.lines().stream()).toList();
-        return Dto.patchHistory(entries, WikiPatchNotes.wikiPatchTitle(data.patch()), wiki.get().isStale(),
+        return Dto.patchHistory(entries, WikiPatchNotes.wikiPatchTitle(data.patch()), loaded.stale(),
                 abilityIcons(data, lines));
     }
 
@@ -306,8 +359,9 @@ final class ApiRoutes {
     }
 
     private Object levels(Champion champion, Map<String, String> params) {
-        BuildTotals totals = BuildCalculator.totals(items(params));
-        RunePage runes = runePage(params, items(params));
+        List<Item> build = items(params);
+        BuildTotals totals = BuildCalculator.totals(build);
+        RunePage runes = runePage(params, build);
         double asRatio = doubleParam(params, "asRatio", champion.stats().attackSpeed());
         AdaptiveType adaptiveType = adaptiveType(champion);
         List<List<Map<String, Object>>> finals = new ArrayList<>();
@@ -663,6 +717,11 @@ final class ApiRoutes {
         AppSettings s = ctx.settings();
         // Erst prüfen, dann ändern: Ein abgelehnter Ordner darf keine anderen Einstellungen verstellen.
         String lcuFolder = lcuFolder(n.get("lcuFolder"));
+        // Nur diese Werte fließen ins Laden ein (Data-Dragon-Sprache, Offline-Patch, Wiki-Abgleich); alle übrigen
+        // liest der Server erst je Anfrage.
+        String oldLocale = s.locale();
+        boolean oldOffline = s.offline();
+        boolean oldWiki = s.wikiEnabled();
         String locale = n.path("locale").asText("");
         if (locale.matches("[a-z]{2}_[A-Z]{2}")) {
             s.setLocale(locale);
@@ -705,8 +764,10 @@ final class ApiRoutes {
         if (channelChanged && !s.offline()) {
             ctx.updates().check(); // Ergebnis des anderen Kanals (stabil bzw. Pre-Release) sofort ersetzen
         }
-        ctx.rebuildServices();
-        ctx.reload();
+        if (!oldLocale.equals(s.locale()) || oldOffline != s.offline() || oldWiki != s.wikiEnabled()) {
+            ctx.rebuildServices();
+            ctx.reload();
+        }
         return settings();
     }
 

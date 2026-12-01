@@ -134,52 +134,143 @@ export const api = {
 // Antworten bleiben im Speicher: Zurückwechseln in eine Ansicht braucht keine Anfrage.
 const responseCache = new Map();
 const CACHE_LIMIT = 300;
+// Zählt das Leeren des Speichers (neue Spieldaten): Antworten auf Anfragen von davor werden nicht mehr gemerkt.
+let cacheGeneration = 0;
+// Lolalytics-Antworten (Nutzervorgabe) und die Einstellungen werden bei neuen Spieldaten nicht von selbst neu angefragt.
+const NO_REFRESH = /^\/api\/(stats\/|settings)/;
+const NO_URL = Symbol('keine URL'); // Startwert für „letzte URL“ in useFetch
 
-function clearResponseCache() {
+export function clearResponseCache() {
   responseCache.clear();
+  cacheGeneration += 1;
 }
 
+/** Legt eine Antwort ab; ist der Speicher voll, fällt die am längsten nicht gebrauchte heraus (LRU). */
 function remember(url, value) {
+  responseCache.delete(url);
   if (responseCache.size >= CACHE_LIMIT) {
     responseCache.delete(responseCache.keys().next().value);
   }
   responseCache.set(url, value);
 }
 
+/** Antwort aus dem Speicher, als zuletzt gebraucht markiert; {@code undefined}, wenn sie fehlt. */
+function cached(url) {
+  if (!responseCache.has(url)) {
+    return undefined;
+  }
+  const value = responseCache.get(url);
+  responseCache.delete(url);
+  responseCache.set(url, value);
+  return value;
+}
+
+/**
+ * Laufende GET-Anfragen je URL: Gleichzeitige Nutzer derselben URL (z. B. `/api/stats/meta` in Kopfleiste und
+ * Rollenwahl) teilen sich eine Anfrage. Abgebrochen wird sie erst, wenn niemand mehr wartet.
+ */
+const inflight = new Map();
+
+function sharedGet(url) {
+  let entry = inflight.get(url);
+  if (!entry || (entry.generation !== cacheGeneration && !NO_REFRESH.test(url))) {
+    const controller = new AbortController();
+    const generation = cacheGeneration;
+    const done = () => {
+      if (inflight.get(url) === entry) {
+        inflight.delete(url);
+      }
+    };
+    entry = { controller, generation, users: 0 };
+    entry.promise = api.get(url, controller.signal).then((data) => {
+      done();
+      // Eine Antwort von vor dem Leeren (alte Spieldaten) nicht mehr ablegen; Lolalytics-Antworten wie bisher schon.
+      if (generation === cacheGeneration || NO_REFRESH.test(url)) {
+        remember(url, data);
+      }
+      return data;
+    }, (error) => {
+      done();
+      throw error;
+    });
+    inflight.set(url, entry);
+  }
+  const shared = entry;
+  shared.users += 1;
+  let released = false;
+  return {
+    promise: shared.promise,
+    release() {
+      if (released) {
+        return;
+      }
+      released = true;
+      shared.users -= 1;
+      if (shared.users === 0) {
+        if (inflight.get(url) === shared) {
+          inflight.delete(url);
+        }
+        shared.controller.abort();
+      }
+    },
+  };
+}
+
+/** Stand von {@link useFetch} für {@code url} ohne laufende Anfrage: aus dem Speicher oder leer. */
+function settledState(url) {
+  if (!url) {
+    return { url, data: null, error: null, loading: false };
+  }
+  return responseCache.has(url) ? { url, data: cached(url), error: null, loading: false } : null;
+}
+
 /**
  * Lädt {@code url} und verwirft überholte Antworten.
  * keep: zeigt bis zum Eintreffen der neuen Antwort weiter die alten Daten (kein Flackern).
+ * Nach neuen Spieldaten (`data.version`, z. B. andere Sprache oder Patch) fragt es dieselbe URL neu an und zeigt bis
+ * dahin die bisherige Antwort; Statistik-URLs ({@link NO_REFRESH}) bleiben, wie sie sind.
  */
 export function useFetch(url, { keep = false } = {}) {
-  const [state, setState] = useState(() => ({
-    data: url && responseCache.has(url) ? responseCache.get(url) : null,
-    error: null,
-    loading: Boolean(url) && !responseCache.has(url),
-  }));
+  const version = useStore((s) => (url && !NO_REFRESH.test(url) ? s.data?.version ?? 0 : 0));
+  const [state, setState] = useState(() => settledState(url) || { url, data: null, error: null, loading: true });
+  const lastUrl = useRef(NO_URL);
+  // Neue URL: Der Stand gilt schon in diesem Rendern (Treffer aus dem Speicher sofort, sonst „lädt“), nicht erst nach
+  // dem Effekt. Sonst stünden einen Frame lang die Daten der vorigen URL da.
+  let current = state;
+  if (state.url !== url) {
+    current = settledState(url) || { url, data: keep ? state.data : null, error: null, loading: true };
+  } else if (url) {
+    cached(url); // angezeigte Antworten gelten als gebraucht und fallen zuletzt aus dem Speicher
+  }
   useEffect(() => {
-    if (!url) {
-      setState({ data: null, error: null, loading: false });
+    // Gleiche URL wie beim letzten Lauf: Nur die Spieldaten sind neu, die alte Antwort bleibt bis zur neuen stehen.
+    const refresh = lastUrl.current === url;
+    lastUrl.current = url;
+    const settled = settledState(url);
+    if (settled) {
+      // Steht schon genau so da (z. B. Treffer beim Montieren): kein zusätzliches Rendern.
+      setState((previous) => (previous.url === url && previous.data === settled.data && !previous.loading && !previous.error
+        ? previous : settled));
       return undefined;
     }
-    if (responseCache.has(url)) {
-      setState({ data: responseCache.get(url), error: null, loading: false });
-      return undefined;
-    }
-    const controller = new AbortController();
-    setState((previous) => ({ data: keep ? previous.data : null, error: null, loading: true }));
-    api.get(url, controller.signal).then((data) => {
-      remember(url, data);
-      if (!controller.signal.aborted) {
-        setState({ data, error: null, loading: false });
+    let cancelled = false;
+    setState((previous) => ({ url, data: keep || refresh ? previous.data : null, error: null, loading: true }));
+    const { promise, release } = sharedGet(url);
+    promise.then((data) => {
+      if (!cancelled) {
+        setState({ url, data, error: null, loading: false });
       }
-    }).catch((error) => {
-      if (!controller.signal.aborted) {
-        setState({ data: null, error, loading: false });
+    }, (error) => {
+      if (!cancelled) {
+        setState({ url, data: null, error, loading: false });
       }
     });
-    return () => controller.abort();
-  }, [url]);
-  return state;
+    return () => {
+      cancelled = true;
+      release();
+    };
+  }, [url, version]);
+  return current;
 }
 
 /**
@@ -194,7 +285,11 @@ export function useStatsUrl(path, role) {
   if (!path) {
     return null;
   }
-  const params = new URLSearchParams({ role: role === undefined ? filter.role : role, period: dataSource.period, laTier: dataSource.tier });
+  return statsUrlOf(path, role === undefined ? filter.role : role, dataSource);
+}
+
+function statsUrlOf(path, role, dataSource) {
+  const params = new URLSearchParams({ role, period: dataSource.period, laTier: dataSource.tier });
   return `${path}?${params}`;
 }
 
@@ -305,6 +400,23 @@ export function useDeferredUrl(url, delay, cachedUrl) {
     };
   }, [url, delay]);
   return value;
+}
+
+/**
+ * {@code true}, sobald die Ansicht {@code delay} ms steht oder die Antwort auf {@code url} schon im Speicher liegt. So
+ * löst schnelles Durchklicken der Liste keine Wiki-Abrufe für jeden Zwischenstand aus. Gilt nur für den ersten Abruf
+ * nach dem Montieren; spätere URL-Wechsel (z. B. Level) laden sofort.
+ */
+export function useSettled(url, delay) {
+  const [settled, setSettled] = useState(() => !url || responseCache.has(url));
+  useEffect(() => {
+    if (settled) {
+      return undefined;
+    }
+    const timer = setTimeout(() => setSettled(true), delay);
+    return () => clearTimeout(timer);
+  }, []);
+  return settled;
 }
 
 // ------------------------------------------------------------------ Programm-Update
@@ -426,10 +538,37 @@ export async function installUpdate(confirm) {
 // ------------------------------------------------------------------ Spieldaten
 
 let announcedPatchChange = null;
+let bootstrapLoad = null; // laufendes Laden von `/api/bootstrap`
+let wantedVersion = 0; // höchste per `data-changed` gemeldete Version, die während des Ladens ankam
 
-export async function loadData() {
+/**
+ * Lädt die Spieldaten. Läuft schon ein Laden (z. B. Start und `data-changed` gleichzeitig), kommt kein zweites hinzu;
+ * war die gemeldete Version neuer als die geladene, folgt danach genau ein weiteres.
+ *
+ * @param minVersion per `data-changed` gemeldete Version; 0 = ohne
+ */
+export function loadData(minVersion = 0) {
+  if (bootstrapLoad) {
+    wantedVersion = Math.max(wantedVersion, minVersion);
+    return bootstrapLoad;
+  }
+  wantedVersion = 0;
+  bootstrapLoad = loadBootstrap().finally(() => {
+    bootstrapLoad = null;
+    if (wantedVersion > (store.get().data?.version ?? -1)) {
+      loadData(wantedVersion);
+    }
+  });
+  return bootstrapLoad;
+}
+
+async function loadBootstrap() {
   try {
     const data = await api.get('/api/bootstrap');
+    const current = store.get().data;
+    if (current && data.version < current.version) {
+      return; // überholte Antwort: Der Store hat schon neuere Spieldaten
+    }
     data.championById = new Map(data.champions.map((c) => [c.id, c]));
     data.championByKey = new Map(data.champions.map((c) => [c.key, c]));
     data.itemById = new Map(data.items.map((i) => [i.id, i]));
@@ -876,7 +1015,22 @@ export function useFavorites() {
   return useMemo(() => new Set(favorites), [favorites]);
 }
 
-export function toggleFavorite(key) {
+/**
+ * Rolle, die der Champions-Tab gerade für den Champion zeigt: von Hand gewählt, sonst Rollenfilter, sonst die häufigste
+ * Lane aus der schon geladenen Champions-Liste. Fragt nichts an; leer, wenn die Liste noch nicht da ist.
+ */
+export function shownRole(championKey) {
+  const { views, filter, dataSource } = store.get();
+  const chosen = views[CHAMPION_ROLES]?.[championKey] || filter.role;
+  if (chosen) {
+    return chosen;
+  }
+  const lane = cached(statsUrlOf('/api/stats/champions', '', dataSource))?.[championKey]?.lane;
+  return BUILD_ROLES.find((r) => r.label === lane)?.value || '';
+}
+
+/** @param role beim Hinzufügen mitgespeicherte feste Rolle; leer = ohne feste Rolle */
+export function toggleFavorite(key, role = '') {
   const { favorites, favoriteInfo } = store.get();
   if (favorites.includes(key)) {
     // Rollen und „Üben“ gehören zum Favoriten und gehen mit ihm.
@@ -884,6 +1038,9 @@ export function toggleFavorite(key) {
     store.set({ favorites: favorites.filter((k) => k !== key), favoriteInfo: rest });
   } else {
     store.set({ favorites: [...favorites, key] });
+    if (role) {
+      setFavoriteRoles(key, [role]);
+    }
   }
 }
 

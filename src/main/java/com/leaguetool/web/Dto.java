@@ -18,6 +18,7 @@ import com.leaguetool.calc.StatType;
 import com.leaguetool.data.GameData;
 import com.leaguetool.data.UpdateReport;
 import com.leaguetool.data.itempassives.ItemPassiveUpdater;
+import com.leaguetool.data.lolalytics.LolalyticsBlindPick;
 import com.leaguetool.data.lolalytics.LolalyticsBuild;
 import com.leaguetool.data.lolalytics.LolalyticsClient;
 import com.leaguetool.data.lolalytics.LolalyticsCoreBuilds;
@@ -921,8 +922,19 @@ final class Dto {
 
     /** Counters aus Sicht des Gegners: beste und schlechteste Picks gegen den Champion (siehe {@link LolalyticsCounters}). */
     private static Map<String, Object> counters(LolalyticsCounters c) {
-        return obj("lane", LANE_LABELS.getOrDefault(c.lane(), c.lane()), "minGames", c.minGames(),
-                "best", counterLines(c.best()), "worst", counterLines(c.worst()), "delta", counterLines(c.delta()));
+        return obj("lane", LANE_LABELS.getOrDefault(c.lane(), c.lane()), "minGames", c.minGames(), "damping", c.damping(),
+                "best", counterLines(c.best()), "worst", counterLines(c.worst()), "delta", counterLines(c.delta()),
+                "blind", blindPick(c.blind()));
+    }
+
+    /** Blind-Pick-Sicherheit (siehe {@link LolalyticsBlindPick}); {@code null} bei zu wenigen Matchups. */
+    static Map<String, Object> blindPick(LolalyticsBlindPick b) {
+        if (b == null) {
+            return null;
+        }
+        return obj("matchups", b.matchups(), "spread", b.spread(), "level", b.level().name(),
+                "counterEffect", b.counterEffect(), "counterWinRate", b.counterWinRate(),
+                "counters", b.counters().stream().map(c -> obj("champion", c.champion(), "games", c.games(), "effect", c.effect())).toList());
     }
 
     private static List<Map<String, Object>> counterLines(List<LolalyticsCounters.Line> lines) {

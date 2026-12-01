@@ -235,12 +235,16 @@ public final class RuneEffects {
     }
 
     private static Entry entry(Definition d, double[] p) {
-        int max = switch (d.kind()) {
+        return new Entry(d.id(), d.name(), d.kind(), maxStacks(d, p), d.stackLabel(), d.summary().apply(p));
+    }
+
+    /** Höchste Stapelzahl; getrennt von {@link #entry}, damit die Rechnung nicht je Level die Beschreibung formatiert. */
+    private static int maxStacks(Definition d, double[] p) {
+        return switch (d.kind()) {
             case ALWAYS -> 0;
             case TOGGLE -> 1;
             case STACKS -> Math.max(0, d.maxStacks().applyAsInt(p));
         };
-        return new Entry(d.id(), d.name(), d.kind(), max, d.stackLabel(), d.summary().apply(p));
     }
 
     /**
@@ -273,8 +277,7 @@ public final class RuneEffects {
     }
 
     private static StatBlock stats(Definition d, double[] p, int level, int stacks) {
-        Entry e = entry(d, p);
-        int s = d.kind() == Kind.ALWAYS ? 0 : Math.max(0, Math.min(e.maxStacks(), stacks));
+        int s = d.kind() == Kind.ALWAYS ? 0 : Math.max(0, Math.min(maxStacks(d, p), stacks));
         if (d.kind() == Kind.TOGGLE && s == 0) {
             return StatBlock.EMPTY;
         }

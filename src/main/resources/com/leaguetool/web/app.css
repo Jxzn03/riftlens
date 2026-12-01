@@ -921,8 +921,11 @@ table.data .matchup-row > td { background: var(--surface-2); padding: 4px 12px 1
 .draft-mode.on .draft-mode-switch { background: var(--mode); }
 .draft-mode.on .draft-mode-switch::after { transform: translateX(13px); background: var(--surface); }
 .draft-mode.live .draft-mode-status { color: var(--good); font-weight: 600; }
-.draft-mode.live .draft-mode-icon { animation: mode-live 1.6s ease-in-out infinite; }
-@keyframes mode-live { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--good) 25%, transparent); } }
+/* Pulsierender Ring während des Client-Abgleichs: Nur die Deckkraft eines Pseudo-Elements wird animiert (läuft auf dem
+   Compositor), nicht box-shadow selbst, das jedes Frame neu zeichnen müsste. */
+.draft-mode.live .draft-mode-icon { position: relative; }
+.draft-mode.live .draft-mode-icon::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: 0 0 0 4px color-mix(in srgb, var(--good) 25%, transparent); opacity: 0; animation: mode-live 1.6s ease-in-out infinite; }
+@keyframes mode-live { 50% { opacity: 1; } }
 .draft-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .draft-actions-main { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 /* Pickrate-Filter und Optionen rechts als zwei eigene Kästen; bei wenig Platz rutschen sie rechtsbündig in die nächste Zeile */
@@ -1342,3 +1345,42 @@ th .sort-head.active { color: var(--accent); }
 .chip-link.recent.own.all { font-weight: 700; }
 .chip-link.recent.own.active { background: var(--accent-soft); }
 .mode-chips button.rift { border-style: dashed; }
+
+/* Blind-Pick-Sicherheit (Champions-Tab, Counters) */
+.blind-pick { grid-column: 1 / -1; margin-top: 8px; padding-top: 14px; border-top: 1px solid var(--line-2, var(--line)); }
+.blind-pick h4 { margin-bottom: 8px; }
+.blind-pick-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; font-variant-numeric: tabular-nums; }
+.blind-pick-counters { display: inline-flex; gap: 10px; }
+.blind-pick-counter { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+
+/* Pool-Analyse (Champions-Tab) */
+.pool-page { height: 100%; overflow-y: auto; padding: 16px; background: var(--bg-2); }
+/* minmax(0, 1fr): breite Inhalte dürfen die Spalte nicht über den Bildschirm hinaus dehnen. */
+.pool-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.pool-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0; }
+.pool-members-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
+.pool-member-chip { display: inline-flex; border-radius: 7px; box-shadow: inset 0 0 0 1px var(--line); padding: 2px; }
+.pool-member-chip.fixed { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.pool-member-chip img { border-radius: 5px; }
+.pool-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.pool-kpi { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: var(--radius-s); border: 1px solid var(--line); background: var(--surface); }
+.pool-kpi strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+.pool-kpi-champ { display: flex; align-items: center; gap: 7px; }
+.pool-kpi-champ strong { font-size: 15px; }
+.pool-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; align-items: start; }
+.pool-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.pool-list li { display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px solid var(--line); }
+.pool-list li:first-child { border-top: none; }
+.pool-list li > span:nth-last-child(2) { min-width: 0; }
+.pool-list-value { text-align: right; font-variant-numeric: tabular-nums; }
+.pool-rank { width: 18px; text-align: center; color: var(--text-3); font-size: 12px; }
+.pool-similar { margin-top: 8px; }
+.pool-heatmap-blocks { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 14px; }
+.pool-heatmap tr > th:first-child { width: 32px; min-width: 32px; }
+.pool-heatmap { border-collapse: separate; border-spacing: 2px; font-size: 11px; font-variant-numeric: tabular-nums; }
+.pool-heatmap th { padding: 0; font-weight: 400; }
+.pool-heatmap thead th.gap img { box-shadow: 0 0 0 2px var(--bad); }
+.pool-heatmap td { width: 26px; min-width: 26px; height: 26px; text-align: center; border-radius: 4px; background: var(--surface-2); }
+.pool-heatmap td.best { font-weight: 700; box-shadow: inset 0 0 0 1.5px var(--text-2); }
+.pool-heatmap td.gap { box-shadow: inset 0 0 0 1.5px var(--bad); }
+.pool-heatmap-total th, .pool-heatmap-total td { padding-top: 4px; }

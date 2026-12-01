@@ -155,6 +155,8 @@ try {
     $running = @(Wait-NoProcessIn $Target ([int][Math]::Max(1, ($deadline - (Get-Date)).TotalSeconds)))
     if ($running.Count -gt 0) {
         Write-Log "FEHLER: Aus $Target laufen noch Programme ($(($running | ForEach-Object { $_.Name }) -join ', ')), Update abgebrochen"
+        # Die alte App ist schon beendet: wieder starten, statt ohne Programm zurueckzubleiben
+        $null = Start-App $Target
         exit 1
     }
 

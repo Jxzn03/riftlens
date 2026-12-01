@@ -62,14 +62,16 @@ final class SummonerEndpoint {
         Map<String, Object> result = new SummonerLookup(ctx.riotClient(platform), ctx.cache(), ctx.awaitData().patch(),
                 (done, total, cached) -> ctx.publish("summoner-progress", Dto.obj("done", done, "total", total, "cached", cached)))
                 .lookup(params.get("riotId"), count);
-        String riotId = result.get("gameName") + "#" + result.get("tagLine");
+        // Die PUUID bleibt im Backend und gehört nicht in die Antwort an die Oberfläche.
+        String puuid = (String) result.remove("puuid");
         List<AppSettings.OwnAccount> accounts = ctx.settings().ownAccounts();
-        boolean own = accounts.stream().anyMatch(a -> a.platform().equals(platform.id()) && a.riotId().equalsIgnoreCase(riotId));
+        // Eigenes Konto per PUUID: bleibt auch nach einer Namensänderung erkannt.
+        boolean own = isOwn(accounts, puuid);
         // Weitere eigene Konten fließen nur bei einem eigenen Konto in die Empfehlungen ein (nur Cache), nie bei fremden.
         List<Map<String, Object>> otherRows = new ArrayList<>();
         if (own) {
             for (AppSettings.OwnAccount a : accounts) {
-                if (!(a.platform().equals(platform.id()) && a.riotId().equalsIgnoreCase(riotId))) {
+                if (!a.puuid().equals(puuid)) {
                     otherRows.addAll(SummonerLookup.cachedRows(ctx.cache(), a.puuid()));
                 }
             }
@@ -77,6 +79,11 @@ final class SummonerEndpoint {
         result.put("recommendations", recommendations(result, otherRows, laTier));
         result.put("own", own);
         return result;
+    }
+
+    /** Ist die PUUID eines der gespeicherten eigenen Konten? Die Riot-ID kann sich ändern, die PUUID nicht. */
+    static boolean isOwn(List<AppSettings.OwnAccount> accounts, String puuid) {
+        return puuid != null && !puuid.isBlank() && accounts.stream().anyMatch(a -> a.puuid().equals(puuid));
     }
 
     @SuppressWarnings("unchecked")
@@ -367,31 +374,50 @@ final class SummonerEndpoint {
         int champion = session.champions().get(slot);
         int queue = session.queueId() == RANKED_FLEX ? RANKED_FLEX : RANKED_SOLO;
         RiotApiClient api = ctx.riotClient(session.platform());
+        int[] stats;
+        try {
+            stats = recentChampionStats(api, puuid, champion, queue);
+        } catch (RiotApiException e) {
+            throw new ApiException(e.isAuthProblem() ? 403 : 502, e.getMessage());
+        }
+        return Dto.obj("slot", slot, "games", stats[0], "wins", stats[1], "recent", stats[2], "recentWins", stats[3],
+                "source", "recent", "queue", queue == RANKED_FLEX ? "Flex" : "Solo/Duo");
+    }
+
+    /**
+     * Die letzten {@value #CHAMPION_WR_MATCHES} Spiele der Queue: {@code {Spiele mit dem Champion, davon Siege, alle
+     * gewerteten Spiele, davon Siege}}. Kennt Riot ein Match nicht mehr (404), wird es übersprungen; das Ergebnis
+     * kommt dann aus den übrigen.
+     */
+    static int[] recentChampionStats(RiotApiClient api, String puuid, int champion, int queue) throws IOException {
         int games = 0;
         int wins = 0;
         int recentWins = 0;
         int recent = 0;
-        try {
-            for (String id : api.matchIdsByPuuid(puuid, queue, 0, CHAMPION_WR_MATCHES, null)) {
-                JsonNode info = api.match(id).path("info");
-                for (JsonNode p : info.path("participants")) {
-                    if (!puuid.equals(p.path("puuid").asText()) || SummonerLookup.isRemake(info, p)) {
-                        continue;
-                    }
-                    boolean win = p.path("win").asBoolean();
-                    recent++;
-                    recentWins += win ? 1 : 0;
-                    if (p.path("championId").asInt() == champion) {
-                        games++;
-                        wins += win ? 1 : 0;
-                    }
+        for (String id : api.matchIdsByPuuid(puuid, queue, 0, CHAMPION_WR_MATCHES, null)) {
+            JsonNode info;
+            try {
+                info = api.match(id).path("info");
+            } catch (RiotApiException e) {
+                if (e.isNotFound()) {
+                    continue;
+                }
+                throw e;
+            }
+            for (JsonNode p : info.path("participants")) {
+                if (!puuid.equals(p.path("puuid").asText()) || SummonerLookup.isRemake(info, p)) {
+                    continue;
+                }
+                boolean win = p.path("win").asBoolean();
+                recent++;
+                recentWins += win ? 1 : 0;
+                if (p.path("championId").asInt() == champion) {
+                    games++;
+                    wins += win ? 1 : 0;
                 }
             }
-        } catch (RiotApiException e) {
-            throw new ApiException(e.isAuthProblem() ? 403 : 502, e.getMessage());
         }
-        return Dto.obj("slot", slot, "games", games, "wins", wins, "recent", recent, "recentWins", recentWins,
-                "source", "recent", "queue", queue == RANKED_FLEX ? "Flex" : "Solo/Duo");
+        return new int[] {games, wins, recent, recentWins};
     }
 
     private Platform platform(String id) {

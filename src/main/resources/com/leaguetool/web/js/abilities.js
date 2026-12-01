@@ -1,13 +1,15 @@
 // Ansicht "Abilities": Fähigkeiten je Rang, Abklingzeit mit Ability Haste, Wiki-Details, Schadensvorschau.
 import { html, useMemo, useEffect, useState } from '/vendor/htm-preact.js';
 import {
-  useStore, useViewState, useFetch, select, go, normalize, percent, setPref, useBuildQuery, useBuildItems, runePageRunes,
+  useStore, useViewState, useFetch, useSettled, select, go, normalize, percent, setPref, useBuildQuery, useBuildItems, runePageRunes,
 } from './core.js';
 import {
   Img, Card, Button, Select, SearchInput, Slider, DataGrid, VirtualTable, MasterDetail, Empty, Skeleton, ErrorNote,
 } from './ui.js';
 
 const DEFAULTS = { q: '' };
+/** Wartezeit vor dem ersten Wiki-Abruf eines noch nicht geladenen Champions (Durchklicken der Liste). */
+const WIKI_DELAY = 300;
 const LEVELS = Array.from({ length: 18 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
 
 const COLUMNS = [{
@@ -37,6 +39,10 @@ export function AbilitiesView({ id }) {
   }, [id]);
 
   const champion = id ? data.championById.get(id) : null;
+  // Gleiches Element wie beim letzten Rendern: Preact überspringt das Detail beim Tippen in die Suche.
+  const detail = useMemo(() => (champion ? html`<${AbilityDetail} key=${champion.id} champion=${champion} />`
+    : html`<div class="detail"><${Empty} title="Champion auswählen">Wähle links einen Champion für Fähigkeiten, Abklingzeiten und Schadensvorschau.<//>
+        <${SummonerSpells} data=${data} haste=${0} startTable=${true} /></div>`), [champion, data]);
   const master = html`<div class="pane">
     <div class="toolbar"><${SearchInput} value=${view.q} onInput=${(q) => setView({ q })} placeholder="Champion suchen …" /></div>
     <${VirtualTable} rows=${visible} columns=${COLUMNS} rowKey=${(c) => c.id} selected=${id} rowHeight=${44}
@@ -44,9 +50,7 @@ export function AbilitiesView({ id }) {
   </div>`;
 
   return html`<${MasterDetail} name="abilities" detailKey=${id} initial=${0.22} min=${0.15} max=${0.45} master=${master}
-    detail=${champion ? html`<${AbilityDetail} key=${champion.id} champion=${champion} />`
-      : html`<div class="detail"><${Empty} title="Champion auswählen">Wähle links einen Champion für Fähigkeiten, Abklingzeiten und Schadensvorschau.<//>
-        <${SummonerSpells} data=${data} haste=${0} startTable=${true} /></div>`} />`;
+    detail=${detail} />`;
 }
 
 function AbilityDetail({ champion }) {
@@ -57,7 +61,10 @@ function AbilityDetail({ champion }) {
   const runeCount = useStore((s) => runePageRunes(s.runePage).length);
   const buildQuery = useBuildQuery();
   const details = useFetch(`/api/champions/${champion.id}/detail`);
-  const insights = useFetch(`/api/champions/${champion.id}/insights?level=${previewLevel}&${buildQuery}`, { keep: true });
+  const insightsUrl = `/api/champions/${champion.id}/insights?level=${previewLevel}&${buildQuery}`;
+  // Erster Wiki-Abruf erst, wenn der Champion kurz ausgewählt bleibt (Durchklicken der Liste); aus dem Speicher sofort.
+  const settled = useSettled(insightsUrl, WIKI_DELAY);
+  const insights = useFetch(settled ? insightsUrl : null, { keep: true });
   const hasBuild = build.length > 0 || runeCount > 0;
 
   let previewInfo = 'Lade Wiki-Daten …';

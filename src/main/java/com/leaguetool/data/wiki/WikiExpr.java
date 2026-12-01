@@ -23,6 +23,7 @@ final class WikiExpr {
     static final Pattern TO_SPLIT = Pattern.compile("\\s+to\\s+");
     /** Trenner einer Klartext-Werteliste {@code 1 / 2 / 3} (nur mit Leerzeichen; {@code 100/3} ist eine Division). */
     private static final Pattern LIST_SPLIT = Pattern.compile("\\s+/\\s+");
+    private static final Pattern DASH_SPLIT = Pattern.compile("\\s*–\\s*");
     private static final Pattern TRAILING_COUNT = Pattern.compile("^(.*\\S)\\s+(\\d+)$");
 
     private WikiExpr() {
@@ -146,7 +147,7 @@ final class WikiExpr {
         String s = spec.trim();
         if (s.indexOf('–') >= 0) {
             // Klartext-Spanne "20 – 40" (Halbgeviertstrich, kein Minus)
-            String[] dash = s.split("\\s*–\\s*");
+            String[] dash = DASH_SPLIT.split(s);
             return dash.length == 2 ? range(dash[0], dash[1], defaultRanks) : Optional.empty();
         }
         s = s.replace('−', '-');

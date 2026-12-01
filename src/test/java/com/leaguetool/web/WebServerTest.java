@@ -1283,4 +1283,97 @@ class WebServerTest {
         assertEquals(200, get("/vendor/htm-preact.js", true).statusCode());
         assertEquals(404, get("/js/../../secret.js", true).statusCode());
     }
+
+    @Test
+    void staticFilesAnswer304ForMatchingEtagWhileApiStaysUncached() throws Exception {
+        for (String path : List.of("/js/core.js", "/app.css", "/", "/vendor/htm-preact.js")) {
+            HttpResponse<String> first = get(path, true);
+            assertEquals(200, first.statusCode(), path);
+            assertEquals("no-cache", first.headers().firstValue("Cache-Control").orElse(""), path);
+            String etag = first.headers().firstValue("ETag").orElse("");
+            assertTrue(etag.matches("\"[0-9a-f]{32}\""), path + ": " + etag);
+
+            HttpRequest again = HttpRequest.newBuilder(URI.create(server.baseUrl() + path))
+                    .header("Cookie", server.sessionCookie()).header("If-None-Match", etag).GET().build();
+            HttpResponse<String> second = http.send(again, HttpResponse.BodyHandlers.ofString());
+            assertEquals(304, second.statusCode(), path);
+            assertEquals("", second.body(), path);
+            assertEquals(etag, second.headers().firstValue("ETag").orElse(""), path);
+
+            HttpRequest other = HttpRequest.newBuilder(URI.create(server.baseUrl() + path))
+                    .header("Cookie", server.sessionCookie()).header("If-None-Match", "\"veraltet\"").GET().build();
+            HttpResponse<String> changed = http.send(other, HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, changed.statusCode(), path);
+            assertEquals(first.body(), changed.body(), path);
+        }
+        // Ohne Sitzung gibt es auch mit passendem ETag nichts.
+        HttpRequest anonymous = HttpRequest.newBuilder(URI.create(server.baseUrl() + "/js/core.js"))
+                .header("If-None-Match", get("/js/core.js", true).headers().firstValue("ETag").orElseThrow()).GET().build();
+        assertEquals(401, http.send(anonymous, HttpResponse.BodyHandlers.ofString()).statusCode());
+        assertEquals("no-store", get("/api/settings", true).headers().firstValue("Cache-Control").orElse(""));
+        assertEquals("no-store", get("/api/bootstrap", true).headers().firstValue("Cache-Control").orElse(""));
+    }
+
+    @Test
+    void etagMatchingAcceptsListsWeakTagsAndWildcard() {
+        assertTrue(WebServer.matchesEtag("\"a\", W/\"b\"", "\"b\""));
+        assertTrue(WebServer.matchesEtag("*", "\"b\""));
+        assertFalse(WebServer.matchesEtag("\"a\"", "\"b\""));
+        assertFalse(WebServer.matchesEtag(null, "\"b\""));
+    }
+
+    @Test
+    void missingImageIsNotRefetchedWithinBackoffAndMayBeCachedBriefly() throws Exception {
+        String path = "/img/" + PATCH + "/champion/Fehlt.png";
+        HttpResponse<String> first = get(path, true);
+        HttpResponse<String> second = get(path, true);
+        assertEquals(404, first.statusCode());
+        assertEquals(404, second.statusCode());
+        assertEquals(1, fake.requests().stream().filter(u -> u.endsWith("/img/champion/Fehlt.png")).count(),
+                "fehlgeschlagener Abruf wird nicht gleich wiederholt");
+        assertEquals("private, max-age=600", second.headers().firstValue("Cache-Control").orElse(""));
+    }
+
+    @Test
+    void missingImageIsRetriedAtOnceInOfflineMode() throws Exception {
+        settings.setOffline(true);
+        String path = "/img/" + PATCH + "/champion/Fehlt.png";
+        assertEquals(404, get(path, true).statusCode());
+        HttpResponse<String> offline = get(path, true);
+        assertEquals("no-store", offline.headers().firstValue("Cache-Control").orElse(""));
+        settings.setOffline(false);
+        assertEquals(404, get(path, true).statusCode());
+        assertEquals(1, fake.requests().stream().filter(u -> u.endsWith("/img/champion/Fehlt.png")).count(),
+                "nach dem Umschalten auf online sofort ein Abruf");
+    }
+
+    @Test
+    void savingSettingsReloadsOnlyWhenLoadingDependsOnThem() throws Exception {
+        int version = ctx.dataVersion();
+        int requests = fake.requests().size();
+        HttpResponse<String> saved = send("POST", "/api/settings", "{\"locale\":\"en_US\",\"offline\":false,"
+                + "\"wikiEnabled\":false,\"lolalyticsEnabled\":true,\"draftArchiveLimit\":50,\"fearlessSeriesLimit\":25,"
+                + "\"riotEnabled\":true,\"platform\":\"na1\",\"updateCheck\":false}");
+        assertEquals(200, saved.statusCode(), saved.body());
+        ctx.awaitData();
+        assertEquals(version, ctx.dataVersion(), "kein Neuladen für Einstellungen, die erst je Anfrage gelten");
+        assertEquals(requests, fake.requests().size(), "keine Abrufe");
+        assertEquals(50, AppSettings.load(home).draftArchiveLimit());
+
+        // Gegenprobe: Das Wiki fließt in den Abgleich der Item-Passiven ein → neu laden.
+        assertEquals(200, send("POST", "/api/settings", "{\"locale\":\"en_US\",\"offline\":false,\"wikiEnabled\":true}")
+                .statusCode());
+        ctx.awaitData();
+        assertEquals(version + 1, ctx.dataVersion());
+    }
+
+    @Test
+    void bootstrapVersionMatchesTheDataVersionAfterReloads() throws Exception {
+        ctx.reload().join();
+        ctx.reload().join();
+        JsonNode data = json.readTree(get("/api/bootstrap", true).body());
+        assertEquals(ctx.dataVersion(), data.path("version").asInt());
+        assertEquals(PATCH, data.path("patch").asText());
+        assertEquals(PATCH, data.path("itemPassives").path("patch").asText());
+    }
 }

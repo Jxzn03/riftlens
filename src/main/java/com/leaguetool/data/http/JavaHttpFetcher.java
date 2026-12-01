@@ -1,31 +1,52 @@
 package com.leaguetool.data.http;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.zip.GZIPInputStream;
 
 /** {@link HttpFetcher} auf Basis von {@link java.net.http.HttpClient}. */
 public final class JavaHttpFetcher implements HttpFetcher {
 
     public static final String USER_AGENT = "RiftLens (open-source desktop app)";
+    /** Gesamtfrist für einen Abruf samt Body (Header-Frist: 30 s). */
+    static final Duration DEFAULT_TOTAL_TIMEOUT = Duration.ofSeconds(90);
 
     private final HttpClient client;
     private final Duration requestTimeout;
+    private final Duration totalTimeout;
 
     public JavaHttpFetcher() {
         this(Duration.ofSeconds(10), Duration.ofSeconds(30));
     }
 
     public JavaHttpFetcher(Duration connectTimeout, Duration requestTimeout) {
+        this(connectTimeout, requestTimeout, DEFAULT_TOTAL_TIMEOUT);
+    }
+
+    /**
+     * @param requestTimeout bis die Antwort-Header da sind (Eigenschaft des JDK-Clients)
+     * @param totalTimeout   Gesamtfrist je Abruf inklusive Body: ein Server, der nach den Headern hängt, blockiert
+     *                       sonst unbegrenzt
+     */
+    public JavaHttpFetcher(Duration connectTimeout, Duration requestTimeout, Duration totalTimeout) {
         this.client = HttpClient.newBuilder()
                 .connectTimeout(connectTimeout)
                 .followRedirects(HttpClient.Redirect.NORMAL)
                 .build();
         this.requestTimeout = requestTimeout;
+        this.totalTimeout = totalTimeout;
     }
 
     @Override
@@ -35,11 +56,39 @@ public final class JavaHttpFetcher implements HttpFetcher {
                 .header("User-Agent", USER_AGENT)
                 .GET();
         headers.forEach(builder::header);
+        CompletableFuture<HttpResponse<byte[]>> future =
+                client.sendAsync(builder.build(), HttpResponse.BodyHandlers.ofByteArray());
         try {
-            HttpResponse<byte[]> response = client.send(builder.build(), HttpResponse.BodyHandlers.ofByteArray());
-            return new HttpResult(response.statusCode(), response.body(), response.headers().map());
+            HttpResponse<byte[]> response = future.get(totalTimeout.toMillis(), TimeUnit.MILLISECONDS);
+            return new HttpResult(response.statusCode(), decode(response), response.headers().map());
+        } catch (TimeoutException e) {
+            future.cancel(true); // bricht den Austausch samt hängendem Body ab
+            throw new HttpTimeoutException("Zeitüberschreitung beim Abruf von " + url);
         } catch (InterruptedException e) {
+            future.cancel(true);
             throw Interrupts.toIo(e, "Abgebrochen: " + url);
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof IOException io) {
+                throw io;
+            }
+            if (cause instanceof RuntimeException re) {
+                throw re;
+            }
+            throw new IOException(cause);
+        }
+    }
+
+    /** Entpackt gzip-Antworten (nur, wenn der Aufrufer {@code Accept-Encoding: gzip} gesendet hat). */
+    private static byte[] decode(HttpResponse<byte[]> response) throws IOException {
+        byte[] body = response.body();
+        boolean gzip = response.headers().firstValue("Content-Encoding")
+                .filter(v -> v.trim().equalsIgnoreCase("gzip")).isPresent();
+        if (!gzip || body.length == 0) {
+            return body;
+        }
+        try (InputStream in = new GZIPInputStream(new ByteArrayInputStream(body))) {
+            return in.readAllBytes();
         }
     }
 }

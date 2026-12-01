@@ -1,5 +1,5 @@
 // Ansicht "Champions": sortierbare Liste und Detail mit Werten, Wiki-Vergleich, Build und Match-Statistik.
-import { html, useMemo, useEffect, useState } from '/vendor/htm-preact.js';
+import { html, useMemo, useEffect, useState, useCallback } from '/vendor/htm-preact.js';
 import {
   useStore, useViewState, useFetch, useStatsUrl, useSourceLabel, useDeferredUrl, useWinRateClass, select, go, normalize,
   sortRows, activeSort, percent, setPref, useChampionRole, useChampionStatsUrl,
@@ -10,8 +10,9 @@ import {
   Empty, Loading, Skeleton, ErrorNote, ItemIcons, RuneIcons, SpellIcons, FavoriteToggle,
 } from './ui.js';
 import { ChampionPatchChanges } from './patch.js';
+import { PoolPanel } from './pool.js';
 
-const DEFAULTS = { q: '', sort: { key: 'name', dir: 1 }, favoritesOnly: false };
+const DEFAULTS = { q: '', sort: { key: 'name', dir: 1 }, favoritesOnly: false, pool: false };
 const DETAIL_DEFAULTS = { tab: 'overview' };
 const DETAIL_TABS = [
   { value: 'overview', label: 'Übersicht' },
@@ -138,6 +139,14 @@ export function ChampionsView({ id }) {
   }, [id]);
 
   const champion = id ? data.championById.get(id) : null;
+  // setDetailView liest den Store frisch, darum genügt die erste Funktion.
+  const onTab = useCallback((tab) => setDetailView({ tab }), []);
+  // Gleiches Element wie beim letzten Rendern: Preact überspringt das Detail beim Tippen in die Suche oder bei
+  // Filteränderungen. Eigene Store-Abos rendern es weiter selbst neu.
+  const detail = useMemo(() => (champion
+    ? html`<${ChampionDetail} key=${champion.id} champion=${champion} tab=${detailView.tab} onTab=${onTab} />`
+    : html`<${Empty} title="Champion auswählen">Wähle links einen Champion für Werte, Build und Statistik.<//>`),
+  [champion, detailView.tab]);
 
   const master = html`<div class="pane">
     <div class="toolbar">
@@ -146,6 +155,11 @@ export function ChampionsView({ id }) {
         data-tip=${favorites.size === 0 ? 'Noch keine Favoriten: Stern vor einem Champion anklicken' : 'Nur deinen Champion-Pool zeigen'}
         onClick=${() => setView({ favoritesOnly: !favoritesOnly })}>
         <${Icon} name="star" size=${16} /><span>Favoriten${favorites.size ? ` (${favorites.size})` : ''}</span>
+      </button>
+      <button type="button" class=${`btn fav-filter ${view.pool ? 'active' : ''}`} aria-pressed=${Boolean(view.pool)} disabled=${favorites.size === 0}
+        data-tip=${favorites.size === 0 ? 'Pool-Analyse braucht Favoriten' : 'Pool-Analyse: Wie gut decken deine Favoriten die Lane-Gegner ab?'}
+        onClick=${() => setView({ pool: !view.pool })}>
+        <${Icon} name="search" size=${16} /><span>Pool</span>
       </button>
     </div>
     <div class="count-line">
@@ -159,9 +173,12 @@ export function ChampionsView({ id }) {
       empty="Keine Champions gefunden" />
   </div>`;
 
+  // Die Pool-Analyse braucht Platz für Tabellen und Heatmap und ersetzt darum Liste und Detail.
+  if (view.pool && favorites.size) {
+    return html`<div class="pool-page"><${PoolPanel} onClose=${() => setView({ pool: false })} /></div>`;
+  }
   return html`<${MasterDetail} name="champions" detailKey=${`${id}:${detailView.tab}`} initial=${0.6} master=${master}
-    detail=${champion ? html`<${ChampionDetail} key=${champion.id} champion=${champion} tab=${detailView.tab} onTab=${(tab) => setDetailView({ tab })} />`
-      : html`<${Empty} title="Champion auswählen">Wähle links einen Champion für Werte, Build und Statistik.<//>`} />`;
+    detail=${detail} />`;
 }
 
 function ChampionDetail({ champion, tab, onTab }) {
@@ -575,18 +592,18 @@ const deltaColumns = (data) => [
 ];
 const COUNTERS_DEFAULTS = { deltaSort: 'rating', deltaDir: -1 };
 
-const deltaHelpRows = (name) => [
+const deltaHelpRows = (name, damping) => [
   ['WR', `Winrate des Picks gegen ${name}: 2 × Durchschnitts-WR − Matchup-WR von ${name}`, `Mit diesem Pick gewinnt man gegen ${name} so oft (Lolalytics-Daten aus Sicht von ${name}, gespiegelt).`],
   ['Delta 1', `WR des Picks minus (100 − Durchschnitts-Winrate von ${name})`, `Der Pick schlägt ${name} öfter als ein durchschnittlicher Champion.`],
   ['Delta 2', 'WR des Picks minus normalisierter Erwartungswert der Paarung', `Er gewinnt öfter gegen ${name}, als die allgemeine Stärke beider Champions erwarten lässt. Bester Hinweis auf einen echten Counter.`],
-  ['Bewertung', 'Delta 2 × Spiele / (Spiele + 1400)', 'Eigene Kennzahl, kein Lolalytics-Wert: geschätzter echter Counter-Effekt, zwischen Picks vergleichbar. Delta 1 fließt nicht ein, weil es sich je Champion nur um einen festen Wert von Delta 2 unterscheidet.'],
-  ['Pick-WR', '2 × Durchschnitts-WR − (Matchup-WR − Delta 2 × 1400 / (Spiele + 1400))', `Geschätzte Winrate des Picks gegen ${name}: Erwartung aus der Stärke beider Champions plus Bewertung. Bewertung zeigt, wer ${name} gezielt kontert; Pick-WR, mit wem man gegen ${name} am häufigsten gewinnt. Danach sortieren „Beste/Schlechteste Picks dagegen“.`],
+  ['Bewertung', `Delta 2 × Spiele / (Spiele + ${damping})`, 'Eigene Kennzahl, kein Lolalytics-Wert: geschätzter echter Counter-Effekt, zwischen Picks vergleichbar. Delta 1 fließt nicht ein, weil es sich je Champion nur um einen festen Wert von Delta 2 unterscheidet.'],
+  ['Pick-WR', `2 × Durchschnitts-WR − (Matchup-WR − Delta 2 × ${damping} / (Spiele + ${damping}))`, `Geschätzte Winrate des Picks gegen ${name}: Erwartung aus der Stärke beider Champions plus Bewertung. Bewertung zeigt, wer ${name} gezielt kontert; Pick-WR, mit wem man gegen ${name} am häufigsten gewinnt. Danach sortieren „Beste/Schlechteste Picks dagegen“.`],
 ];
 
-function DeltaHelp({ name }) {
+function DeltaHelp({ name, damping }) {
   return html`<${HelpTip} label="Erklärung der Delta-Werte">
-    <${DataGrid} head=${['Wert', 'Bedeutung', 'Aussage bei positivem Wert']} rows=${deltaHelpRows(name)} />
-    <p class="muted small">Sicht des Gegners: ${name} ist gepickt, die Zeilen sind die Picks dagegen. Deltas sind Prozentpunkte, keine Winrate. Die Delta-Definitionen stammen aus Website-Tooltips und Community-Beiträgen, nicht aus einer offiziellen Doku.</p>
+    <${DataGrid} head=${['Wert', 'Bedeutung', 'Aussage bei positivem Wert']} rows=${deltaHelpRows(name, damping)} />
+    <p class="muted small">Sicht des Gegners: ${name} ist gepickt, die Zeilen sind die Picks dagegen. Deltas sind Prozentpunkte, keine Winrate. Die Dämpfung hängt von der Lane ab (Top 1400, Mid 2000, sonst 2800 Spiele), weil echte Matchup-Effekte dort verschieden stark streuen. Die Delta-Definitionen stammen aus Website-Tooltips und Community-Beiträgen, nicht aus einer offiziellen Doku.</p>
   <//>`;
 }
 
@@ -628,7 +645,7 @@ function CounterList({ title, tip, lines, data }) {
   </div>`;
 }
 
-function DeltaRanking({ name, lines, data }) {
+function DeltaRanking({ name, lines, data, damping }) {
   const [view, setView] = useViewState('champion-counters', COUNTERS_DEFAULTS);
   const winRateClass = useWinRateClass();
   const hasDeltas = lines.some((line) => line.rating !== null);
@@ -661,7 +678,7 @@ function DeltaRanking({ name, lines, data }) {
   }
   return html`<div class="ranking counter-delta">
     <div class="counter-delta-head">
-      <h4>Advanced Stats <${DeltaHelp} name=${name} /></h4>
+      <h4>Advanced Stats <${DeltaHelp} name=${name} damping=${damping} /></h4>
     </div>
     ${body}
   </div>`;
@@ -676,7 +693,50 @@ function Counters({ champion, counters, data, source }) {
     <div class="rankings">
       <${CounterList} title="Beste Picks dagegen" tip=${`Höchste Pick-WR gegen ${champion.name}: Erwartung aus der Stärke beider Champions plus Bewertung (gedämpfter Matchup-Effekt). Trifft die besten Picks auf neuen Spielen besser als die rohe Winrate.`} lines=${counters.best} data=${data} />
       <${CounterList} title="Schlechteste Picks dagegen" tip=${`Niedrigste Pick-WR gegen ${champion.name}, gleiche Rechnung wie bei den besten Picks.`} lines=${counters.worst} data=${data} />
-      <${DeltaRanking} name=${champion.name} lines=${counters.delta} data=${data} />
+      <${BlindPick} name=${champion.name} blind=${counters.blind} data=${data} lane=${counters.lane} />
+      <${DeltaRanking} name=${champion.name} lines=${counters.delta} data=${data} damping=${counters.damping ?? 1400} />
     </div>
   <//>`;
+}
+
+/** Einstufung der Blind-Pick-Sicherheit (Backend `LolalyticsBlindPick.Level`). */
+const BLIND_LEVELS = {
+  STABLE: { label: 'Gut blind spielbar', kind: 'good-tag', text: 'Die Matchups streuen wenig: Ein Konter kostet vergleichsweise wenig.' },
+  MEDIUM: { label: 'Mittel', kind: 'soft', text: 'Die Matchups streuen wie bei den meisten Champions dieser Lane.' },
+  POLARIZED: { label: 'Lieber nicht blind', kind: 'bad-tag', text: 'Die Matchups streuen stark: Gegen die falschen Picks verliert er deutlich, besser als Counterpick.' },
+};
+const BLIND_QUESTION = 'Wie gefährlich ist es, diesen Champion zu picken, bevor der Lane-Gegner feststeht?';
+const BLIND_FORMULA = 'Streuung: nach Spielen gewichtete Standardabweichung von Delta 2 über alle Lane-Gegner, um das Zufallsrauschen kleiner Stichproben (p(1−p)/n) bereinigt. '
+  + 'Konter: die drei Gegner mit dem schlechtesten gedämpften Delta 2 (wie die Bewertung); Winrate = Winrate des Champions plus deren mittlerer Effekt. '
+  + 'Einstufung gegenüber anderen Champions derselben Lane (unteres/oberes Drittel). Idee: „Blindability“ von Machine LoLing.';
+
+/**
+ * Blind-Pick-Sicherheit aus den Lane-Matchups: Streuung der Matchup-Effekte und geschätzte Winrate gegen die stärksten
+ * Konter (eigene Sicht des Champions, anders als die Counters-Listen daneben).
+ */
+function BlindPick({ name, blind, data, lane }) {
+  const advancedTips = useAdvancedTips();
+  if (!blind) {
+    return null;
+  }
+  const level = BLIND_LEVELS[blind.level] || BLIND_LEVELS.MEDIUM;
+  const points = (value) => `${value > 0 ? '+' : ''}${(value * 100).toFixed(1)}`;
+  return html`<div class="blind-pick">
+    <h4 data-tip=${advancedTips ? `${BLIND_QUESTION} ${BLIND_FORMULA}` : BLIND_QUESTION}>Blind-Pick</h4>
+    <div class="blind-pick-row">
+      <${Tag} kind=${level.kind}>${level.label}<//>
+      <span data-tip=${level.text}><span class="muted small">Streuung der Matchups</span> <strong>±${(blind.spread * 100).toFixed(1)}</strong> <span class="muted small">Punkte</span></span>
+      <span data-tip=${`Geschätzte Winrate von ${name}, wenn der Gegner einen der drei stärksten Konter auf ${lane} pickt (Mittel der gedämpften Effekte)`}>
+        <span class="muted small">Gegen die 3 stärksten Konter</span> <strong>${percent(blind.counterWinRate, 1)}</strong>
+        <span class=${blind.counterEffect < 0 ? 'bad' : 'good'}>(${points(blind.counterEffect)})</span></span>
+      <span class="blind-pick-counters">
+        ${blind.counters.map((c) => {
+          const champion = data.championByKey.get(c.champion);
+          return html`<span key=${c.champion} class="blind-pick-counter" data-tip=${`${champion?.name || c.champion}: ${points(c.effect)} Punkte für ${name} (gedämpft), ${c.games.toLocaleString('de-DE')} Spiele`}>
+            ${champion ? html`<${Img} src=${champion.icon} size=${24} cls="round" />` : null}<b class=${c.effect < 0 ? 'bad' : 'good'}>${points(c.effect)}</b>
+          </span>`;
+        })}
+      </span>
+    </div>
+  </div>`;
 }

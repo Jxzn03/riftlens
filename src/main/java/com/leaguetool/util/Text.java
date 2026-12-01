@@ -56,7 +56,8 @@ public final class Text {
         }
         String s = String.format(Locale.ROOT, "%.3f", value);
         s = s.replaceAll("0+$", "");
-        return s.endsWith(".") ? s.substring(0, s.length() - 1) : s;
+        s = s.endsWith(".") ? s.substring(0, s.length() - 1) : s;
+        return "-0".equals(s) ? "0" : s; // kleine negative Reste, die auf 0 runden, nie als „-0“
     }
 
     /** Zahl mit fester Anzahl Nachkommastellen (Locale-unabhängig). */

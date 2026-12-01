@@ -12,7 +12,7 @@ function connectEvents() {
     const { version } = JSON.parse(e.data);
     const { data } = store.get();
     if (!data || data.version < version) {
-      loadData();
+      loadData(version); // läuft schon ein Laden, folgt höchstens eins, falls es eine ältere Version liefert
     }
   });
   events.addEventListener('summoner-progress', (e) => store.set({ summonerProgress: JSON.parse(e.data) }));

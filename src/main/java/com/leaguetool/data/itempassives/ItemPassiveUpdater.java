@@ -78,6 +78,26 @@ public final class ItemPassiveUpdater {
      * @param wiki Wiki-Client oder {@code null}, wenn das Wiki deaktiviert ist
      */
     public UpdateReport update(GameData data, WikiClient wiki) {
+        run(data, wiki, false);
+        return latest;
+    }
+
+    /**
+     * Wie {@link #update(GameData, WikiClient)}, holt das Wiki am selben Patch aber nie synchron: Ist dessen Stand
+     * veraltet ({@link WikiClient#staleItemData()}), gilt vorerst der vorhandene Cache-Stand. Bei einem neuen Patch
+     * (laut gespeichertem Stand) oder ohne Cache-Stand wird wie bisher blockierend geladen.
+     *
+     * @return {@code true}, wenn der veraltete Stand verwendet wurde: Der Aufrufer erneuert ihn dann im Hintergrund
+     *         ({@link WikiClient#itemData(boolean) itemData(false)}, derselbe eine Abruf am Tag) und ruft danach diese
+     *         Methode erneut auf
+     */
+    public boolean updateCachedFirst(GameData data, WikiClient wiki) {
+        return run(data, wiki, true);
+    }
+
+    /** Gemeinsamer Ablauf; liefert, ob vorerst der veraltete Wiki-Stand gilt. */
+    private boolean run(GameData data, WikiClient wiki, boolean cachedFirst) {
+        boolean[] deferred = {false};
         List<String> sourceNotes = new ArrayList<>();
         List<ItemPassive> previous = ItemPassives.baseline();
         String previousPatch = "";
@@ -87,7 +107,8 @@ public final class ItemPassiveUpdater {
                 previous = passives(state.path("passives"));
                 previousPatch = state.path("patch").asText("");
             }
-            Map<Integer, SourceItem> wikiItems = wikiItems(wiki, !data.patch().equals(previousPatch), sourceNotes);
+            boolean newPatch = !data.patch().equals(previousPatch);
+            Map<Integer, SourceItem> wikiItems = wikiItems(wiki, newPatch, cachedFirst && !newPatch, sourceNotes, deferred);
             Merge merge = merge(previous, dataDragonItems(data.items()), wikiItems);
             ItemPassives.install(merge.passives());
             List<String> notes = new ArrayList<>(sourceNotes);
@@ -99,17 +120,26 @@ public final class ItemPassiveUpdater {
             latest = new UpdateReport(data.patch(), LocalDate.now().toString(), previous.size(), List.of(), List.of(),
                     List.of("Prüfung fehlgeschlagen, letzter Stand bleibt aktiv: " + e.getMessage()));
         }
-        return latest;
+        return deferred[0];
     }
 
-    private static Map<Integer, SourceItem> wikiItems(WikiClient wiki, boolean newPatch, List<String> notes) {
+    /**
+     * @param cachedFirst veralteten Cache-Stand ohne Abruf verwenden (setzt dann {@code deferred[0]})
+     */
+    private static Map<Integer, SourceItem> wikiItems(WikiClient wiki, boolean newPatch, boolean cachedFirst,
+                                                      List<String> notes, boolean[] deferred) {
         if (wiki == null) {
             notes.add("Wiki deaktiviert: nur Werte aus Data Dragon geprüft");
             return null;
         }
         try {
+            Map<Integer, WikiItems.Entry> entries = cachedFirst ? wiki.staleItemData().orElse(null) : null;
+            deferred[0] = entries != null;
+            if (entries == null) {
+                entries = wiki.itemData(newPatch);
+            }
             Map<Integer, SourceItem> items = new LinkedHashMap<>();
-            for (WikiItems.Entry entry : wiki.itemData(newPatch).values()) {
+            for (WikiItems.Entry entry : entries.values()) {
                 Map<String, List<String>> passives = new LinkedHashMap<>();
                 for (WikiItems.Passive passive : entry.passives()) {
                     passives.computeIfAbsent(passive.name(), n -> new ArrayList<>()).addAll(passive.lines());

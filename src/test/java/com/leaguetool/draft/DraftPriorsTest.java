@@ -90,4 +90,105 @@ class DraftPriorsTest {
         assertEquals(DraftPriors.defaultSpread(Kind.DUO, Role.BOTTOM, Role.UTILITY),
                 priors.pairSpread(Kind.DUO, Role.BOTTOM, Role.UTILITY), 1e-9, "ohne Daten gilt der Standard");
     }
+
+    /**
+     * Bitgenau gegen eine Referenzrechnung (Beobachtungen je Rollenpaar in der Reihenfolge der Quell-Maps gesammelt,
+     * wie bisher). Verglichen wird im selben Lauf, weil die Map-Reihenfolge von JVM-Lauf zu JVM-Lauf wechselt.
+     */
+    @Test
+    void pairSpreadsMatchAReferenceComputationBitForBit() {
+        Random random = new Random(11);
+        Map<Pick, Stat> full = new HashMap<>();
+        for (int c = 1; c <= 25; c++) {
+            for (Role r : Role.values()) {
+                if (random.nextInt(6) > 0) {
+                    double games = random.nextInt(5) == 0 ? 0 : 100 + random.nextInt(50_000);
+                    full.put(new Pick(c, r), new Stat((0.45 + random.nextDouble() * 0.1) * games, games));
+                }
+            }
+        }
+        Map<Pick, Map<Pick, Stat>> matchups = new HashMap<>();
+        Map<Pick, Map<Pick, Stat>> synergies = new HashMap<>();
+        for (int c = 1; c <= 12; c++) {
+            for (Role r : Role.values()) {
+                for (Map<Pick, Map<Pick, Stat>> target : List.of(matchups, synergies)) {
+                    Map<Pick, Stat> side = new HashMap<>();
+                    for (int o = 1; o <= 25; o++) {
+                        for (Role role : Role.values()) {
+                            if (random.nextInt(8) > 0) {
+                                double games = 10 + random.nextInt(4_000);
+                                side.put(new Pick(o, role), new Stat((0.4 + random.nextDouble() * 0.2) * games, games));
+                            }
+                        }
+                    }
+                    target.put(new Pick(c, r), side);
+                }
+            }
+        }
+        DraftDataset data = new DraftDataset(AVERAGE, AVERAGE, full, full, matchups, synergies);
+        DraftPriors priors = DraftPriors.estimate(data);
+
+        Map<String, List<double[]>> reference = new HashMap<>();
+        referenceCollect(data, data.matchups(), Kind.MATCHUP, reference);
+        referenceCollect(data, data.synergies(), Kind.DUO, reference);
+        int compared = 0;
+        for (Kind kind : Kind.values()) {
+            for (Role a : Role.values()) {
+                for (Role b : Role.values()) {
+                    if (kind == Kind.DUO && a == b) {
+                        continue;
+                    }
+                    List<double[]> observations = reference.get(referenceKey(kind, a, b));
+                    double expected = observations == null ? DraftPriors.defaultSpread(kind, a, b)
+                            : DraftPriors.pooled(observations, DraftPriors.defaultSpread(kind, a, b), DraftPriors.DEFAULT_PAIR_WEIGHT).rating();
+                    assertEquals(expected, priors.pairSpread(kind, a, b), 0.0, kind + " " + a + "/" + b);
+                    assertEquals(DraftPriors.priorGames(expected, 0.53), priors.pairPriorGames(kind, a, b, 0.53), 0.0);
+                    compared++;
+                }
+            }
+        }
+        assertEquals(45, compared);
+        assertTrue(reference.size() > 20, "Die meisten Rollenpaare sind geschätzt: " + reference.size());
+    }
+
+    private static String referenceKey(Kind kind, Role a, Role b) {
+        Role first = a.ordinal() <= b.ordinal() ? a : b;
+        Role second = first == a ? b : a;
+        return kind + ":" + first + ":" + second;
+    }
+
+    /** Referenz: sammelt wie {@code DraftPriors.estimate} die Beobachtungen je ungeordnetem Rollenpaar. */
+    private static void referenceCollect(DraftDataset data, Map<Pick, Map<Pick, Stat>> source, Kind kind,
+                                         Map<String, List<double[]>> target) {
+        double averageRating = DraftAnalyzer.rating(data.fullAverage());
+        double logitPerRating = Math.log(10) / 400;
+        source.forEach((pick, others) -> {
+            Stat own = data.full(pick);
+            if (own.games() <= 0) {
+                return;
+            }
+            double ownRating = DraftAnalyzer.rating(own.wins() / own.games());
+            others.forEach((other, stat) -> {
+                Stat base = data.full(other);
+                if (base.games() <= 0 || stat.games() < DraftPriors.MIN_GAMES_FOR_ESTIMATE
+                        || pick.role() == other.role() && kind == Kind.DUO) {
+                    return;
+                }
+                boolean otherFirst = other.champion() != pick.champion() ? other.champion() < pick.champion()
+                        : other.role().ordinal() < pick.role().ordinal();
+                if (source.getOrDefault(other, Map.of()).containsKey(pick) && otherFirst) {
+                    return;
+                }
+                double otherRating = DraftAnalyzer.rating(base.wins() / base.games());
+                double expected = kind == Kind.MATCHUP
+                        ? ownRating - otherRating + averageRating
+                        : ownRating + otherRating - averageRating;
+                double p = DraftAnalyzer.winRate(expected);
+                double deviation = DraftAnalyzer.rating(stat.wins() / stat.games()) - expected;
+                double noise = 1 / (stat.games() * p * (1 - p)) / (logitPerRating * logitPerRating);
+                target.computeIfAbsent(referenceKey(kind, pick.role(), other.role()), k -> new ArrayList<>())
+                        .add(new double[]{deviation, noise});
+            });
+        });
+    }
 }

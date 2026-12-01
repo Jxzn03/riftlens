@@ -4,6 +4,7 @@ import com.leaguetool.cache.FileCache;
 import com.leaguetool.config.AppSettings;
 import com.leaguetool.data.GameData;
 import com.leaguetool.data.GameDataService;
+import com.leaguetool.data.UpdateReport;
 import com.leaguetool.data.ddragon.DDragonClient;
 import com.leaguetool.data.ddragon.ImageRef;
 import com.leaguetool.data.http.HttpFetcher;
@@ -22,10 +23,12 @@ import com.leaguetool.data.riot.RiotApi;
 import com.leaguetool.data.riot.RiotApiClient;
 import com.leaguetool.data.wiki.WikiClient;
 import com.leaguetool.update.UpdateService;
+import com.leaguetool.util.Json;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Optional;
@@ -33,10 +36,13 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 
 /**
@@ -47,12 +53,16 @@ public final class WebContext implements AutoCloseable {
     private static final long LOAD_TIMEOUT_SECONDS = 120;
     /** Ältere Data-Dragon-Patches neben dem aktuellen, die als Rückfall ohne Netz im Cache bleiben. */
     static final int KEEP_OLDER_PATCHES = 1;
+    /** So lange wird ein fehlgeschlagener Bild-Abruf nicht wiederholt. */
+    static final long IMAGE_RETRY_NANOS = TimeUnit.MINUTES.toNanos(10);
 
     private final AppSettings settings;
     private final FileCache cache;
     private final HttpFetcher http;
     private final String ddragonBase;
     private final ExecutorService background = Executors.newCachedThreadPool(Thread.ofPlatform().daemon().name("lt-web-worker-", 1).factory());
+    /** Ladevorgänge nacheinander: Nur so kann kein überholter Lauf globale Werte nach dem neuesten setzen. */
+    private final ExecutorService loader = Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("lt-load").factory());
     private final LolalyticsClient lolalytics;
     private final ItemPassiveUpdater itemPassives;
     private final RuneEffectUpdater runeEffects;
@@ -62,13 +72,17 @@ public final class WebContext implements AutoCloseable {
     private final RateLimiter riotLimiter = RateLimiter.riotDevKey();
     private final Map<Platform, RiotApiClient> riotClients = new EnumMap<>(Platform.class);
     private final Map<String, CompletableFuture<Path>> downloads = new ConcurrentHashMap<>();
+    /** Bild-URL → {@link System#nanoTime()}, bis zu dem ein fehlgeschlagener Abruf nicht wiederholt wird. */
+    private final Map<String, Long> failedImages = new ConcurrentHashMap<>();
     private final UpdateService updates;
+    private final AtomicBoolean itemDataRefreshing = new AtomicBoolean();
 
     private volatile GameDataService gameDataService;
+    /** Sprache, mit der {@link #gameDataService} lädt. */
+    private volatile String serviceLocale;
     private volatile WikiClient wiki;
-    private volatile GameData gameData;
-    private volatile int dataVersion;
-    private volatile BootstrapCache bootstrapCache;
+    private volatile Snapshot snapshot;
+    private int dataVersion;
     private volatile BiConsumer<String, Object> events = (name, data) -> { };
 
     private CompletableFuture<GameData> loading;
@@ -77,7 +91,15 @@ public final class WebContext implements AutoCloseable {
     private volatile boolean versionsChecked;
     private volatile PatchTracker.Change lastPatchChange;
     /** Der Cache wird einmal je Programmlauf aufgeräumt, nach dem ersten erfolgreichen Laden. */
-    private final java.util.concurrent.atomic.AtomicBoolean cachePruned = new java.util.concurrent.atomic.AtomicBoolean();
+    private final AtomicBoolean cachePruned = new AtomicBoolean();
+
+    /**
+     * Ein geladener Datenstand mit allem, was {@code bootstrap} braucht, in einem Schritt gesetzt: Daten, Version,
+     * Sprache, Berichte der Abgleiche und die einmal serialisierte Antwort.
+     */
+    record Snapshot(long generation, GameData data, int version, String locale, UpdateReport passives,
+                    UpdateReport runes, PatchTracker.Change patchChange, CompletableFuture<byte[]> bootstrap) {
+    }
 
     public WebContext(AppSettings settings) {
         this(settings, new JavaHttpFetcher(), DDragonClient.BASE_URL);
@@ -140,6 +162,11 @@ public final class WebContext implements AutoCloseable {
         return runeEffects;
     }
 
+    /** Hintergrund-Threads für blockierende Abrufe (nicht der Common-Pool). */
+    Executor background() {
+        return background;
+    }
+
     /** Patchwechsel, den dieser Programmlauf erkannt hat, oder {@code null}. */
     PatchTracker.Change patchChange() {
         PatchTracker.Change change = lastPatchChange;
@@ -147,7 +174,8 @@ public final class WebContext implements AutoCloseable {
     }
 
     synchronized void rebuildServices() {
-        gameDataService = new GameDataService(new DDragonClient(http, cache, settings.locale(), ddragonBase));
+        serviceLocale = settings.locale();
+        gameDataService = new GameDataService(new DDragonClient(http, cache, serviceLocale, ddragonBase));
         wiki = newWikiClient();
     }
 
@@ -161,38 +189,208 @@ public final class WebContext implements AutoCloseable {
      * <p>Beim ersten Start nach einem Patchwechsel ({@link PatchTracker}) wird alles Patch-Abhängige erneuert: Data
      * Dragon liegt je Patch im Cache, Item-Passiven und Runenwerte werden neu abgeglichen, Wiki- und Lolalytics-Einträge
      * von vor dem Wechsel gelten als veraltet (Wiki-Championdaten werden gleich vorgeladen, der Rest beim ersten
-     * Zugriff). Bei späteren Starts mit demselben Patch gilt der gespeicherte Stand.
+     * Zugriff). Bei späteren Starts mit demselben Patch gilt der gespeicherte Stand; ist der Wiki-Stand der
+     * Item-Passiven dann älter als einen Tag, gilt er vorerst weiter und wird im Hintergrund erneuert
+     * ({@code data-changed}, falls sich dadurch etwas ändert).
+     *
+     * <p>Ladevorgänge laufen nacheinander auf einem eigenen Thread. Ein überholter Lauf bricht vor jedem Seiteneffekt
+     * ab (globale Item-/Runenwerte, gespeicherte Stände, Abrufe); sein Future endet mit dem Ergebnis des neuesten.
      */
     public synchronized CompletableFuture<GameData> reload() {
         GameDataService service = gameDataService;
+        String locale = serviceLocale;
         long gen = ++generation;
         boolean checkVersions = !versionsChecked;
-        loading = CompletableFuture.supplyAsync(() -> {
-            try {
-                GameData data = service.loadLatest(checkVersions);
-                versionsChecked = true;
-                PatchTracker.Change change = patchTracker.observe(data.patch(), data.offline());
-                if (change.isNew()) {
-                    synchronized (this) {
-                        wiki = newWikiClient(); // im Speicher gehaltene Wiki-Daten des alten Patches verwerfen
-                    }
-                }
-                lastPatchChange = change.isNew() ? change : lastPatchChange;
-                WikiClient wikiClient = wiki().orElse(null);
-                itemPassives.update(data, wikiClient);
-                runeEffects.update(data, wikiClient, change.isNew());
-                if (change.isNew() && wikiClient != null) {
-                    prefetchWiki(wikiClient);
-                }
-                if (cachePruned.compareAndSet(false, true)) {
-                    background.execute(() -> pruneCache(data.patch()));
-                }
-                return data;
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
+        CompletableFuture<GameData> future = new CompletableFuture<>();
+        loading = future;
+        try {
+            loader.execute(() -> load(gen, service, locale, checkVersions, future));
+        } catch (RejectedExecutionException e) {
+            future.completeExceptionally(new IOException("Programm wird beendet", e));
+        }
+        return future;
+    }
+
+    /** Ein Ladevorgang auf {@link #loader}; {@code future} endet mit dem Stand, der danach gilt. */
+    private void load(long gen, GameDataService service, String locale, boolean checkVersions,
+                      CompletableFuture<GameData> future) {
+        try {
+            if (!isCurrent(gen)) {
+                followLatest(future);
+                return;
             }
-        }, background).whenComplete((data, error) -> onLoaded(gen, data));
-        return loading;
+            GameData data = service.loadLatest(checkVersions);
+            versionsChecked = true;
+            if (!isCurrent(gen)) {
+                followLatest(future);
+                return;
+            }
+            PatchTracker.Change change = patchTracker.observe(data.patch(), data.offline());
+            if (change.isNew()) {
+                synchronized (this) {
+                    wiki = newWikiClient(); // im Speicher gehaltene Wiki-Daten des alten Patches verwerfen
+                }
+            }
+            lastPatchChange = change.isNew() ? change : lastPatchChange;
+            WikiClient wikiClient = wiki().orElse(null);
+            if (!isCurrent(gen)) {
+                followLatest(future);
+                return;
+            }
+            // Am selben Patch nie auf das Wiki warten (sonst einmal am Tag bis zu den Timeouts); offline wie bisher.
+            boolean refreshItemData;
+            if (wikiClient != null && !change.isNew() && !settings.offline()) {
+                refreshItemData = itemPassives.updateCachedFirst(data, wikiClient);
+            } else {
+                itemPassives.update(data, wikiClient);
+                refreshItemData = false;
+            }
+            if (!isCurrent(gen)) {
+                followLatest(future);
+                return;
+            }
+            runeEffects.update(data, wikiClient, change.isNew());
+            if (change.isNew() && wikiClient != null) {
+                prefetchWiki(wikiClient);
+            }
+            if (cachePruned.compareAndSet(false, true)) {
+                background.execute(() -> pruneCache(data.patch()));
+            }
+            Snapshot s = install(gen, data, locale);
+            if (s == null) {
+                followLatest(future);
+                return;
+            }
+            try {
+                future.complete(data);
+            } finally {
+                prepareBootstrap(s); // muss immer enden: bootstrap wartet darauf
+            }
+            publish("data-changed", Dto.obj("version", s.version()));
+            if (refreshItemData) {
+                refreshItemDataLater(wikiClient);
+            }
+        } catch (IOException e) {
+            future.completeExceptionally(new UncheckedIOException(e));
+        } catch (RuntimeException | Error e) {
+            future.completeExceptionally(e);
+        }
+    }
+
+    private synchronized boolean isCurrent(long gen) {
+        return gen == generation;
+    }
+
+    /** Überholter Lauf: endet mit dem Ergebnis des neuesten Ladevorgangs. */
+    private void followLatest(CompletableFuture<GameData> future) {
+        CompletableFuture<GameData> latest;
+        synchronized (this) {
+            latest = loading;
+        }
+        latest.whenComplete((data, error) -> {
+            if (error != null) {
+                future.completeExceptionally(error);
+            } else {
+                future.complete(data);
+            }
+        });
+    }
+
+    /** Setzt Daten, Version und Berichte in einem Schritt; {@code null}, wenn der Lauf inzwischen überholt ist. */
+    private synchronized Snapshot install(long gen, GameData data, String locale) {
+        if (gen != generation) {
+            return null;
+        }
+        snapshot = new Snapshot(gen, data, ++dataVersion, locale, itemPassives.latest(), runeEffects.latest(),
+                patchChange(), new CompletableFuture<>());
+        return snapshot;
+    }
+
+    /**
+     * Serialisiert die Startdaten gleich nach dem Laden, auf dem Lade-Thread und damit mit genau den Item- und
+     * Runenwerten dieses Laufs. Ein Fehler wird protokolliert; {@code bootstrap} versucht es dann selbst.
+     */
+    private static void prepareBootstrap(Snapshot s) {
+        try {
+            s.bootstrap().complete(bootstrapBytes(s));
+        } catch (IOException | RuntimeException e) {
+            System.err.println("Startdaten nicht serialisierbar: " + message(e));
+            e.printStackTrace();
+            s.bootstrap().completeExceptionally(e);
+        }
+    }
+
+    /** Antwort von {@code GET bootstrap} zu einem Snapshot. */
+    static byte[] bootstrapBytes(Snapshot s) throws IOException {
+        return Json.MAPPER.writeValueAsBytes(Dto.bootstrap(s.data(), s.locale(), s.version(), s.passives(), s.runes(),
+                s.patchChange()));
+    }
+
+    /**
+     * Erneuert den veralteten Wiki-Stand der Item-Passiven im Hintergrund (ein Abruf wie bisher; ohne Netz bleibt der
+     * alte Stand) und gleicht danach auf dem Lade-Thread erneut ab. Läuft schon eine Erneuerung, gilt ihr Abgleich
+     * auch für diesen Stand.
+     */
+    private void refreshItemDataLater(WikiClient client) {
+        if (!itemDataRefreshing.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            background.execute(() -> {
+                try {
+                    client.itemData(false);
+                } catch (IOException | RuntimeException e) {
+                    // ohne Netz bleibt der vorhandene Stand
+                } finally {
+                    itemDataRefreshing.set(false);
+                }
+                try {
+                    loader.execute(this::applyItemDataRefresh);
+                } catch (RejectedExecutionException e) {
+                    // Programm wird beendet
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            itemDataRefreshing.set(false);
+        }
+    }
+
+    /**
+     * Auf dem Lade-Thread: gleicht den aktuellen Snapshot mit dem erneuerten Wiki-Stand ab. Nur wenn sich die
+     * Startdaten dadurch ändern, entsteht ein neuer Snapshot mit {@code data-changed}.
+     */
+    private void applyItemDataRefresh() {
+        Snapshot s;
+        synchronized (this) {
+            s = snapshot;
+            if (s == null || s.generation() != generation) {
+                return; // ein neuerer Ladevorgang folgt und gleicht selbst ab
+            }
+        }
+        WikiClient client = wiki().orElse(null);
+        if (client == null || settings.offline()) {
+            return;
+        }
+        // Trifft jetzt den erneuerten Stand (Speicher oder Datei); schlug der Abruf fehl, gilt der alte ohne neuen Abruf.
+        itemPassives.updateCachedFirst(s.data(), client);
+        Snapshot next = new Snapshot(s.generation(), s.data(), s.version(), s.locale(), itemPassives.latest(),
+                runeEffects.latest(), s.patchChange(), new CompletableFuture<>());
+        byte[] before = s.bootstrap().isDone() && !s.bootstrap().isCompletedExceptionally() ? s.bootstrap().join() : null;
+        prepareBootstrap(next);
+        byte[] after = next.bootstrap().isCompletedExceptionally() ? null : next.bootstrap().join();
+        if (before != null && Arrays.equals(before, after)) {
+            return; // nichts Sichtbares geändert
+        }
+        synchronized (this) {
+            if (snapshot != s) {
+                return;
+            }
+            next = new Snapshot(s.generation(), s.data(), ++dataVersion, s.locale(), next.passives(), next.runes(),
+                    s.patchChange(), new CompletableFuture<>());
+            snapshot = next;
+        }
+        prepareBootstrap(next);
+        publish("data-changed", Dto.obj("version", next.version()));
     }
 
     /**
@@ -224,19 +422,13 @@ public final class WebContext implements AutoCloseable {
         });
     }
 
-    private void onLoaded(long gen, GameData data) {
-        synchronized (this) {
-            if (gen != generation || data == null) {
-                return;
-            }
-            gameData = data;
-            dataVersion++;
-        }
-        publish("data-changed", Dto.obj("version", dataVersion));
-    }
-
     /** Wartet auf den laufenden Ladevorgang. Schlägt er fehl, bleibt ein vorhandener Snapshot gültig. */
     GameData awaitData() {
+        return awaitSnapshot().data();
+    }
+
+    /** Wie {@link #awaitData()}, liefert aber den ganzen Snapshot (Daten, Version und Berichte zusammen). */
+    Snapshot awaitSnapshot() {
         CompletableFuture<GameData> future;
         synchronized (this) {
             future = loading;
@@ -250,30 +442,22 @@ public final class WebContext implements AutoCloseable {
             Thread.currentThread().interrupt();
             throw new ApiException(503, "Laden unterbrochen");
         } catch (ExecutionException | TimeoutException e) {
-            if (gameData == null) {
+            if (snapshot == null) {
                 throw new ApiException(503, "Keine Daten: " + message(e)
                         + " – Netzwerk prüfen oder Offline-Modus mit vorhandenem Cache nutzen.");
             }
         }
-        GameData data = gameData;
-        if (data == null) {
+        Snapshot s = snapshot;
+        if (s == null) {
             throw new ApiException(503, "Noch keine Spieldaten geladen");
         }
-        return data;
+        return s;
     }
 
+    /** Version des aktuellen Snapshots (0 vor dem ersten Laden). */
     int dataVersion() {
-        return dataVersion;
-    }
-
-    /** Serialisierte Startdaten zu genau diesem Snapshot oder {@code null}. */
-    byte[] bootstrapJson(GameData data) {
-        BootstrapCache cached = bootstrapCache;
-        return cached != null && cached.data() == data ? cached.json() : null;
-    }
-
-    void setBootstrapJson(GameData data, byte[] bytes) {
-        bootstrapCache = new BootstrapCache(data, bytes);
+        Snapshot s = snapshot;
+        return s == null ? 0 : s.version();
     }
 
     GameDataService gameDataService() {
@@ -306,11 +490,24 @@ public final class WebContext implements AutoCloseable {
         return riotClients.computeIfAbsent(platform, p -> new RiotApiClient(http, settings::riotApiKey, p, riotLimiter));
     }
 
-    /** Bilddatei aus dem Cache; fehlt sie, wird sie (je URL nur einmal gleichzeitig) heruntergeladen. */
+    /**
+     * Bilddatei aus dem Cache; fehlt sie, wird sie (je URL nur einmal gleichzeitig) heruntergeladen. Ein
+     * fehlgeschlagener Abruf wird {@link #IMAGE_RETRY_NANOS} lang nicht wiederholt (außer im Offline-Modus, dort
+     * scheitert er ohnehin sofort und soll nach dem Umschalten gleich wieder versucht werden).
+     *
+     * @throws IOException wenn das Bild weder im Cache liegt noch geladen werden kann
+     */
     Path image(ImageRef ref) throws IOException {
         Optional<Path> existing = cache.file(ref.cacheScope(), ref.cacheKey());
         if (existing.isPresent()) {
             return existing.get();
+        }
+        Long until = failedImages.get(ref.url());
+        if (until != null) {
+            if (until - System.nanoTime() > 0) {
+                throw new IOException("Bild zuletzt nicht verfügbar");
+            }
+            failedImages.remove(ref.url(), until);
         }
         CompletableFuture<Path> future = downloads.computeIfAbsent(ref.url(), url ->
                 CompletableFuture.supplyAsync(() -> {
@@ -320,7 +517,12 @@ public final class WebContext implements AutoCloseable {
                         throw new UncheckedIOException(e);
                     }
                 }, background));
-        future.whenComplete((path, error) -> downloads.remove(ref.url(), future));
+        future.whenComplete((path, error) -> {
+            if (error != null && !settings.offline()) {
+                failedImages.put(ref.url(), System.nanoTime() + IMAGE_RETRY_NANOS);
+            }
+            downloads.remove(ref.url(), future);
+        });
         try {
             return future.get(30, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
@@ -345,9 +547,7 @@ public final class WebContext implements AutoCloseable {
     public void close() {
         lcu.close();
         updates.close();
+        loader.shutdownNow();
         background.shutdownNow();
-    }
-
-    private record BootstrapCache(GameData data, byte[] json) {
     }
 }

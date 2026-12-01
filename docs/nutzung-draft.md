@@ -15,7 +15,7 @@ Picks zeigen“ stattdessen die Mindestspiele, „Games“) zum schnellen Nachst
 „Nur Synergien und Matchups“ und „Seltene Picks zeigen“. Ist einer davon an, zeigt der Knopf ihre Anzahl, und über der
 Vorschlagsliste steht er als Tag; ✕ schaltet ihn wieder aus. Zeitraum und Rang-Bereich stellst du wie in den anderen Tabs oben in der Kopfleiste ein.
 
-**Favoriten:** In den **Optionen** stehen alle Favoriten (Stern im Champions-Tab oder „+“ hier). Ein Klick auf ein Icon
+**Favoriten:** In den **Optionen** stehen alle Favoriten (Stern im Champions-Tab oder „+“ hier). Der Stern speichert die gerade angezeigte Rolle gleich als feste Rolle mit (von Hand gewählt, sonst Rollenfilter, sonst die häufigste Rolle); „+“ legt den Favoriten ohne feste Rolle an. Ein Klick auf ein Icon
 öffnet darunter die Rollen (mehrere wählbar, z. B. Top und Mid), die Schalter **Üben** und **Off-Meta** (unkonventioneller
 Pick, etwa Off-Role) und „Entfernen“. Ein Favorit mit
 Rollen erscheint bei den Vorschlägen „Für mein Team“ nur auf diesen Rollen; ohne Rolle auf jeder. Die Buchstaben am Icon

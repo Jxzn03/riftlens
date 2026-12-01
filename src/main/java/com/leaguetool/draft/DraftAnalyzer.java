@@ -7,6 +7,7 @@ import com.leaguetool.model.Role;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -89,8 +90,22 @@ public final class DraftAnalyzer {
     private final DraftDataset data;
     private final Config config;
     private final DraftPriors priors;
+    /** Rating des 30-Tage-Durchschnitts; steckt in jeder Paar-Erwartung. */
+    private final double fullAverageRating;
 
-    /** Schätzt die Streuungen aus {@code data}. */
+    /** Geordnetes Paar: Bei Matchups zählt die Sicht von {@code first}, bei Duos die Reihenfolge im Ergebnis. */
+    private record PairKey(Pick first, Pick second) {
+    }
+
+    // Zwischenspeicher für diese Instanz: In den Vorschlägen kommen dieselben Champions, Duos und Matchups in fast jedem
+    // Kandidaten-Draft vor. Die Terme sind reine Funktionen von Datensatz, Priors und Config, also bitgenau gleich.
+    // Nicht threadsicher: ein DraftAnalyzer je Anfrage und Thread (DraftEndpoint).
+    private final Map<Pick, Double> baseRatings = new HashMap<>();
+    private final Map<Pick, ChampionResult> championCache = new HashMap<>();
+    private final Map<PairKey, PairResult> duoCache = new HashMap<>();
+    private final Map<PairKey, PairResult> matchupCache = new HashMap<>();
+
+    /** Schätzt die Streuungen aus {@code data}. Je Anfrage eine neue Instanz verwenden (nicht threadsicher). */
     public DraftAnalyzer(DraftDataset data, Config config) {
         this(data, config, DraftPriors.estimate(data));
     }
@@ -99,6 +114,7 @@ public final class DraftAnalyzer {
         this.data = data;
         this.config = config;
         this.priors = priors;
+        this.fullAverageRating = rating(data.fullAverage());
     }
 
     /** Standard für die Mindestspiele: wächst mit der Spielmenge, damit auch kleine Rang-Bereiche Vorschläge haben. */
@@ -195,6 +211,15 @@ public final class DraftAnalyzer {
     }
 
     private ChampionResult champion(Pick pick) {
+        ChampionResult cached = championCache.get(pick);
+        if (cached == null) {
+            cached = computeChampion(pick);
+            championCache.put(pick, cached);
+        }
+        return cached;
+    }
+
+    private ChampionResult computeChampion(Pick pick) {
         Stat stats = data.selected(pick);
         // Der Prior wird selbst zum Durchschnitt gezogen, so stark, wie Champion-Stärken auf dieser Rolle streuen.
         // Sonst wäre er bei 30 Tagen die eigene Winrate und wirkungslos.
@@ -203,14 +228,26 @@ public final class DraftAnalyzer {
         double priorWinRate = (full.wins() + championPrior * data.fullAverage()) / (full.games() + championPrior);
         // Sind beide Zeiträume gleich, wären dieselben Spiele sonst doppelt gezählt. Der Patch-Wert wird so stark zu
         // 30 Tagen gezogen, wie Champions sich zwischen Patch und älteren Spielen verschieben (DraftPriors).
+        // Jeder Zeitraum zählt relativ zu seinem eigenen Durchschnitt (wie DraftPriors.patchDrift): Ein Champion genau im
+        // 30-Tage-Durchschnitt liegt auch im Patch-Zeitraum genau im Durchschnitt, sonst verschöbe der Abstand der beiden
+        // Durchschnitte jeden Pick gleich und das Team mit mehr Picks sähe systematisch besser oder schlechter aus.
+        if (stats.equals(full)) {
+            return new ChampionResult(pick, rating(priorWinRate) - fullAverageRating, stats);
+        }
+        double priorOnSelectedScale = data.selectedAverage() == data.fullAverage() ? priorWinRate
+                : winRate(rating(priorWinRate) - fullAverageRating + rating(data.selectedAverage()));
         double patchPrior = priors.patchPriorGames();
-        double smoothed = stats.equals(full) ? priorWinRate
-                : (stats.wins() + patchPrior * priorWinRate) / (stats.games() + patchPrior);
+        double smoothed = (stats.wins() + patchPrior * priorOnSelectedScale) / (stats.games() + patchPrior);
         return new ChampionResult(pick, rating(smoothed) - rating(data.selectedAverage()), stats);
     }
 
     private double baseRating(Pick pick) {
-        return rating(data.full(pick).winRate(data.fullAverage()));
+        Double cached = baseRatings.get(pick);
+        if (cached == null) {
+            cached = rating(data.full(pick).winRate(data.fullAverage()));
+            baseRatings.put(pick, cached);
+        }
+        return cached;
     }
 
     private List<PairResult> duos(List<Pick> picks) {
@@ -224,7 +261,17 @@ public final class DraftAnalyzer {
     }
 
     private PairResult duo(Pick a, Pick b) {
-        double expected = baseRating(a) + baseRating(b) - rating(data.fullAverage());
+        PairKey key = new PairKey(a, b);
+        PairResult cached = duoCache.get(key);
+        if (cached == null) {
+            cached = computeDuo(a, b);
+            duoCache.put(key, cached);
+        }
+        return cached;
+    }
+
+    private PairResult computeDuo(Pick a, Pick b) {
+        double expected = baseRating(a) + baseRating(b) - fullAverageRating;
         Stat ab = data.synergy(a, b);
         Stat ba = data.synergy(b, a);
         double total = 0;
@@ -241,9 +288,19 @@ public final class DraftAnalyzer {
         return new PairResult(a, b, rating, new Stat((ab.wins() + ba.wins()) / divisor, (ab.games() + ba.games()) / divisor));
     }
 
-    /** Beide Quellen meinen dasselbe Spiel: Ein Sieg von {@code b} gegen {@code a} ist eine Niederlage von {@code a}. */
     private PairResult matchup(Pick a, Pick b) {
-        double average = rating(data.fullAverage());
+        PairKey key = new PairKey(a, b);
+        PairResult cached = matchupCache.get(key);
+        if (cached == null) {
+            cached = computeMatchup(a, b);
+            matchupCache.put(key, cached);
+        }
+        return cached;
+    }
+
+    /** Beide Quellen meinen dasselbe Spiel: Ein Sieg von {@code b} gegen {@code a} ist eine Niederlage von {@code a}. */
+    private PairResult computeMatchup(Pick a, Pick b) {
+        double average = fullAverageRating;
         double ratingA = baseRating(a);
         double ratingB = baseRating(b);
         Stat ab = data.matchup(a, b);

@@ -22,7 +22,7 @@ Neustart erhalten. Das Live-Spiel gibt es nur je Konto.
 
 Mit festgelegtem eigenen Konto zeigt der Draft-Tab deine Bilanz gegen deinen direkten Lane-Gegner an zwei Stellen:
 
-- **Am Platz des Gegners** auf deiner Rolle steht unter dem Namen „Deine Bilanz 5:7“; der Tooltip nennt deine drei
+- **Am Platz des Gegners** auf deiner Rolle steht unter dem Namen „Deine Bilanz 5:7“; mit „Show Advanced Tooltips“ nennt der Tooltip deine drei
   häufigsten Champions gegen ihn. Deine Rolle kommt aus dem Client-Abgleich (dein Platz) oder, ohne ihn, aus der unter
   „Beste Picks“ gewählten Rolle fürs eigene Team.
 - **In „Beste Picks“** (nur für dein Team) zeigt jeder Vorschlag „Du 4:1“, deine Bilanz mit diesem Champion gegen den

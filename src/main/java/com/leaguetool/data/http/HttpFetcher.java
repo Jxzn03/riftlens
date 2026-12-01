@@ -22,6 +22,18 @@ public interface HttpFetcher {
         return r.text();
     }
 
+    /**
+     * Wie {@link #getText(String)}, bittet den Server aber um gzip ({@code Accept-Encoding}); der Text ist danach
+     * derselbe. Nur für große JSON-Antworten von Wiki und Data Dragon gedacht, nicht für andere Quellen.
+     */
+    default String getTextCompressed(String url) throws IOException {
+        HttpResult r = get(url, Map.of("Accept-Encoding", "gzip"));
+        if (!r.isSuccess()) {
+            throw new HttpStatusException(url, r.status(), r.text());
+        }
+        return r.text();
+    }
+
     /** Wie {@link #getText(String)}, aber für Binärdaten (Bilder). */
     default byte[] getBytes(String url) throws IOException {
         HttpResult r = get(url, Map.of());

@@ -8,9 +8,11 @@ import com.leaguetool.draft.DraftDataset.Stat;
 import com.leaguetool.model.Role;
 import org.junit.jupiter.api.Test;
 
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -76,6 +78,15 @@ class DraftAnalyzerTest {
         base.put(A_MID, stat(0.75, 30));
         double winRate = analyzer().analyze(Map.of(Role.MIDDLE, A), Map.of()).winRate();
         assertTrue(winRate < 0.51, "30 Spiele dürfen kaum zählen: " + winRate);
+    }
+
+    @Test
+    void patchPriorIsCenteredOnThePatchAverage() {
+        base.put(A_MID, stat(0.51, 1_000_000));
+        DraftDataset empty = new DraftDataset(0.53, 0.51, Map.of(), base, Map.of(), Map.of());
+        assertEquals(0.5, new DraftAnalyzer(empty, CONFIG).analyze(Map.of(Role.MIDDLE, A), Map.of()).winRate(), 1e-6);
+        DraftDataset withPatch = new DraftDataset(0.53, 0.51, Map.of(A_MID, stat(0.53, 3_000)), base, Map.of(), Map.of());
+        assertEquals(0.5, new DraftAnalyzer(withPatch, CONFIG).analyze(Map.of(Role.MIDDLE, A), Map.of()).winRate(), 1e-6);
     }
 
     @Test
@@ -300,5 +311,85 @@ class DraftAnalyzerTest {
         assertFalse(picks.contains(B_MID), "Rolle ist besetzt");
         assertFalse(picks.contains(new Pick(7, Role.TOP)), "gebannt");
         assertEquals(List.of(B_TOP, new Pick(8, Role.TOP)), picks, "A auf Top hat zu wenige Spiele");
+    }
+
+    /**
+     * Zufälliger, aber fester Datensatz mit Seiten für gewählte Champions und einige Kandidaten (dann gibt es beide
+     * Quellen einer Paarung), Paarungen unter der Schätzschwelle und auf Wunsch einen eigenen Patch-Zeitraum.
+     */
+    private DraftDataset randomDataset(boolean ownPatch) {
+        Random random = new Random(7);
+        Map<Pick, Stat> patch = new HashMap<>();
+        for (int c = 1; c <= 30; c++) {
+            for (Role r : Role.values()) {
+                Pick pick = new Pick(c, r);
+                base.put(pick, stat(0.46 + random.nextDouble() * 0.08, 500 + random.nextInt(60_000)));
+                if (random.nextInt(4) > 0) {
+                    patch.put(pick, stat(0.45 + random.nextDouble() * 0.1, 50 + random.nextInt(8_000)));
+                }
+            }
+        }
+        for (int c = 1; c <= 10; c++) {
+            for (Role r : Role.values()) {
+                Map<Pick, Stat> against = new HashMap<>();
+                Map<Pick, Stat> with = new HashMap<>();
+                for (int o = 1; o <= 30; o++) {
+                    for (Role role : Role.values()) {
+                        Pick other = new Pick(o, role);
+                        if (random.nextInt(10) > 0) {
+                            against.put(other, stat(0.4 + random.nextDouble() * 0.2, 5 + random.nextInt(3_000)));
+                        }
+                        if (random.nextInt(10) > 0) {
+                            with.put(other, stat(0.4 + random.nextDouble() * 0.2, 5 + random.nextInt(3_000)));
+                        }
+                    }
+                }
+                matchups.put(new Pick(c, r), against);
+                synergies.put(new Pick(c, r), with);
+            }
+        }
+        return new DraftDataset(AVERAGE, ownPatch ? 0.515 : AVERAGE, ownPatch ? patch : base, base, matchups, synergies);
+    }
+
+    /**
+     * Bitgenau: Jeder Vorschlag ist dasselbe Ergebnis wie eine frische Analyse seines Drafts, und die Analyse nach den
+     * Vorschlägen bleibt unverändert. Verglichen wird innerhalb eines Laufs mit demselben Datensatz, weil die
+     * Iterationsreihenfolge der Maps (und damit die letzten Bits der Streuungen) von JVM-Lauf zu JVM-Lauf wechselt.
+     */
+    @Test
+    void suggestionsEqualAFreshAnalysisBitForBit() {
+        for (boolean ownPatch : List.of(false, true)) {
+            base.clear();
+            matchups.clear();
+            synergies.clear();
+            DraftDataset data = randomDataset(ownPatch);
+            Map<Role, Integer> team = Map.of(Role.TOP, 1, Role.JUNGLE, 2, Role.MIDDLE, 3);
+            Map<Role, Integer> enemy = Map.of(Role.TOP, 4, Role.JUNGLE, 5, Role.MIDDLE, 6, Role.BOTTOM, 7);
+            for (Config config : List.of(new Config(false, 1), new Config(true, 1),
+                    new Config(false, 0, DraftAnalyzer.COMMON_MIN_PICK_RATE, DraftAnalyzer.COMMON_MIN_LANE_SHARE))) {
+                assertSuggestionsMatchFreshAnalyses(data, config, team, enemy);
+                assertSuggestionsMatchFreshAnalyses(data, config, enemy, team);
+                assertSuggestionsMatchFreshAnalyses(data, config, Map.of(), Map.of(Role.UTILITY, 8));
+            }
+        }
+    }
+
+    private static void assertSuggestionsMatchFreshAnalyses(DraftDataset data, Config config, Map<Role, Integer> team,
+                                                            Map<Role, Integer> enemy) {
+        DraftAnalyzer shared = new DraftAnalyzer(data, config);
+        List<Suggestion> suggestions = shared.suggestions(team, enemy, Set.of(9));
+        assertFalse(suggestions.isEmpty());
+        Result baseline = new DraftAnalyzer(data, config).analyze(team, enemy);
+        for (Suggestion s : suggestions) {
+            Map<Role, Integer> candidate = new EnumMap<>(Role.class);
+            candidate.putAll(team);
+            candidate.put(s.pick().role(), s.pick().champion());
+            Result fresh = new DraftAnalyzer(data, config).analyze(candidate, enemy);
+            // Records vergleichen double-Felder bitgenau (Double.compare).
+            assertEquals(fresh, s.result(), s.pick().toString());
+            assertEquals(Double.doubleToLongBits(fresh.winRate() - baseline.winRate()), Double.doubleToLongBits(s.delta()),
+                    s.pick().toString());
+        }
+        assertEquals(baseline, shared.analyze(team, enemy), "Analyse nach den Vorschlägen");
     }
 }

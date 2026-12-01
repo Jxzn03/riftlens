@@ -91,20 +91,9 @@ Ablauf frisch geholt. Abrufe, auf die du wartest, haben dabei Vorrang.
   (z. B. „⌀ Min. 29“). Späte Items haben hohe Winrates vor allem, weil sie erst in gut laufenden Spielen gekauft
   werden.
 - Einträge mit einer Winrate unter 48,5 % sind leicht ausgegraut, bei hoher Pickrate (ab 15 %) nur schwach.
-- Counters: „Beste/Schlechteste Picks dagegen“ sortieren nach Pick-WR, der geschätzten Winrate des Picks aus seiner
-  allgemeinen Stärke plus dem gedämpften Matchup-Effekt (Bewertung); darunter steht die Anzahl der Spiele.
+- Spalte „Stärke“, Counters, Blind-Pick und Pool-Analyse der Favoriten: [`nutzung-pool.md`](nutzung-pool.md).
 - Grün oder Rot bei Winrates: mindestens 1 Punkt über bzw. mehr als 1 Punkt unter dem Durchschnitt des gewählten
   Datensatzes.
-
-**Spalte „Stärke“ (nur mit Rollenfilter)**
-
-```text
-Stärke = (Winrate − Rollen-Durchschnitt) × P / (P + 1)    mit    P = Pickrate / (1 − Banrate)
-```
-
-Das ist eine eigene Gewichtung dieses Tools. Berücksichtigt werden nur Champions mit mindestens 15 % ihrer Spiele auf
-der Rolle. Mit Rollenfilter werden außerdem Champions ausgeblendet, die auf dieser Rolle eine angezeigte Pickrate von
-höchstens 0,2 % oder keine Spiele haben.
 
 ### Summoner-Tab (Riot-API)
 

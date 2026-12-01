@@ -5,8 +5,8 @@ import com.leaguetool.draft.DraftDataset.Stat;
 import com.leaguetool.model.Role;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -46,15 +46,20 @@ public final class DraftPriors {
     private static final double MIN_SPREAD = 1;
     private static final double LOGIT_PER_RATING = Math.log(10) / 400;
 
-    private static final Map<String, Double> DEFAULT_PAIR_SPREADS = defaults();
+    private static final int ROLES = Role.values().length;
+    /** Ein Platz je Art und geordnetem Rollenpaar; genutzt wird nur die Hälfte mit erster Rolle ≤ zweiter. */
+    private static final int PAIR_SLOTS = Kind.values().length * ROLES * ROLES;
+    /** Standard-Streuung je Platz ({@link #index}); {@code NaN}, wo keine Beziehung definiert ist (Duo gleicher Rolle). */
+    private static final double[] DEFAULT_PAIR_SPREADS = defaults();
 
-    private final Map<String, Spread> pairSpreads;
+    /** Streuung je Platz: aus den geladenen Daten geschätzt, sonst der Standard. */
+    private final double[] pairSpreads;
     private final Map<Role, Spread> championSpreads;
     private final double average;
     private final Spread patchDrift;
 
-    private DraftPriors(Map<String, Spread> pairSpreads, Map<Role, Spread> championSpreads, double average, Spread patchDrift) {
-        this.pairSpreads = Map.copyOf(pairSpreads);
+    private DraftPriors(double[] pairSpreads, Map<Role, Spread> championSpreads, double average, Spread patchDrift) {
+        this.pairSpreads = pairSpreads;
         this.championSpreads = Map.copyOf(championSpreads);
         this.average = average;
         this.patchDrift = patchDrift;
@@ -64,62 +69,80 @@ public final class DraftPriors {
      * Gemessen in Emerald+ über 30 Tage, nachgezogen mit All bis Diamond+ (Nov. 2026): Botlane-Duo, Top/Mid gegen Support
      * und Top+Mid als Duo. Das Botlane-Duo streut laut Schätzung um 7 bis 8 Punkte, für gängige Paare ist aber 10 genauer.
      */
-    private static Map<String, Double> defaults() {
-        Map<String, Double> d = new HashMap<>();
+    private static double[] defaults() {
+        double[] d = new double[PAIR_SLOTS];
+        Arrays.fill(d, Double.NaN);
         Role top = Role.TOP, jungle = Role.JUNGLE, mid = Role.MIDDLE, bot = Role.BOTTOM, sup = Role.UTILITY;
-        d.put(key(Kind.MATCHUP, top, top), 14.5);
-        d.put(key(Kind.MATCHUP, jungle, jungle), 10.0);
-        d.put(key(Kind.MATCHUP, mid, mid), 13.0);
-        d.put(key(Kind.MATCHUP, bot, bot), 12.0);
-        d.put(key(Kind.MATCHUP, sup, sup), 12.0);
-        d.put(key(Kind.MATCHUP, bot, sup), 10.0);
-        d.put(key(Kind.MATCHUP, top, jungle), 6.7);
-        d.put(key(Kind.MATCHUP, top, mid), 7.1);
-        d.put(key(Kind.MATCHUP, top, bot), 6.9);
-        d.put(key(Kind.MATCHUP, top, sup), 6.0);
-        d.put(key(Kind.MATCHUP, jungle, mid), 7.8);
-        d.put(key(Kind.MATCHUP, jungle, bot), 8.4);
-        d.put(key(Kind.MATCHUP, jungle, sup), 7.5);
-        d.put(key(Kind.MATCHUP, mid, bot), 4.8);
-        d.put(key(Kind.MATCHUP, mid, sup), 7.0);
-        d.put(key(Kind.DUO, bot, sup), 10.0);
-        d.put(key(Kind.DUO, jungle, mid), 5.2);
-        d.put(key(Kind.DUO, jungle, top), 4.6);
-        d.put(key(Kind.DUO, jungle, sup), 4.6);
-        d.put(key(Kind.DUO, jungle, bot), 3.9);
-        d.put(key(Kind.DUO, mid, sup), 4.2);
-        d.put(key(Kind.DUO, mid, bot), 4.5);
-        d.put(key(Kind.DUO, top, bot), 3.6);
-        d.put(key(Kind.DUO, top, mid), 3.8);
-        d.put(key(Kind.DUO, top, sup), 3.2);
-        return Map.copyOf(d);
+        d[index(Kind.MATCHUP, top, top)] = 14.5;
+        d[index(Kind.MATCHUP, jungle, jungle)] = 10.0;
+        d[index(Kind.MATCHUP, mid, mid)] = 13.0;
+        d[index(Kind.MATCHUP, bot, bot)] = 12.0;
+        d[index(Kind.MATCHUP, sup, sup)] = 12.0;
+        d[index(Kind.MATCHUP, bot, sup)] = 10.0;
+        d[index(Kind.MATCHUP, top, jungle)] = 6.7;
+        d[index(Kind.MATCHUP, top, mid)] = 7.1;
+        d[index(Kind.MATCHUP, top, bot)] = 6.9;
+        d[index(Kind.MATCHUP, top, sup)] = 6.0;
+        d[index(Kind.MATCHUP, jungle, mid)] = 7.8;
+        d[index(Kind.MATCHUP, jungle, bot)] = 8.4;
+        d[index(Kind.MATCHUP, jungle, sup)] = 7.5;
+        d[index(Kind.MATCHUP, mid, bot)] = 4.8;
+        d[index(Kind.MATCHUP, mid, sup)] = 7.0;
+        d[index(Kind.DUO, bot, sup)] = 10.0;
+        d[index(Kind.DUO, jungle, mid)] = 5.2;
+        d[index(Kind.DUO, jungle, top)] = 4.6;
+        d[index(Kind.DUO, jungle, sup)] = 4.6;
+        d[index(Kind.DUO, jungle, bot)] = 3.9;
+        d[index(Kind.DUO, mid, sup)] = 4.2;
+        d[index(Kind.DUO, mid, bot)] = 4.5;
+        d[index(Kind.DUO, top, bot)] = 3.6;
+        d[index(Kind.DUO, top, mid)] = 3.8;
+        d[index(Kind.DUO, top, sup)] = 3.2;
+        return d;
     }
 
-    /** Die Rollen sind ungeordnet: Top gegen Mid ist dieselbe Beziehung wie Mid gegen Top. */
-    private static String key(Kind kind, Role a, Role b) {
-        Role first = a.ordinal() <= b.ordinal() ? a : b;
-        Role second = first == a ? b : a;
-        return kind + ":" + first + ":" + second;
+    /**
+     * Platz einer Beziehung im Feld. Die Rollen sind ungeordnet: Top gegen Mid ist dieselbe Beziehung wie Mid gegen Top.
+     * Feste Indizes statt Text-Schlüssel, weil das je Paarung in inneren Schleifen läuft.
+     */
+    private static int index(Kind kind, Role a, Role b) {
+        int first = Math.min(a.ordinal(), b.ordinal());
+        int second = Math.max(a.ordinal(), b.ordinal());
+        return (kind.ordinal() * ROLES + first) * ROLES + second;
+    }
+
+    /** Wert eines Platzes; eine undefinierte Beziehung (Duo gleicher Rolle) ist ein Programmfehler. */
+    private static double defined(double[] spreads, Kind kind, Role a, Role b) {
+        double spread = spreads[index(kind, a, b)];
+        if (Double.isNaN(spread)) {
+            throw new IllegalArgumentException("Keine Streuung für " + kind + " " + a + "/" + b);
+        }
+        return spread;
     }
 
     static double defaultSpread(Kind kind, Role a, Role b) {
-        return DEFAULT_PAIR_SPREADS.get(key(kind, a, b));
+        return defined(DEFAULT_PAIR_SPREADS, kind, a, b);
     }
 
     /** Nur die Standardwerte, ohne geladene Daten. */
     public static DraftPriors defaults(double average) {
-        return new DraftPriors(Map.of(), Map.of(), average, new Spread(DEFAULT_PATCH_DRIFT, 0));
+        return new DraftPriors(DEFAULT_PAIR_SPREADS, Map.of(), average, new Spread(DEFAULT_PATCH_DRIFT, 0));
     }
 
     /** Schätzt die Streuungen aus allen Paarungen und Champion-Werten (30 Tage) des Datensatzes. */
     public static DraftPriors estimate(DraftDataset data) {
         double average = data.fullAverage();
-        Map<String, List<double[]>> pairs = new HashMap<>();
+        // Beobachtungen je Platz, in der Reihenfolge der Quell-Maps (bestimmt die Summierreihenfolge in pooled).
+        @SuppressWarnings("unchecked")
+        List<double[]>[] pairs = new List[PAIR_SLOTS];
         collect(data, data.matchups(), Kind.MATCHUP, pairs);
         collect(data, data.synergies(), Kind.DUO, pairs);
-        Map<String, Spread> pairSpreads = new HashMap<>();
-        pairs.forEach((key, observations) -> pairSpreads.put(key, pooled(observations,
-                DEFAULT_PAIR_SPREADS.get(key), DEFAULT_PAIR_WEIGHT)));
+        double[] pairSpreads = DEFAULT_PAIR_SPREADS.clone();
+        for (int i = 0; i < PAIR_SLOTS; i++) {
+            if (pairs[i] != null) {
+                pairSpreads[i] = pooled(pairs[i], DEFAULT_PAIR_SPREADS[i], DEFAULT_PAIR_WEIGHT).rating();
+            }
+        }
 
         Map<Role, List<double[]>> champions = new EnumMap<>(Role.class);
         double averageRating = DraftAnalyzer.rating(average);
@@ -178,7 +201,7 @@ public final class DraftPriors {
     }
 
     private static void collect(DraftDataset data, Map<Pick, Map<Pick, Stat>> source, Kind kind,
-                                Map<String, List<double[]>> target) {
+                                List<double[]>[] target) {
         double averageRating = DraftAnalyzer.rating(data.fullAverage());
         source.forEach((pick, others) -> {
             Stat own = data.full(pick);
@@ -199,8 +222,11 @@ public final class DraftPriors {
                 double expected = kind == Kind.MATCHUP
                         ? ownRating - otherRating + averageRating
                         : ownRating + otherRating - averageRating;
-                target.computeIfAbsent(key(kind, pick.role(), other.role()), k -> new ArrayList<>())
-                        .add(observation(stat.wins() / stat.games(), stat.games(), expected));
+                int slot = index(kind, pick.role(), other.role());
+                if (target[slot] == null) {
+                    target[slot] = new ArrayList<>();
+                }
+                target[slot].add(observation(stat.wins() / stat.games(), stat.games(), expected));
             });
         });
     }
@@ -247,8 +273,7 @@ public final class DraftPriors {
 
     /** Streuung echter Effekte zwischen zwei Picks in Rating-Punkten. */
     public double pairSpread(Kind kind, Role a, Role b) {
-        Spread spread = pairSpreads.get(key(kind, a, b));
-        return spread != null ? spread.rating() : DEFAULT_PAIR_SPREADS.get(key(kind, a, b));
+        return defined(pairSpreads, kind, a, b);
     }
 
     /** Streuung der Champion-Stärke auf einer Rolle in Rating-Punkten. */

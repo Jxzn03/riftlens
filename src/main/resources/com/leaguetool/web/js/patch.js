@@ -1,10 +1,11 @@
 // Patch-Notes aus dem League-Wiki (nur Summoner's Rift): Unterseite des aktuellen Patches (Klick auf den Patch in der
 // Kopfleiste) und die Patch-Änderungen eines Champions (Block in der Übersicht, aufklappbar zur ganzen Historie).
 import { html, useEffect, useMemo, useState } from '/vendor/htm-preact.js';
-import { useStore, useFetch, useViewState, go, normalize, gamePatch } from './core.js';
+import { useStore, useFetch, useSettled, useViewState, go, normalize, gamePatch } from './core.js';
 import { Img, Card, Button, SearchInput, Segmented, Empty, ErrorNote, Skeleton, Tag } from './ui.js';
 
 const HISTORY_PAGE = 10; // Patches je Schritt in der Historie eines Champions
+const WIKI_DELAY = 300; // Wartezeit vor dem ersten Abruf der Patch-Historie eines noch nicht geladenen Champions
 
 /** Namensschlüssel ohne Satzzeichen und Groß-/Kleinschreibung (wie im Backend für Fähigkeiten). */
 const nameKey = (name) => (name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -221,7 +222,10 @@ function patchLabel(entry, current) {
  * Backend lädt die Historie einmal je Patch und Champion.
  */
 export function ChampionPatchChanges({ champion }) {
-  const history = useFetch(`/api/champions/${champion.id}/patch-history`, { keep: true });
+  const url = `/api/champions/${champion.id}/patch-history`;
+  // Wiki-Abruf erst, wenn der Champion kurz ausgewählt bleibt (Durchklicken der Liste); aus dem Speicher sofort. Bis
+  // dahin steht wie beim Laden der Platzhalter.
+  const history = useFetch(useSettled(url, WIKI_DELAY) ? url : null, { keep: true });
   const [expanded, setExpanded] = useState(false);
   const [shown, setShown] = useState(HISTORY_PAGE);
   const data = history.data;

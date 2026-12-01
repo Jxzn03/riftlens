@@ -1,5 +1,5 @@
 // Ansicht "Items": Liste mit Filtern, Build-Rechner und Detail mit Werten und Baupfad.
-import { html, useMemo, useEffect, useState, useRef } from '/vendor/htm-preact.js';
+import { html, useMemo, useEffect, useState, useRef, useCallback } from '/vendor/htm-preact.js';
 import {
   useStore, useViewState, useFetch, select, go, normalize, sortRows, addToBuild, removeFromBuild, moveInBuild, store,
   MAX_BUILD, runePageRunes, useBuildItems, canAddToBuild, setBuildMode, isBoots, isJunglePet, isSupportItem, supportLocked, upgradedBootsLocked, api, JACK_RUNE, jackText, useStatsUrl, useChampionRole,
@@ -140,7 +140,7 @@ export function ItemsView({ id }) {
   const fromBuild = Boolean(drag) && drag.from !== 'list';
   // Zeilen der Liste und Icons in „Baut aus“ lassen sich in den Build ziehen; passt das Item nicht, startet kein Ziehen.
   // Kostet kaum etwas: nur die sichtbaren Zeilen sind im DOM, geprüft wird erst beim Start des Ziehens.
-  const itemDragProps = (dragged) => ({
+  const itemDragProps = useCallback((dragged) => ({
     draggable: 'true',
     onDragStart: (e) => {
       if (!canAddToBuild(store.get(), dragged)) {
@@ -152,7 +152,7 @@ export function ItemsView({ id }) {
       setDrag({ from: 'list', id: dragged.id, over: null });
     },
     onDragEnd: () => setDrag(null),
-  });
+  }), []); // hängt nur an setDrag (stabil): bleibt gleich, damit das Detail nicht neu rendert
   const listDragProps = (r) => itemDragProps(r.item);
   const overTable = (e) => {
     if (fromBuild) {
@@ -175,6 +175,13 @@ export function ItemsView({ id }) {
       setDrag(null);
     }
   };
+  // Gleiche Elemente wie beim letzten Rendern: Preact überspringt Build-Rechner und Detail beim Tippen in die Suche
+  // oder bei Filteränderungen. Eigene Store-Abos rendern sie weiter selbst neu.
+  const buildPanel = useMemo(() => html`<${BuildPanel} data=${data} selected=${itemId} drag=${drag} setDrag=${setDrag} />`,
+    [data, itemId, drag]);
+  const detail = useMemo(() => (item
+    ? html`<${ItemDetail} key=${item.id} item=${item} data=${data} dragProps=${itemDragProps} />`
+    : html`<${Empty} title="Item auswählen">Wähle links ein Item für Werte, Beschreibung und Baupfad.<//>`), [item, data]);
 
   const master = html`<div class="pane">
     <div class="toolbar">
@@ -200,12 +207,11 @@ export function ItemsView({ id }) {
         rowHeight=${44} empty=${empty} rowProps=${listDragProps} />
       ${fromBuild ? html`<div class="build-drop-hint"><${Icon} name="trash" size=${16} /> Hier ablegen, um aus dem Build zu entfernen</div>` : null}
     </div>
-    <${BuildPanel} data=${data} selected=${itemId} drag=${drag} setDrag=${setDrag} />
+    ${buildPanel}
   </div>`;
 
   return html`<${MasterDetail} name="items" detailKey=${id} initial=${0.5} master=${master}
-    detail=${item ? html`<${ItemDetail} key=${item.id} item=${item} data=${data} dragProps=${itemDragProps} />`
-      : html`<${Empty} title="Item auswählen">Wähle links ein Item für Werte, Beschreibung und Baupfad.<//>`} />`;
+    detail=${detail} />`;
 }
 
 // Was die Rolle im Build-Rechner ändert (früher Schalter im Menü „Rollen-Modus“), nur bei „Show Advanced Tooltips“.
@@ -422,7 +428,8 @@ function BuildPanel({ data, selected, drag, setDrag }) {
  */
 function ItemPicker({ data, query: initial, onClose }) {
   const [query, setQuery] = useState(initial || '');
-  const state = useStore((s) => s);
+  // Nur was canAddToBuild liest: Andere Store-Änderungen (z. B. `busy` je Anfrage) rendern das Raster nicht neu.
+  const buildKey = useStore((s) => `${s.build.join(',')}|${s.buildMode}|${s.buildBoots}|${s.buildChampion}|${s.buildRole}`);
   const input = useRef();
   useEffect(() => input.current.focus(), []);
   const items = useMemo(() => data.items
@@ -434,6 +441,11 @@ function ItemPicker({ data, query: initial, onClose }) {
     return items.filter((r) => !q || r.item.name.toLowerCase().includes(q)
       || r.categories.some((c) => c.startsWith(q.replace('-', ''))));
   }, [query, items]);
+  // Items, die gerade in den Build passen (Stand aus dem Store, neu bei geändertem Build oder Spieldaten).
+  const allowed = useMemo(() => {
+    const state = store.get();
+    return new Set(matches.filter((r) => canAddToBuild(state, r.item)).map((r) => r.item.id));
+  }, [buildKey, data, matches]);
   const choose = (item) => {
     addToBuild(item.id);
     onClose();
@@ -442,7 +454,7 @@ function ItemPicker({ data, query: initial, onClose }) {
     if (e.key === 'Escape') {
       onClose();
     } else if (e.key === 'Enter') {
-      const first = matches.find((r) => canAddToBuild(state, r.item));
+      const first = matches.find((r) => allowed.has(r.item.id));
       if (first) {
         choose(first.item);
       }
@@ -457,7 +469,7 @@ function ItemPicker({ data, query: initial, onClose }) {
           onInput=${(e) => setQuery(e.currentTarget.value)} />
       </label>
       <div class="draft-picker-grid">
-        ${matches.map(({ item }) => html`<button type="button" key=${item.id} disabled=${!canAddToBuild(state, item)}
+        ${matches.map(({ item }) => html`<button type="button" key=${item.id} disabled=${!allowed.has(item.id)}
           onClick=${() => choose(item)} data-tip=${`${item.name} (${item.gold.total} Gold)`}>
           <${Img} src=${item.icon} size=${40} /><span>${item.name}</span>
         </button>`)}
