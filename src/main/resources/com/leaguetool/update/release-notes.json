@@ -1,5 +1,24 @@
 [
   {
+    "version": "2.4.5",
+    "date": "2026-12-03",
+    "title": "Summoner: Aufgeräumte Kontenliste",
+    "sections": [
+      {
+        "kind": "new",
+        "items": [
+          "Summoner: Zuletzt gesuchte Summoner lassen sich per X aus der Liste unter der Suche entfernen"
+        ]
+      },
+      {
+        "kind": "improved",
+        "items": [
+          "Summoner: Die Konten unter der Suche zeigen kein zusätzliches Server-Kürzel mehr"
+        ]
+      }
+    ]
+  },
+  {
     "version": "2.4.4",
     "date": "2026-12-01",
     "title": "Stabilität: Fehlerbehebungen und Aufräumen",

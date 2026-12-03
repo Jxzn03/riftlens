@@ -256,6 +256,11 @@ export function SummonerView() {
     }
   };
 
+  // Entfernt nur den Eintrag aus der Schnellwahl; gespeicherte Matches bleiben im Cache.
+  const removeRecent = (entry) => {
+    store.set({ summonerRecent: store.get().summonerRecent.filter((r) => r.riotId !== entry.riotId || r.platform !== entry.platform) });
+  };
+
   // Alle eigenen Konten zusammen: Matches und Mitspieler aus dem Speicher, Ränge und Meisterschaft per Riot-API
   // (falls eingerichtet). Neue Spiele kommen erst hinzu, wenn ein Konto einzeln abgefragt wird.
   const searchCombined = async () => {
@@ -303,9 +308,13 @@ export function SummonerView() {
         ${accounts.length >= 2 ? html`<button type="button" class=${`chip-link recent own all${view.result?.combined ? ' active' : ''}`}
           disabled=${view.loading} onClick=${searchCombined}><${Icon} name="user" size=${13} /> Alle meine Konten<small>${accounts.length}</small></button>` : null}
         ${accounts.map((a) => html`<button type="button" key=${`own-${a.riotId}-${a.platform}`} class="chip-link recent own" disabled=${view.loading}
-          data-tip=${advancedTips ? 'Eigenes Konto abfragen' : null} onClick=${() => search(a.riotId, a.platform)}><${Icon} name="user" size=${13} /> ${a.riotId}<small>${a.platform.toUpperCase()}</small></button>`)}
-        ${recent.filter((r) => !accounts.some((a) => sameAccount(a, r))).map((r) => html`<button type="button" key=${`${r.riotId}-${r.platform}`} class="chip-link recent"
-          disabled=${view.loading} onClick=${() => search(r.riotId, r.platform)}>${r.riotId}<small>${r.platform.toUpperCase()}</small></button>`)}
+          data-tip=${advancedTips ? 'Eigenes Konto abfragen' : null} onClick=${() => search(a.riotId, a.platform)}><${Icon} name="user" size=${13} /> ${a.riotId}</button>`)}
+        ${recent.filter((r) => !accounts.some((a) => sameAccount(a, r))).map((r) => html`<span key=${`${r.riotId}-${r.platform}`} class="recent-entry">
+          <button type="button" class="chip-link recent" disabled=${view.loading}
+            onClick=${() => search(r.riotId, r.platform)}>${r.riotId}</button>
+          <button type="button" class="recent-remove" aria-label=${`${r.riotId} aus der Liste entfernen`} title="Aus der Liste entfernen"
+            onClick=${() => removeRecent(r)}><${Icon} name="x" size=${11} /></button>
+        </span>`)}
       </div>` : null}
     </section>
 

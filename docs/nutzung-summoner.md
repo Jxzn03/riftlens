@@ -8,6 +8,8 @@ Optionen ist nötig, und die Riot-Abfragen müssen in den Einstellungen aktivier
 standardmäßig `EUW1`. Schlägt eine Abfrage fehl, steht unter dem Fehler eine Anleitung für einen neuen Dev-Key.
 Der zuletzt gesuchte Summoner wird mit Matchanzahl und Auswertungsfenster gespeichert (`ui-state.json`) und nach
 einem Neustart beim ersten Öffnen des Tabs einmal neu abgefragt; bereits geladene Matches kommen dabei aus dem Cache.
+Unter der Suche stehen die zuletzt gesuchten Summoner (bis zu 8) zum schnellen Neuabfragen; das ✕ neben einem Eintrag
+entfernt ihn aus der Liste (gespeicherte Matches bleiben erhalten).
 
 **Eigene Konten** (Haupt- und Zweitkonten, „Alle meine Konten“, deine Bilanz im Draft):
 [`nutzung-summoner-konten.md`](nutzung-summoner-konten.md).
