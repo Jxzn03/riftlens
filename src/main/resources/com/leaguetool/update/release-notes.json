@@ -1,5 +1,18 @@
 [
   {
+    "version": "2.5.1",
+    "date": "2026-12-04",
+    "title": "Draft: Champion-Auswahl ohne dunklen Kasten",
+    "sections": [
+      {
+        "kind": "fixed",
+        "items": [
+          "Draft: Die Champion-Auswahl dunkelt wieder den ganzen Bildschirm ab statt nur einen Kasten in der Seitenmitte"
+        ]
+      }
+    ]
+  },
+  {
     "version": "2.5.0",
     "date": "2026-12-04",
     "title": "Champions: Neuer Reiter Pairing",
