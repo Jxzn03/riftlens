@@ -706,7 +706,12 @@ function Counters({ champion, counters, data, source }) {
 }
 
 // Pairings: Mitspieler des Champions je Rolle, alle Werte aus Sicht des Champions (Backend `LolalyticsPairings`).
-const PAIRINGS_DEFAULTS = { mateLane: '', sort: 'synergy', dir: -1 };
+const PAIRINGS_DEFAULTS = { mateLane: '', sort: 'synergy', dir: -1, listMode: 'duo' };
+/** Sichtweise der beiden Listen: Duo-WR (Gewinnchance) oder Synergie (Passung ohne Stärke des Mitspielers). */
+const PAIRING_MODES = [
+  { value: 'duo', label: 'Gewinnchance', tip: 'Sortiert nach Duo-WR: Erwartung aus der Stärke beider Champions plus gedämpfte Synergie' },
+  { value: 'synergy', label: 'Synergie', tip: 'Sortiert nach gedämpfter Synergie (Delta 2), unabhängig von der Stärke des Mitspielers' },
+];
 const pairingColumns = (data) => [
   { key: 'name', title: 'Mitspieler', firstDir: 1, value: (line) => data.championByKey.get(line.champion)?.name ?? null },
   { key: 'winRate', title: 'WR', value: field('winRate') },
@@ -721,8 +726,8 @@ const pairingHelpRows = (name, damping) => [
   ['WR', `Winrate von ${name} zusammen mit diesem Mitspieler (gilt für beide)`, 'Die Paarung gewinnt öfter als der Durchschnitt.'],
   ['Delta 1', `WR der Paarung minus Mittel der Winrates von ${name} und Mitspieler`, 'Die Paarung gewinnt öfter als beide Champions im Mittel.'],
   ['Delta 2', 'WR der Paarung minus Erwartung (WR beider Champions minus Durchschnitts-WR der Lane)', 'Die beiden gewinnen öfter zusammen, als ihre allgemeine Stärke erwarten lässt: echte Synergie.'],
-  ['Synergie', `Delta 2 × Spiele / (Spiele + ${number(damping)})`, 'Eigene Kennzahl, kein Lolalytics-Wert: geschätzter echter Synergie-Effekt, zwischen Mitspielern vergleichbar.'],
-  ['Duo-WR', `WR − Delta 2 × ${number(damping)} / (Spiele + ${number(damping)})`, 'Geschätzte Winrate der Paarung: Erwartung aus der Stärke beider Champions plus Synergie. Danach sortieren „Beste/Schlechteste Pairings“.'],
+  ['Synergie', `Delta 2 × Spiele / (Spiele + ${number(damping)})`, 'Eigene Kennzahl, kein Lolalytics-Wert: geschätzter echter Synergie-Effekt, zwischen Mitspielern vergleichbar. Danach sortiert die Sichtweise „Synergie“.'],
+  ['Duo-WR', `WR − Delta 2 × ${number(damping)} / (Spiele + ${number(damping)})`, 'Geschätzte Winrate der Paarung: Erwartung aus der Stärke beider Champions plus Synergie. Danach sortiert die Sichtweise „Gewinnchance“.'],
 ];
 
 function PairingHelp({ name, damping }) {
@@ -740,7 +745,8 @@ function pairingLineTip(line) {
 
 const pairingValue = (line) => (line.duo == null ? line.winRate : line.duo);
 
-function PairingList({ title, tip, lines, data }) {
+/** {@code synergy}: Hauptwert ist die gedämpfte Synergie in Prozentpunkten statt der Duo-WR. */
+function PairingList({ title, tip, lines, data, synergy = false }) {
   const winRateClass = useWinRateClass();
   const advancedTips = useAdvancedTips();
   return html`<div class="ranking">
@@ -748,7 +754,8 @@ function PairingList({ title, tip, lines, data }) {
     ${lines.length === 0 ? html`<p class="muted small">keine Daten</p>` : lines.map((line) => html`<div class="rank-line" key=${line.champion}>
       <div class="rank-key"><${CounterChampion} data=${data} championKey=${line.champion} /></div>
       <div class="rank-stats" data-tip=${advancedTips ? pairingLineTip(line) : undefined}>
-        <span class=${winRateClass(pairingValue(line))}>${percent(pairingValue(line), WR_DECIMALS)}</span>
+        ${synergy ? signedPoints(line.synergy)
+          : html`<span class=${winRateClass(pairingValue(line))}>${percent(pairingValue(line), WR_DECIMALS)}</span>`}
         <small>${number(line.games)} Spiele</small>
       </div>
     </div>`)}
@@ -789,6 +796,7 @@ function PairingTable({ name, lines, data, damping, view, setView }) {
 function PairingsTab({ champion, role, data }) {
   const sourceLabel = useSourceLabel('30');
   const [view, setView] = useViewState('champion-pairings', PAIRINGS_DEFAULTS);
+  const advancedTips = useAdvancedTips();
   const url = useChampionStatsUrl(`/api/stats/pairings/${champion.key}`, role);
   const pairings = useFetch(useDeferredUrl(url, REPORT_DELAY));
   const p = pairings.data;
@@ -798,16 +806,25 @@ function PairingsTab({ champion, role, data }) {
       ? html`<${ErrorNote} prefix="Pairing nicht verfügbar" error=${pairings.error} />` : html`<${Skeleton} lines=${6} />`}<//>`;
   } else {
     const mate = p.lanes.find((l) => l.lane === view.mateLane) || p.lanes.find((l) => l.lane === p.defaultLane) || p.lanes[0];
-    content = html`<${Card} title=${`Pairing von ${champion.name}`}
-      aside=${html`<span class="muted">${sourceLabel} ·${champion.name} ${p.lane} · ab ${number(p.minGames)} Spielen</span>`}>
-      <div class="pairing-lanes">
+    const synergy = view.listMode === 'synergy';
+    const name = champion.name;
+    content = html`<${Card} title=${`Pairing von ${name}`}
+      aside=${html`<span class="muted">${sourceLabel} · ${name} ${p.lane} · ab ${number(p.minGames)} Spielen</span>`}>
+      <div class="pairing-controls">
         <${Segmented} label="Rolle des Mitspielers" value=${mate.lane} onChange=${(lane) => setView({ mateLane: lane })}
           options=${p.lanes.map((l) => ({ value: l.lane, label: l.label }))} />
+        <${Segmented} label="Sichtweise" value=${synergy ? 'synergy' : 'duo'} onChange=${(listMode) => setView({ listMode })}
+          options=${PAIRING_MODES} />
       </div>
+      ${advancedTips ? html`<p class="muted small pairing-hint">${synergy
+        ? `Wer ergänzt ${name} besser, als seine allgemeine Stärke erwarten lässt? Wert: Prozentpunkte über bzw. unter der Erwartung. Außerhalb von Botlane und Support nur ein Fingerzeig.`
+        : `Mit wem gewinnt ${name} am häufigsten? Wert: geschätzte Winrate zusammen, die Stärke des Mitspielers zählt mit.`}</p>` : null}
       <div class="rankings">
-        <${PairingList} title="Beste Pairings" tip=${`Höchste Duo-WR mit ${champion.name}: Erwartung aus der Stärke beider Champions plus gedämpfte Synergie. Trifft die besten Mitspieler auf neuen Spielen besser als die rohe Winrate.`} lines=${mate.best} data=${data} />
-        <${PairingList} title="Schlechteste Pairings" tip=${`Niedrigste Duo-WR mit ${champion.name}, gleiche Rechnung wie bei den besten.`} lines=${mate.worst} data=${data} />
-        <${PairingTable} name=${champion.name} lines=${mate.all} data=${data} damping=${mate.damping} view=${view} setView=${setView} />
+        <${PairingList} synergy=${synergy} title=${synergy ? 'Passt am besten' : 'Gewinnt am häufigsten'}
+          lines=${(synergy ? mate.synergyBest : mate.best) ?? []} data=${data} />
+        <${PairingList} synergy=${synergy} title=${synergy ? 'Passt am schlechtesten' : 'Gewinnt am seltensten'}
+          lines=${(synergy ? mate.synergyWorst : mate.worst) ?? []} data=${data} />
+        <${PairingTable} name=${name} lines=${mate.all} data=${data} damping=${mate.damping} view=${view} setView=${setView} />
       </div>
     <//>`;
   }

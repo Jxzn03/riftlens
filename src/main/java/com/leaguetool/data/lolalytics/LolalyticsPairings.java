@@ -19,9 +19,13 @@ import java.util.Set;
  * @param damping  Spiele, bei denen die Synergie nur noch halb zählt ({@link #gamesDamping(String, String)})
  * @param best     beste Mitspieler nach Duo-WR, ohne Deltas nach Winrate
  * @param worst    schlechteste Mitspieler, gleiche Sortierung
- * @param all      alle Mitspieler mit genug Spielen, stärkste Synergie zuerst
+ * @param all          alle Mitspieler mit genug Spielen, stärkste Synergie zuerst
+ * @param synergyBest  stärkste gedämpfte Synergie unabhängig von der Stärke des Mitspielers (wer passt zum Champion?);
+ *                     leer ohne Deltas
+ * @param synergyWorst schwächste gedämpfte Synergie, gleiche Rechnung
  */
-public record LolalyticsPairings(String lane, int minGames, double damping, List<Line> best, List<Line> worst, List<Line> all) {
+public record LolalyticsPairings(String lane, int minGames, double damping, List<Line> best, List<Line> worst, List<Line> all,
+                                 List<Line> synergyBest, List<Line> synergyWorst) {
 
     static final int MAX_LISTED = 7;
     /**
@@ -40,6 +44,8 @@ public record LolalyticsPairings(String lane, int minGames, double damping, List
         best = List.copyOf(best);
         worst = List.copyOf(worst);
         all = List.copyOf(all);
+        synergyBest = List.copyOf(synergyBest);
+        synergyWorst = List.copyOf(synergyWorst);
     }
 
     /**
@@ -78,10 +84,15 @@ public record LolalyticsPairings(String lane, int minGames, double damping, List
         int bestCount = Math.min(MAX_LISTED, (lines.size() + 1) / 2);
         int worstCount = Math.min(MAX_LISTED, lines.size() / 2);
         Comparator<Line> byDuo = Comparator.comparingDouble(LolalyticsPairings::listScore);
+        // Synergie-Listen nur aus Zeilen mit Delta 2, ebenfalls ohne Überschneidung.
+        List<Line> withSynergy = lines.stream().filter(l -> l.synergy() != null).toList();
+        Comparator<Line> bySynergy = Comparator.comparingDouble(Line::synergy);
         return new LolalyticsPairings(mateLane, minGames, damping,
                 lines.stream().sorted(byDuo.reversed()).limit(bestCount).toList(),
                 lines.stream().sorted(byDuo).limit(worstCount).toList(),
-                lines.stream().sorted(Comparator.comparing(Line::synergy, Comparator.nullsLast(Comparator.reverseOrder()))).toList());
+                lines.stream().sorted(Comparator.comparing(Line::synergy, Comparator.nullsLast(Comparator.reverseOrder()))).toList(),
+                withSynergy.stream().sorted(bySynergy.reversed()).limit(Math.min(MAX_LISTED, (withSynergy.size() + 1) / 2)).toList(),
+                withSynergy.stream().sorted(bySynergy).limit(Math.min(MAX_LISTED, withSynergy.size() / 2)).toList());
     }
 
     /** Sortierwert der Listen: Duo-WR, ohne Deltas die Winrate. */

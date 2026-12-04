@@ -26,11 +26,16 @@ ihren Rollen; die Champion-Auswahl beim Klick auf einen Platz bleibt vollständi
 fehlen weiterhin (bei Off-Meta-Picks häufig), dann hilft eine niedrigere Pickrate oder „Seltene Picks zeigen“. Rollen,
 Üben und Off-Meta werden nur lokal mit den Favoriten gespeichert.
 
+**Hervorhebung am Brett:** In den Picks sind nur dein eigener Pick (Cyan) und dein direkter Lane-Gegner (Orange)
+hervorgehoben, auch in einem geladenen Draft. Favoriten (Stern, Üben, Off-Meta) färben das Brett nicht ein. Dein Pick
+kommt aus dem Client-Abgleich, dem geladenen Archiv-Draft oder der Rolle unter „Beste Picks“; ist keine eigene Rolle
+bekannt, bleibt das Brett ohne Hervorhebung.
+
 **Marvins-Liste (besser nicht spielen):** In den **Optionen** steht unter den Schaltern die Marvins-Liste. „+“ öffnet die
 Champion-Auswahl (bleibt offen für mehrere), ein Klick auf ein Icon nimmt den Champion wieder heraus, „Marvins-Liste leeren“
-entfernt alle. Diese Champions sind im Draft rot unterlegt und mit „Besser nicht spielen“ markiert: im eigenen Team, in
-der Auswahl für einen eigenen Pick und bei den Vorschlägen „Für mein Team“. Beim Gegner, bei Bans und bei „Für den
-Gegner“ bleibt die Markierung weg. Sie ändert nur die Anzeige, nicht die Bewertung oder Reihenfolge. Gespeichert wird
+entfernt alle. Diese Champions sind im Draft rot unterlegt und mit „Besser nicht spielen“ markiert: am eigenen Pick, in
+der Auswahl für einen eigenen Pick und bei den Vorschlägen „Für mein Team“. Bei Mitspielern, beim Gegner, bei Bans und
+bei „Für den Gegner“ bleibt die Markierung weg. Sie ändert nur die Anzeige, nicht die Bewertung oder Reihenfolge. Gespeichert wird
 die Liste nur lokal im UI-Zustand, wie die Favoriten.
 
 **Draft-Analyse:** erwartete Winrate, Gesamteinschätzung, alle Matchups und Synergien, Schadensverteilung und Vorsprung

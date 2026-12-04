@@ -378,6 +378,7 @@ const seriesFormatLabel = (series) => (series.format === 'OPEN' && limitedSeries
 const NO_LOCKS = [];
 const NO_PICKER_LOCKS = new Map(); // Auswahl ohne Fearless-Sperren (Marvins-Liste)
 const NO_AVOID = new Set();
+const NO_OWN = { role: null, champion: null }; // ohne eigenen Platz: keine Markierung am Brett
 /** Ab so langer Pause ohne neues Spiel fragt der Tab, ob die Serie noch läuft. */
 const STALE_SERIES_MS = 12 * 60 * 60 * 1000;
 const SERIES_DATE = { dateStyle: 'medium', timeStyle: 'short' };
@@ -873,6 +874,8 @@ export function DraftView() {
   }, [client.champSelect]);
   // Eigene Bilanz gegen den Lane-Gegner: am Platz des Gegners und an den Vorschlägen für dein Team.
   const localChampion = localChampionOf(view.ally, hints.ally);
+  // Markierungen (Favoriten, Marvins-Liste) am Brett nur am eigenen Pick und am direkten Lane-Gegner.
+  const own = { role: ownRoleOf(view, loading ? null : result?.slots, localChampion), champion: localChampion };
   const ownLane = useMemo(() => ownLaneOf(ownMatchups, view, loading ? null : result, localChampion),
     [ownMatchups, view.ally, view.enemy, view.side, view.role, view.loadedDraft, loading, result, localChampion]);
 
@@ -900,6 +903,15 @@ export function DraftView() {
       setPendingRole(null);
     }
   }, [loading, result]);
+
+  // Geladener Archiv-Draft: eigene Rolle von Hand setzen (Menü „Das bin ich“), gleich im Eintrag gespeichert.
+  const setOwnRole = view.loadedDraft ? (role) => {
+    const target = view.loadedDraft;
+    setView({ loadedDraft: { ...target, ownRole: role } });
+    api.put(`/api/draft-archive/${target.id}`, { ownRole: role })
+      .then(() => store.set({ draftArchiveRev: (store.get().draftArchiveRev || 0) + 1 }))
+      .catch((error) => toast(`Eigene Rolle nicht gespeichert: ${error.message || error}`));
+  } : null;
 
   const setSlotRole = (teamName, index, role) => {
     setPendingRole(`${teamName}:${view[teamName][index].champion}`);
@@ -952,7 +964,7 @@ export function DraftView() {
 
   return html`<div class="page draft">
     <section class="draft-board">
-      <${TeamColumn} title="Dein Team" team="ally" slots=${view.ally} result=${result} data=${data} pending=${pendingRole} hints=${hints.ally}
+      <${TeamColumn} title="Dein Team" team="ally" slots=${view.ally} result=${result} data=${data} pending=${pendingRole} hints=${hints.ally} own=${own} onOwnRole=${setOwnRole}
         onPick=${(index) => setView({ picker: { team: 'ally', index } })} onRole=${setSlotRole} onClear=${clearSlot} />
       <div class="draft-center">
         <${WinPanel} analysis=${result?.analysis} picks=${picks} loading=${loading} completing=${completing} />
@@ -977,7 +989,7 @@ export function DraftView() {
           </div>
         </div>
       </div>
-      <${TeamColumn} title="Gegner" team="enemy" slots=${view.enemy} result=${result} data=${data} pending=${pendingRole} hints=${hints.enemy}
+      <${TeamColumn} title="Gegner" team="enemy" slots=${view.enemy} result=${result} data=${data} pending=${pendingRole} hints=${hints.enemy} own=${own} allRecords=${Boolean(view.loadedDraft)}
         ownLane=${ownLane} onPick=${(index) => setView({ picker: { team: 'enemy', index } })} onRole=${setSlotRole} onClear=${clearSlot} />
     </section>
     <${FearlessPanel} fearless=${fearless} form=${fearlessForm} setForm=${setFearlessForm} view=${view} setView=${setView} data=${data} locked=${locked}
@@ -1247,7 +1259,7 @@ const sharePercent = (share) => (share > 0 && share < 0.005 ? '<1 %' : `${Math.r
  * Rolle eines Picks: Ohne Vorgabe gilt die häufigste Rolle des Champions (bei Doppelbelegung die wahrscheinlichste
  * Verteilung im Team). Ein Klick öffnet die Auswahl; danach lädt nur dieser Pick seine Daten neu.
  */
-function RolePicker({ champion, slot, prediction, shares, pending, onChoose }) {
+function RolePicker({ champion, slot, prediction, shares, pending, onChoose, ownRole = null }) {
   const [open, setOpen] = useState(false);
   const advancedTips = useStore((s) => Boolean(s.prefs.advancedTips));
   const box = useRef();
@@ -1292,15 +1304,26 @@ function RolePicker({ champion, slot, prediction, shares, pending, onChoose }) {
         <span>${r.label}</span>${shares ? html`<span class="small">${sharePercent(shares[r.value])}</span>` : null}
       </button>`)}
       ${!auto ? html`<button type="button" role="menuitem" class="draft-role-reset" onClick=${() => choose('')}>Automatisch</button>` : null}
+      ${ownRole && role ? html`<button type="button" role="menuitem" class="draft-role-reset"
+        onClick=${() => { setOpen(false); ownRole.set(ownRole.mine ? null : role); }}>${ownRole.mine ? 'Bin ich nicht' : 'Das bin ich'}</button>` : null}
     </div>` : null}
   </div>`;
 }
 
-function TeamColumn({ title, team, slots, result, data, pending, hints = [], ownLane = null, onPick, onRole, onClear }) {
+/**
+ * Markiert ein Platz Favoriten und Marvins-Liste? Nur der eigene Pick (Champion aus dem Client oder Platz auf der
+ * eigenen Rolle) und der Gegner auf der eigenen Rolle; ohne bekannte eigene Rolle nur der eigene Champion.
+ */
+function isOwnMatchup(own, ally, champion, role) {
+  if (ally && own.champion != null && champion === own.champion) {
+    return true;
+  }
+  return Boolean(own.role && role === own.role);
+}
+
+function TeamColumn({ title, team, slots, result, data, pending, hints = [], ownLane = null, own = NO_OWN, onOwnRole = null, allRecords = false, onPick, onRole, onClear }) {
   const predicted = new Map((result?.slots[team] || []).map((s) => [s.champion, s]));
   const favorites = useFavorites();
-  const practice = usePractice();
-  const offMeta = useOffMeta();
   const avoid = useAvoid();
   const advancedTips = useStore((s) => Boolean(s.prefs.advancedTips));
   return html`<section class=${`draft-team ${team}`}>
@@ -1316,7 +1339,7 @@ function TeamColumn({ title, team, slots, result, data, pending, hints = [], own
           onClick=${() => onPick(index)} data-tip=${intent ? 'Noch nicht gesperrt, zählt nicht zur Analyse' : undefined}>
           ${intent ? html`<span class="draft-intent"><${Img} src=${intent.icon} size=${40} /></span>`
             : html`<span class="draft-plus"><${Icon} name="plus" size=${18} /></span>`}
-          <span class="muted">${label}</span>${intent && favorites.has(intent.key) ? html`<${FavoriteMark} size=${13} />` : null}
+          <span class="muted">${label}</span>${intent && hint.local && favorites.has(intent.key) ? html`<${FavoriteMark} size=${13} />` : null}
           ${hint && hint.local ? html`<${Tag} kind="soft">Du<//>` : null}
         </button>`;
       }
@@ -1324,33 +1347,32 @@ function TeamColumn({ title, team, slots, result, data, pending, hints = [], own
       // Die Antwort kann noch zum vorherigen Draft gehören: nur verwenden, wenn sie die gewählte Rolle schon kennt.
       const prediction = predicted.get(slot.champion);
       const current = prediction && (!slot.role || prediction.role === slot.role) ? prediction : null;
-      const favorite = favorites.has(slot.champion);
       // Eigenes Team: Build (Match-Statistik); Gegner: beste Picks dagegen (Counters).
       const ally = team === 'ally';
       const role = slot.role || current?.role || null;
-      // Marvins-Liste gilt nur für dich, also nur im eigenen Team.
-      const avoided = ally && avoid.has(slot.champion);
-      const practicing = favorite && practice.has(slot.champion);
-      const unusual = favorite && offMeta.has(slot.champion);
-      const tagged = avoided || practicing || unusual;
-      // Gegner auf deiner Rolle: deine Bilanz gegen ihn. Ist deine Rolle unbekannt (z. B. geladener Draft ohne
-      // Client-Abgleich, alle Rollen vergeben), steht sie an jedem Gegner.
-      const laneEnemy = !ally && ownLane && (!ownLane.role || ownLane.enemyByRole.get(ownLane.role) === slot.champion);
-      return html`<div key=${index} class=${`draft-slot ${favorite ? 'favorite' : ''} ${practicing ? 'practice' : ''} ${unusual ? 'offmeta' : ''} ${avoided ? 'avoid' : ''}`}>
+      // Hervorgehoben werden nur dein Pick und dein Lane-Gegner (Team-Farbe); Favoriten färben das Brett nicht.
+      const mine = isOwnMatchup(own, ally, slot.champion, role);
+      // Marvins-Liste gilt nur für dich, also nur am eigenen Pick.
+      const avoided = mine && ally && avoid.has(slot.champion);
+      // Gegner auf deiner Rolle: deine Bilanz gegen ihn. In einem geladenen Draft (Nutzerwunsch) und bei unbekannter
+      // eigener Rolle steht sie an jedem Gegner; hervorgehoben bleibt nur der Lane-Gegner.
+      const laneEnemy = !ally && ownLane && (allRecords || !ownLane.role || ownLane.enemyByRole.get(ownLane.role) === slot.champion);
+      return html`<div key=${index} class=${`draft-slot ${mine ? 'own-matchup' : ''} ${avoided ? 'avoid' : ''}`}
+        data-tip=${advancedTips && mine ? (ally ? 'Dein Pick' : 'Dein Lane-Gegner') : undefined}>
         <button type="button" class="icon-link draft-slot-icon" onClick=${() => openChampion(champion, ally ? 'stats' : 'counters', role)}
           aria-label=${`${champion.name}: ${ally ? 'Match-Statistik' : 'Counters'} öffnen`}
           data-tip=${!advancedTips ? undefined : ally ? `Build von ${champion.name} öffnen (Match-Statistik)` : `Counters gegen ${champion.name} öffnen`}>
           <${Img} src=${champion.icon} size=${40} />
         </button>
         <button type="button" class="draft-slot-champion" onClick=${() => onPick(index)} data-tip=${advancedTips ? 'Champion ändern' : undefined}>
-          ${tagged || laneEnemy ? html`<span class="draft-name-stack"><span class="draft-name">${champion.name}</span>
-              ${tagged ? html`<span class="draft-tag-row">${avoided ? html`<${AvoidTag} />` : null}<${FavTags} practice=${practicing} offMeta=${unusual} /></span>` : null}
+          ${avoided || laneEnemy ? html`<span class="draft-name-stack"><span class="draft-name">${champion.name}</span>
+              ${avoided ? html`<span class="draft-tag-row"><${AvoidTag} /></span>` : null}
               ${laneEnemy ? html`<${OwnLaneRecord} ownLane=${ownLane} champion=${slot.champion} data=${data} />` : null}</span>`
             : html`<span class="draft-name">${champion.name}</span>`}
-          ${favorite ? html`<${FavMark} size=${14} practice=${practicing} />` : null}
         </button>
         <${RolePicker} champion=${champion} slot=${slot} prediction=${current} shares=${prediction?.shares}
-          pending=${pending === `${team}:${slot.champion}`} onChoose=${(role) => onRole(team, index, role)} />
+          pending=${pending === `${team}:${slot.champion}`} onChoose=${(role) => onRole(team, index, role)}
+          ownRole=${ally && onOwnRole ? { mine: Boolean(role && own.role === role), set: onOwnRole } : null} />
         <${Button} icon="x" kind="icon" title=${`${champion.name} entfernen`} onClick=${() => onClear(team, index)} />
       </div>`;
     })}

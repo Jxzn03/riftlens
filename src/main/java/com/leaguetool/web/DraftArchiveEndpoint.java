@@ -84,6 +84,9 @@ final class DraftArchiveEndpoint {
         if (body.has("result") && !body.has("ally")) {
             return updateResult(path.get(1), body.path("result"));
         }
+        if (body.has("ownRole") && !body.has("ally")) {
+            return updateOwnRole(path.get(1), body.path("ownRole"));
+        }
         Entry updated;
         try {
             List<Slot> ally = DraftEndpoint.storedSlots(body.path("ally"));
@@ -109,6 +112,21 @@ final class DraftArchiveEndpoint {
     private Object updateResult(String id, JsonNode value) throws IOException {
         Result result = value.isNull() || value.asText("").isEmpty() ? null : Input.enumValue(Result.class, value.asText(), "Ungültiges Ergebnis");
         Entry updated = archive.updateResult(id, result);
+        if (updated == null) {
+            throw new ApiException(404, "Draft nicht im Archiv");
+        }
+        Map<String, Object> response = new LinkedHashMap<>(list());
+        response.put("entry", entry(updated));
+        return response;
+    }
+
+    /**
+     * {@code PUT /api/draft-archive/<id> {ownRole}}: eigene Rolle in „Dein Team“ von Hand setzen ({@code TOP…UTILITY|null}).
+     * Nur die Rolle, keine Namen; nur lokal.
+     */
+    private Object updateOwnRole(String id, JsonNode value) throws IOException {
+        Role role = value.isNull() || value.asText("").isEmpty() ? null : Input.enumValue(Role.class, value.asText(), "Ungültige Rolle");
+        Entry updated = archive.updateOwnRole(id, role);
         if (updated == null) {
             throw new ApiException(404, "Draft nicht im Archiv");
         }

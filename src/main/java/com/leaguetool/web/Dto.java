@@ -969,7 +969,8 @@ final class Dto {
             }
             LolalyticsPairings p = LolalyticsPairings.of(teammates, lane, mateLane, min);
             lanes.add(obj("lane", mateLane, "label", role.label(), "damping", p.damping(),
-                    "best", pairingLines(p.best()), "worst", pairingLines(p.worst()), "all", pairingLines(p.all())));
+                    "best", pairingLines(p.best()), "worst", pairingLines(p.worst()), "all", pairingLines(p.all()),
+                    "synergyBest", pairingLines(p.synergyBest()), "synergyWorst", pairingLines(p.synergyWorst())));
         }
         return obj("lane", LANE_LABELS.getOrDefault(lane, lane), "minGames", min, "defaultLane", partnerLane(lane), "lanes", lanes);
     }

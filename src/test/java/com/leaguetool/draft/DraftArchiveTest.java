@@ -443,4 +443,21 @@ class DraftArchiveTest {
         archive.replaceMatching(draft(6, 7, 8, 9, 10, 1, 2, 3, 4, 5), draft(6, 7, 8, 9, 10, 31, 2, 3, 4, 5), java.util.Map.of());
         assertNull(archive().entries(LIMIT).stream().filter(e -> e.id().equals(id)).findFirst().orElseThrow().ownRole());
     }
+
+    @Test
+    void ownRoleIsSetByHandForOldEntries() throws IOException {
+        DraftArchive archive = archive();
+        String id = archive.record(numbered(0), "16.22.1", LIMIT).entry().id();
+        archive.updateResult(id, FearlessSeries.Result.LOSS);
+
+        DraftArchive.Entry mine = archive.updateOwnRole(id, Role.MIDDLE);
+        assertEquals(Role.MIDDLE, mine.ownRole());
+        assertEquals(numbered(0), mine.draft(), "Sonst bleibt alles gleich");
+        assertEquals(FearlessSeries.Result.LOSS, mine.result());
+        assertEquals(Role.MIDDLE, archive().entries(LIMIT).get(0).ownRole(), "Übersteht einen Neustart");
+
+        assertNull(archive.updateOwnRole(id, null).ownRole(), "Zurück auf unbekannt");
+        assertFalse(Files.readString(file()).contains("ownRole"), "Ohne Rolle kein Feld");
+        assertNull(archive.updateOwnRole("unbekannt", Role.TOP));
+    }
 }

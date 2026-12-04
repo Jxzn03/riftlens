@@ -312,11 +312,26 @@ public final class DraftArchive {
      * @return der geänderte Eintrag oder {@code null}, wenn es ihn nicht gibt
      */
     public synchronized Entry updateResult(String id, Result result) throws IOException {
+        return update(id, entry -> new Entry(entry.id(), entry.savedAt(), entry.patch(), entry.draft(), entry.shownRoles(), result, entry.ownRole()));
+    }
+
+    /**
+     * Setzt die eigene Rolle eines Eintrags von Hand (Rolle in „Dein Team“, {@code null} = unbekannt). Nur die Rolle, kein
+     * Champion-Bezug; sonst bleibt alles gleich.
+     *
+     * @return der geänderte Eintrag oder {@code null}, wenn es ihn nicht gibt
+     */
+    public synchronized Entry updateOwnRole(String id, Role ownRole) throws IOException {
+        return update(id, entry -> new Entry(entry.id(), entry.savedAt(), entry.patch(), entry.draft(), entry.shownRoles(), entry.result(), ownRole));
+    }
+
+    /** Ändert einen Eintrag und schreibt nur, wenn sich etwas ändert; {@code null}, wenn es ihn nicht gibt. */
+    private Entry update(String id, java.util.function.UnaryOperator<Entry> change) throws IOException {
         List<Entry> all = new ArrayList<>(load());
         for (int i = 0; i < all.size(); i++) {
             Entry entry = all.get(i);
             if (entry.id().equals(id)) {
-                Entry updated = new Entry(entry.id(), entry.savedAt(), entry.patch(), entry.draft(), entry.shownRoles(), result, entry.ownRole());
+                Entry updated = change.apply(entry);
                 if (!updated.equals(entry)) {
                     all.set(i, updated);
                     write(all, trash);

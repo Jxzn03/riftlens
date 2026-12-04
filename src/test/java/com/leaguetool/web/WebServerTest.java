@@ -785,6 +785,13 @@ class WebServerTest {
         assertEquals(404, send("PUT", "/api/draft-archive/" + ARCHIVE_ID.replace('0', '1'), "{\"result\":\"LOSS\"}").statusCode());
         JsonNode open = json.readTree(send("PUT", "/api/draft-archive/" + ARCHIVE_ID, "{\"result\":null}").body());
         assertTrue(open.path("entry").path("result").isNull());
+
+        // Eigene Rolle von Hand („Das bin ich“ an einem geladenen Draft).
+        JsonNode jungle = json.readTree(send("PUT", "/api/draft-archive/" + ARCHIVE_ID, "{\"ownRole\":\"JUNGLE\"}").body());
+        assertEquals("JUNGLE", jungle.path("entry").path("ownRole").asText());
+        assertEquals("JUNGLE", json.readTree(get("/api/draft-archive", true).body()).path("entries").get(0).path("ownRole").asText());
+        assertEquals(400, send("PUT", "/api/draft-archive/" + ARCHIVE_ID, "{\"ownRole\":\"COACH\"}").statusCode());
+        assertTrue(json.readTree(send("PUT", "/api/draft-archive/" + ARCHIVE_ID, "{\"ownRole\":null}").body()).path("entry").path("ownRole").isNull());
     }
 
     @Test

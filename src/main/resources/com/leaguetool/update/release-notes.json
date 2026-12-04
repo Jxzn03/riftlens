@@ -1,5 +1,28 @@
 [
   {
+    "version": "2.5.0",
+    "date": "2026-12-04",
+    "title": "Champions: Neuer Reiter Pairing",
+    "sections": [
+      {
+        "kind": "new",
+        "items": [
+          "Champions: Neuer Reiter Pairing zeigt je Rolle des Mitspielers die 7 besten und schlechtesten Partner, umschaltbar zwischen Gewinnchance und Synergie",
+          "Draft-Archiv: Im Rollen-Menü eines eigenen Picks setzt „Das bin ich“ die eigene Rolle eines geladenen Drafts, auch bei älteren Drafts"
+        ]
+      },
+      {
+        "kind": "improved",
+        "items": [
+          "Draft: Matchups und Synergien werden je Beziehung stärker geglättet und sagen neue Spiele genauer voraus",
+          "Counters: Gegner zählen schon ab 0,5 % der Spiele des Champions, damit auch Zweitrollen erscheinen",
+          "Draft: Am Brett sind nur noch der eigene Pick und der Lane-Gegner hervorgehoben, Favoriten färben die Picks nicht mehr",
+          "Draft: Bei geladenen Drafts steht die eigene Bilanz an jedem Gegner"
+        ]
+      }
+    ]
+  },
+  {
     "version": "2.4.6",
     "date": "2026-12-04",
     "title": "Draft: Eigene Bilanz zuverlässiger",

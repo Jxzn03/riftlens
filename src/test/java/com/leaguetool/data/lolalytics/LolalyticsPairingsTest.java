@@ -73,5 +73,24 @@ class LolalyticsPairingsTest {
         assertEquals(List.of(1), champions(p.worst()));
         assertNull(p.all().get(0).duo());
         assertNull(p.all().get(0).synergy());
+        assertTrue(p.synergyBest().isEmpty() && p.synergyWorst().isEmpty(), "ohne Delta 2 keine Synergie-Listen");
+    }
+
+    @Test
+    void synergyListsIgnoreTheStrengthOfTheTeammate() {
+        // 1: schwacher Mitspieler (Erwartung 49 %) mit starker Synergie +3; 2: starker Mitspieler (Erwartung 55 %) ohne Synergie.
+        Map<Integer, LolalyticsPairs.Stat> rows = new HashMap<>();
+        rows.put(1, stat(0.52, 15_000, 0.03));
+        rows.put(2, stat(0.55, 15_000, 0.0));
+        rows.put(3, stat(0.50, 15_000, -0.02));
+        IntStream.rangeClosed(10, 25).forEach(i -> rows.put(i, stat(0.5, 15_000, 0.001 * (i - 18))));
+        LolalyticsPairings p = LolalyticsPairings.of(new LolalyticsPairs(Map.of("jungle", rows)), "middle", "jungle", 100);
+
+        assertEquals(2, p.best().get(0).champion(), "Duo-WR: der starke Mitspieler gewinnt am häufigsten");
+        assertEquals(1, p.synergyBest().get(0).champion(), "Synergie: der schwache passt am besten");
+        assertEquals(3, p.synergyWorst().get(0).champion());
+        assertEquals(7, p.synergyBest().size());
+        assertEquals(7, p.synergyWorst().size());
+        assertTrue(p.synergyBest().stream().noneMatch(p.synergyWorst()::contains));
     }
 }
