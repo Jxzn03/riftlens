@@ -47,7 +47,8 @@ public record LolalyticsPairings(String lane, int minGames, double damping, List
      *
      * @param champion Riot-Champion-Key des Mitspielers
      * @param winRate  Winrate der Paarung (0..1)
-     * @param delta1   laut Lolalytics; {@code null}, wenn die Quelle keines liefert
+     * @param delta1   laut Lolalytics: Paarungs-WR minus Mittel der Winrates beider Champions; {@code null}, wenn die
+     *                 Quelle keines liefert
      * @param delta2   Synergie laut Lolalytics: Paarungs-WR minus Erwartung aus beiden Champions; {@code null}, wenn
      *                 die Quelle keines liefert
      * @param synergy  gedämpfte Synergie (Prozentpunkte/100); {@code null}, wenn Delta 2 fehlt

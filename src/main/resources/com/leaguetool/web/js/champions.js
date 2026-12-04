@@ -719,8 +719,8 @@ const pairingColumns = (data) => [
 
 const pairingHelpRows = (name, damping) => [
   ['WR', `Winrate von ${name} zusammen mit diesem Mitspieler (gilt für beide)`, 'Die Paarung gewinnt öfter als der Durchschnitt.'],
-  ['Delta 1', 'Lolalytics-Wert: WR der Paarung gegenüber der üblichen Winrate des Mitspielers', `Der Mitspieler gewinnt mit ${name} öfter als sonst.`],
-  ['Delta 2', 'WR der Paarung minus Erwartung aus der Stärke beider Champions', 'Die beiden gewinnen öfter zusammen, als ihre allgemeine Stärke erwarten lässt: echte Synergie.'],
+  ['Delta 1', `WR der Paarung minus Mittel der Winrates von ${name} und Mitspieler`, 'Die Paarung gewinnt öfter als beide Champions im Mittel.'],
+  ['Delta 2', 'WR der Paarung minus Erwartung (WR beider Champions minus Durchschnitts-WR der Lane)', 'Die beiden gewinnen öfter zusammen, als ihre allgemeine Stärke erwarten lässt: echte Synergie.'],
   ['Synergie', `Delta 2 × Spiele / (Spiele + ${number(damping)})`, 'Eigene Kennzahl, kein Lolalytics-Wert: geschätzter echter Synergie-Effekt, zwischen Mitspielern vergleichbar.'],
   ['Duo-WR', `WR − Delta 2 × ${number(damping)} / (Spiele + ${number(damping)})`, 'Geschätzte Winrate der Paarung: Erwartung aus der Stärke beider Champions plus Synergie. Danach sortieren „Beste/Schlechteste Pairings“.'],
 ];
@@ -728,7 +728,7 @@ const pairingHelpRows = (name, damping) => [
 function PairingHelp({ name, damping }) {
   return html`<${HelpTip} label="Erklärung der Pairing-Werte">
     <${DataGrid} head=${['Wert', 'Bedeutung', 'Aussage bei positivem Wert']} rows=${pairingHelpRows(name, damping)} />
-    <p class="muted small">Deltas sind Prozentpunkte, keine Winrate. Die Dämpfung hängt vom Rollenpaar ab: Botlane mit Support 4000 Spiele, sonst 15000, weil sich nur deren Synergien auf neuen Spielen deutlich halten; bei den übrigen Rollen entscheidet vor allem die Stärke des Mitspielers. Team-Werte gibt es nur für 30 Tage. Die Delta-Definitionen stammen aus Website-Tooltips, nicht aus einer offiziellen Doku.</p>
+    <p class="muted small">Deltas sind Prozentpunkte, keine Winrate. Die Dämpfung hängt vom Rollenpaar ab: Botlane mit Support 4000 Spiele, sonst 15000, weil sich nur deren Synergien auf neuen Spielen deutlich halten; bei den übrigen Rollen entscheidet vor allem die Stärke des Mitspielers. Team-Werte gibt es nur für 30 Tage. Beide Delta-Definitionen sind an den Tierlisten desselben Rang-Bereichs nachgerechnet (Abweichung unter 0,1 Punkten), eine offizielle Doku gibt es nicht.</p>
   <//>`;
 }
 
