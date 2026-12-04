@@ -364,7 +364,7 @@ class WebServerTest {
         assertEquals(15, r.path("skillPathMeasured").asInt());
         JsonNode counters = r.path("counters");
         assertEquals("Mid", counters.path("lane").asText(), "ohne Rollenfilter gilt die Hauptlane");
-        assertEquals(5797, counters.path("minGames").asInt(), "1 % der Spiele des Champions");
+        assertEquals(2899, counters.path("minGames").asInt(), "0,5 % der Spiele des Champions (Ranglisten bleiben bei 1 %)");
         assertTrue(counters.path("best").isArray(), "Sicht des Gegners: beste Picks gegen den Champion");
         assertTrue(counters.path("worst").isArray());
         assertTrue(counters.path("delta").isArray());

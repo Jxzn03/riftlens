@@ -21,6 +21,8 @@ höchstens 0,2 % oder keine Spiele haben.
 - Die Bewertung dämpft kleine Stichproben: `Delta 2 × Spiele / (Spiele + k)`. Das `k` hängt von der Lane ab (Top 1400,
   Mid 2000, Jungle, Bot und Support 2800), weil echte Matchup-Effekte auf Top am stärksten streuen. Getestet auf
   getrennten Spielen anderer Rang-Bereiche.
+- Berücksichtigt werden Gegner ab 0,5 % der Spiele des Champions (mindestens 100), etwa 1 % Pickrate auf der Lane. Die
+  Blind-Pick-Einstufung rechnet weiter mit 1 %.
 
 ## Pairing
 

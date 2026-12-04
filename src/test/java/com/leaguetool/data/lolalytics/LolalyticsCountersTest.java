@@ -158,4 +158,18 @@ class LolalyticsCountersTest {
         assertNull(counters.delta().get(1).rating());
         assertNull(counters.delta().get(2).rating());
     }
+
+    @Test
+    void blindPickKeepsItsOwnMinimumGames() {
+        // 10 Matchups mit je 1000 Spielen: genug für Listen und Blind-Pick (mindestens 8 Matchups) bei Grenze 1000.
+        Map<Integer, LolalyticsPairs.Stat> rows = new HashMap<>();
+        IntStream.rangeClosed(1, 10).forEach(i -> rows.put(i, stat(0.48 + i / 500.0, 0.01 * (i - 5), 0.01 * (i - 5))));
+        LolalyticsCounters same = LolalyticsCounters.of(top(rows), "top", 1000, OWN_WIN_RATE);
+        LolalyticsCounters stricter = LolalyticsCounters.of(top(rows), "top", 1000, 2000, OWN_WIN_RATE);
+
+        assertTrue(same.blind() != null, "gleiche Grenze: Blind-Pick vorhanden");
+        assertNull(stricter.blind(), "strengere Blind-Pick-Grenze: zu wenige Matchups");
+        assertEquals(same.delta(), stricter.delta(), "Listen und Tabelle hängen nur an minGames");
+        assertEquals(1000, stricter.minGames());
+    }
 }

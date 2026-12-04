@@ -74,8 +74,19 @@ public record LolalyticsCounters(String lane, int minGames, double damping, List
         return stat.delta2() * stat.games() / (stat.games() + damping);
     }
 
-    /** @param championWinRate Winrate des Champions, dem die Matchups gehören (0..1) */
+    /** Wie {@link #of(LolalyticsPairs, String, int, int, double)} mit derselben Grenze für Listen und Blind-Pick. */
     public static LolalyticsCounters of(LolalyticsPairs matchups, String lane, int minGames, double championWinRate) {
+        return of(matchups, lane, minGames, minGames, championWinRate);
+    }
+
+    /**
+     * @param minGames        Mindestspiele der Listen und der Delta-Tabelle
+     * @param blindMinGames   Mindestspiele des Blind-Picks; seine Einstufung ist auf diese Grenze geeicht (wie in der
+     *                        Pool-Analyse)
+     * @param championWinRate Winrate des Champions, dem die Matchups gehören (0..1)
+     */
+    public static LolalyticsCounters of(LolalyticsPairs matchups, String lane, int minGames, int blindMinGames,
+                                        double championWinRate) {
         Map<Integer, LolalyticsPairs.Stat> stats = matchups.byLane().getOrDefault(lane, Map.of());
         double tierAverage = tierAverage(stats.values(), championWinRate);
         double damping = gamesDamping(lane);
@@ -92,7 +103,7 @@ public record LolalyticsCounters(String lane, int minGames, double damping, List
                 lines.stream().sorted(byPick.reversed()).limit(bestCount).toList(),
                 lines.stream().sorted(byPick).limit(worstCount).toList(),
                 lines.stream().sorted(Comparator.comparing(Line::rating, Comparator.nullsLast(Comparator.reverseOrder()))).toList(),
-                LolalyticsBlindPick.of(matchups, lane, minGames, championWinRate));
+                LolalyticsBlindPick.of(matchups, lane, blindMinGames, championWinRate));
     }
 
     /**

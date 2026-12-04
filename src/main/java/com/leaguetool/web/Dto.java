@@ -708,11 +708,12 @@ final class Dto {
     private static final double LOLALYTICS_MIN_SHARE = 0.01;
     private static final int LOLALYTICS_MIN_GAMES = 100;
     /**
-     * Mindestanteil je Pairing: Ein Mitspieler mit Pickrate p auf seiner Lane steht nur in etwa p / 2 der Spiele des
-     * Champions; 0,5 % entspricht also rund 1 % Pickrate auf der Rolle (1 % hätte z. B. Sion Jungle mit 17,5 % seiner
-     * Spiele dort ausgeschlossen). Auf disjunkten Spielen leicht besser als 1 %, Off-Role-Picks bleiben selten.
+     * Mindestanteil je Matchup (Counters) und Pairing: Ein Gegner oder Mitspieler mit Pickrate p auf seiner Lane steht
+     * nur in etwa p / 2 der Spiele des Champions; 0,5 % entspricht also rund 1 % Pickrate auf der Rolle (1 % hätte z. B.
+     * Sion Jungle mit 17,5 % seiner Spiele dort oder Ryze gegen Ahri ausgeschlossen). Auf disjunkten Spielen leicht
+     * besser als 1 %, Off-Role-Picks bleiben selten. Blind-Pick und Ranglisten bleiben bei {@link #LOLALYTICS_MIN_SHARE}.
      */
-    private static final double PAIRING_MIN_SHARE = 0.005;
+    private static final double MATCHUP_MIN_SHARE = 0.005;
     private static final int LATE_ITEMS = 8;
 
     /** Lolalytics-Lane → Beschriftung der Rolle (z. B. {@code middle} → „Mid“). */
@@ -782,7 +783,8 @@ final class Dto {
                 ranking(b.spells(), Dto::idList, min));
         Map<String, Object> json = report(report, key -> runePage(key, estimates.get(key)));
         json.put("winRate", b.winRate());   // exakt wie geliefert, nicht aus gerundeten Siegen zurückgerechnet
-        json.put("counters", counters(LolalyticsCounters.of(b.matchups(), opponentLane, min, b.winRate())));
+        int counterMin = Math.max(LOLALYTICS_MIN_GAMES, (int) Math.ceil(b.games() * MATCHUP_MIN_SHARE));
+        json.put("counters", counters(LolalyticsCounters.of(b.matchups(), opponentLane, counterMin, min, b.winRate())));
         SkillPathChoice skillPath = bestSkillPath(report, ranking(b.skillPaths(), Dto::skillDigits, min));
         json.put("skillPath", slots(skillPath.levels()));
         json.put("skillPathMeasured", skillPath.measured());   // von Lolalytics gemessene Level, Rest abgeleitet
@@ -955,10 +957,10 @@ final class Dto {
      * Pairings eines Champions mit Mitspielern jeder anderen Lane (siehe {@link LolalyticsPairings}).
      *
      * @param lane          Lane des Champions
-     * @param championGames Spiele des Champions auf dieser Lane (Mindestspiele: {@link #PAIRING_MIN_SHARE})
+     * @param championGames Spiele des Champions auf dieser Lane (Mindestspiele: {@link #MATCHUP_MIN_SHARE})
      */
     static Map<String, Object> pairings(LolalyticsPairs teammates, String lane, int championGames) {
-        int min = Math.max(LOLALYTICS_MIN_GAMES, (int) Math.ceil(championGames * PAIRING_MIN_SHARE));
+        int min = Math.max(LOLALYTICS_MIN_GAMES, (int) Math.ceil(championGames * MATCHUP_MIN_SHARE));
         List<Map<String, Object>> lanes = new ArrayList<>();
         for (Role role : Role.values()) {
             String mateLane = LolalyticsClient.lane(role);
