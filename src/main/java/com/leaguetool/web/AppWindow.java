@@ -99,7 +99,23 @@ public final class AppWindow {
                 return true;
             }
         } catch (IOException | UnsupportedOperationException | SecurityException e) {
-            return false;
+            // try Linux fallback below
+        }
+
+        // Linux fallback: try xdg-open
+        if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows")) {
+            try {
+                Path xdg = Path.of("/usr/bin", "xdg-open");
+                if (Files.isExecutable(xdg)) {
+                    new ProcessBuilder(xdg.toString(), url)
+                            .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                            .redirectError(ProcessBuilder.Redirect.DISCARD)
+                            .start();
+                    return true;
+                }
+            } catch (IOException | SecurityException e) {
+                // ignore
+            }
         }
         return false;
     }

@@ -521,7 +521,7 @@ table.data.compact td { padding: 3px 10px 3px 0; font-size: 12.5px; }
 /* Einzeilige Überschriften, damit die Trennlinien benachbarter Ranglisten auf einer Höhe liegen. */
 .ranking h4 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rank-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; border-top: 1px solid var(--line); min-height: 42px; }
-.rank-key { min-width: 0; }
+.rank-key { min-width: 0; flex: 1; }
 /* Vier Zeilen im Platz von dreien (3 × 42 px): drei beste und der meistgespielte Eintrag. */
 .ranking.compact .rank-line { min-height: 30px; padding: 1px 0; }
 .ranking.compact .rank-stats { line-height: 1.3; gap: 2px; }
