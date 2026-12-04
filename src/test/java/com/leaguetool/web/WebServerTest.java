@@ -421,6 +421,7 @@ class WebServerTest {
         JsonNode p = json.readTree(response.body());
         assertEquals("Mid", p.path("lane").asText(), "ohne Rolle die Hauptlane");
         assertEquals("jungle", p.path("defaultLane").asText());
+        assertEquals(2899, p.path("minGames").asInt(), "0,5 % der 579 664 Spiele auf der Hauptlane");
         assertEquals(List.of("top", "jungle", "bottom", "support"),
                 json.convertValue(p.path("lanes").findValues("lane"), new TypeReference<List<String>>() { }));
         JsonNode top = p.path("lanes").path(0);

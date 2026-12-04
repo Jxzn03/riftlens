@@ -707,6 +707,12 @@ final class Dto {
      */
     private static final double LOLALYTICS_MIN_SHARE = 0.01;
     private static final int LOLALYTICS_MIN_GAMES = 100;
+    /**
+     * Mindestanteil je Pairing: Ein Mitspieler mit Pickrate p auf seiner Lane steht nur in etwa p / 2 der Spiele des
+     * Champions; 0,5 % entspricht also rund 1 % Pickrate auf der Rolle (1 % hätte z. B. Sion Jungle mit 17,5 % seiner
+     * Spiele dort ausgeschlossen). Auf disjunkten Spielen leicht besser als 1 %, Off-Role-Picks bleiben selten.
+     */
+    private static final double PAIRING_MIN_SHARE = 0.005;
     private static final int LATE_ITEMS = 8;
 
     /** Lolalytics-Lane → Beschriftung der Rolle (z. B. {@code middle} → „Mid“). */
@@ -949,10 +955,10 @@ final class Dto {
      * Pairings eines Champions mit Mitspielern jeder anderen Lane (siehe {@link LolalyticsPairings}).
      *
      * @param lane          Lane des Champions
-     * @param championGames Spiele des Champions auf dieser Lane (Mindestspiele wie bei den Ranglisten)
+     * @param championGames Spiele des Champions auf dieser Lane (Mindestspiele: {@link #PAIRING_MIN_SHARE})
      */
     static Map<String, Object> pairings(LolalyticsPairs teammates, String lane, int championGames) {
-        int min = Math.max(LOLALYTICS_MIN_GAMES, (int) Math.ceil(championGames * LOLALYTICS_MIN_SHARE));
+        int min = Math.max(LOLALYTICS_MIN_GAMES, (int) Math.ceil(championGames * PAIRING_MIN_SHARE));
         List<Map<String, Object>> lanes = new ArrayList<>();
         for (Role role : Role.values()) {
             String mateLane = LolalyticsClient.lane(role);

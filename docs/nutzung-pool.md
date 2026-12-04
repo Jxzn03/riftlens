@@ -32,6 +32,8 @@ Reiter offen ist (ein Abruf je Champion, Rolle und Rang-Bereich, 12 Stunden Cach
   gedämpften Synergie (`Delta 2 × Spiele / (Spiele + k)`).
 - `k` ist für Botlane mit Support 4000 und sonst 15000: Auf getrennten Spielen hielten sich nur die Synergien zwischen
   Botlane und Support deutlich. Bei den übrigen Rollen zählt vor allem, wie stark der Mitspieler allgemein ist.
+- Berücksichtigt werden Mitspieler ab 0,5 % der Spiele des Champions (mindestens 100). Das entspricht etwa 1 %
+  Pickrate auf ihrer Rolle, schließt also auch Champions ein, die die Rolle nur als Zweitrolle spielen.
 - Advanced Stats: alle Mitspieler mit WR, Duo-WR, Delta 1, Delta 2, Synergie und Spielen, per Klick sortierbar.
 
 ## Blind-Pick
