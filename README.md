@@ -80,10 +80,27 @@ Die Software wird ohne Gewährleistung bereitgestellt (siehe [Lizenz](LICENSE)).
 Voraussetzung: JDK 21 oder neuer. Maven wird vom Wrapper selbst geladen.
 
 ```powershell
-.\riftlens-build.cmd             # bauen und starten
+.\riftlens-build.cmd             # bauen und starten (Windows)
 .\riftlens-build.cmd --rebuild   # nach Änderungen neu bauen (App vorher schließen)
-.\mvnw.cmd clean verify        # bauen und alle Tests ausführen
+.\mvnw.cmd clean verify          # bauen und alle Tests ausführen
 ```
+
+```bash
+./riftlens-build.sh               # bauen und starten (Linux/macOS)
+./riftlens-build.sh --rebuild     # nach Änderungen neu bauen
+./riftlens-build.sh --no-launch   # nur bauen
+./mvnw clean verify               # bauen und alle Tests ausführen
+```
+
+Hinweis (Linux/macOS): Zum Bauen wird ein JDK >= 21 benötigt. Das Script versucht automatisch ein passendes JDK zu
+verwenden (bevorzugt über `RIFTLENS_JAVA_HOME`, sonst `JAVA_HOME`, sonst abgeleitet aus `javac`). Bei Bedarf:
+
+```bash
+export RIFTLENS_JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
+```
+
+Browser (Linux Dev): Das Script startet RiftLens ohne eingebautes App-Fenster (`--no-window`) und öffnet die URL
+automatisch im Browser (bevorzugt `BROWSER`, sonst Firefox).
 
 ## Weitere Details
 
