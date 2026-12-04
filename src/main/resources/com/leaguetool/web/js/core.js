@@ -370,8 +370,11 @@ export const TIERS = [
 ];
 
 /** Kurzbeschreibung des gewählten Datensatzes für Kartenköpfe. */
-export function useSourceLabel() {
-  const { period, tier } = useStore((s) => s.dataSource);
+export function useSourceLabel(fixedPeriod) {
+  const source = useStore((s) => s.dataSource);
+  const tier = source.tier;
+  // Feste Zeiträume für Daten, die es nur so gibt (Team-Werte der Pairings: immer '30').
+  const period = fixedPeriod || source.period;
   const tierLabel = (TIERS.find((t) => t.value === tier) || TIERS[9]).label;
   return `Lolalytics · ${tierLabel} · ${period === '30' ? '30 Tage' : 'letzter Patch'}`;
 }

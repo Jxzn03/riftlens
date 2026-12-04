@@ -130,10 +130,19 @@ class LolalyticsStateTest {
     }
 
     @Test
-    void teamValuesStayWithoutDeltas() throws IOException {
+    void teamValuesKeepTheirDeltas() throws IOException {
         LolalyticsPairs.Stat teammate = LolalyticsState.parseTeam(LolalyticsState.extractTeam(LolalyticsPages.team(777, 52.69, 10_694)))
                 .byLane().get("top").get(777);
         assertEquals(0.5269, teammate.winRate(), 1e-9);
+        assertEquals(0.0002, teammate.delta1(), 1e-9);
+        assertEquals(-0.0033, teammate.delta2(), 1e-9);
+    }
+
+    @Test
+    void teamValuesWithoutDeltaColumnsStayUsable() throws IOException {
+        String response = LolalyticsPages.team(777, 52.69, 10_694).replace("\"d1\"", "\"x1\"").replace("\"d2\"", "\"x2\"");
+        LolalyticsPairs.Stat teammate = LolalyticsState.parseTeam(LolalyticsState.extractTeam(response)).byLane().get("top").get(777);
+        assertEquals(10_694, teammate.games());
         assertNull(teammate.delta1());
         assertNull(teammate.delta2());
     }

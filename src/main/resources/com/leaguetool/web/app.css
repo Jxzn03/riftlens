@@ -557,6 +557,7 @@ table.data.compact td { padding: 3px 10px 3px 0; font-size: 12.5px; }
 .late-item-stats span { font-weight: 650; }
 .late-item-stats small { color: var(--text-3); white-space: nowrap; }
 .counter-delta { grid-column: 1 / -1; margin-top: 8px; padding-top: 14px; border-top: 1px solid var(--line-2, var(--line)); }
+.pairing-lanes { margin-bottom: 14px; }
 .counter-delta-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .icon-row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px; }
 .icon-link { position: relative; display: block; border-radius: 7px; transition: transform var(--ease); }

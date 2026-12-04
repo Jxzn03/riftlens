@@ -231,7 +231,7 @@ class DraftDataLoaderTest {
         }
     }
 
-    private static final String TEAM_KEY = "lolalytics/team_v1_c1_" + TIER + "_middle_30d.json";
+    private static final String TEAM_KEY = "lolalytics/team_v2_c1_" + TIER + "_middle_30d.json";
 
     @Test
     void outdatedThirtyDayDataIsUsedAtOnceAndRefreshedAfterwards() throws IOException {

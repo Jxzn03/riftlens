@@ -179,8 +179,8 @@ class LolalyticsClientTest {
         LolalyticsClient client = new LolalyticsClient(fake, cache, INTERVAL);
         Instant now = Instant.now();
         List<String> keep = List.of("build_v4_ahri_emerald_plus_middle_30d.json", "full_v4_emerald_plus_all_30d.json",
-                "team_v1_ahri_emerald_plus_middle_30d.json");
-        List<String> oldFormats = List.of("build_v3_ahri_all_middle_30d.json", "build_ahri_emerald_plus_middle.json",
+                "team_v2_ahri_emerald_plus_middle_30d.json");
+        List<String> oldFormats = List.of("build_v3_ahri_all_middle_30d.json", "team_v1_ahri_emerald_plus_middle_30d.json", "build_ahri_emerald_plus_middle.json",
                 "full_emerald_plus_all.json", "tierlist_emerald_plus_all.html");
         for (String name : concat(keep, oldFormats)) {
             cache.writeText(FileCache.GLOBAL, "lolalytics/" + name, "{}");

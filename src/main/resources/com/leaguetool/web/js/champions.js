@@ -17,7 +17,8 @@ const DETAIL_DEFAULTS = { tab: 'overview' };
 const DETAIL_TABS = [
   { value: 'overview', label: 'Übersicht' },
   { value: 'stats', label: 'Match-Statistik', tip: 'Build, Runen, Skills und Spells laut Lolalytics' },
-  { value: 'counters', label: 'Counters', tip: 'Beste und schlechteste Picks gegen diesen Champion und Advanced Stats (Delta-Werte), aus Sicht des Gegners' },];
+  { value: 'counters', label: 'Counters', tip: 'Beste und schlechteste Picks gegen diesen Champion und Advanced Stats (Delta-Werte), aus Sicht des Gegners' },
+  { value: 'pairings', label: 'Pairings', tip: 'Beste und schlechteste Mitspieler je Rolle (Duo-WR mit Synergie) und Advanced Stats; lädt die Team-Werte von Lolalytics erst beim Öffnen' },];
 /** Nachkommastellen der Winrates auf der Champions-Seite. */
 const WR_DECIMALS = 2;
 
@@ -252,6 +253,7 @@ function ChampionDetail({ champion, tab, onTab }) {
       <${ChampionRoleSelect} champion=${champion} roleState=${roleState} report=${report} />
     </div>
     ${tab === 'counters' ? html`<${CountersTab} champion=${champion} report=${report} data=${data} />`
+      : tab === 'pairings' ? html`<${PairingsTab} champion=${champion} role=${roleState.role} data=${data} />`
       : tab === 'stats' ? html`<${StatsTab} champion=${champion} report=${report} data=${data} />` : overview()}
   </div>`;
 }
@@ -414,7 +416,7 @@ function ChampionRoleSelect({ champion, roleState, report }) {
   const filterLabel = roles.find((r) => r.value === role)?.label;
   const autoLane = !chosen && report.data && report.data.counters ? report.data.counters.lane : null;
   const autoLabel = chosen ? 'Auto' : `Auto${autoLane ? ` (${autoLane})` : filterLabel ? ` (${filterLabel})` : ''}`;
-  return html`<div class="champion-role" data-tip=${advancedTips ? `Rolle von ${champion.name} für Match-Statistik, Counters und Fähigkeiten. Auto: Rollenfilter, sonst die häufigste Rolle. Eine andere Rolle lädt ihre Daten erst bei Auswahl.` : undefined}>
+  return html`<div class="champion-role" data-tip=${advancedTips ? `Rolle von ${champion.name} für Match-Statistik, Counters, Pairings und Fähigkeiten. Auto: Rollenfilter, sonst die häufigste Rolle. Eine andere Rolle lädt ihre Daten erst bei Auswahl.` : undefined}>
     <${Segmented} label=${`Rolle von ${champion.name}`} value=${chosen} onChange=${setRole}
       options=${[{ value: '', label: autoLabel }, ...roles]} />
   </div>`;
@@ -646,6 +648,16 @@ function CounterList({ title, tip, lines, data }) {
   </div>`;
 }
 
+/** Kopfzelle einer per Klick sortierbaren Delta-Tabelle; {@code onSort(key, dir)} speichert die neue Sortierung. */
+const sortHeadCell = (sort, onSort) => (column) => {
+  const active = sort.key === column.key;
+  const next = active ? -sort.dir : (column.firstDir || -1);
+  return html`<button type="button" class=${`sort-head ${active ? 'active' : ''}`} data-tip=${column.tip}
+    onClick=${() => onSort(column.key, next)}>
+    <span>${column.title}</span>${active ? html`<${Icon} name=${sort.dir === 1 ? 'up' : 'down'} size=${12} />` : null}
+  </button>`;
+};
+
 function DeltaRanking({ name, lines, data, damping }) {
   const [view, setView] = useViewState('champion-counters', COUNTERS_DEFAULTS);
   const winRateClass = useWinRateClass();
@@ -653,14 +665,7 @@ function DeltaRanking({ name, lines, data, damping }) {
   const columns = deltaColumns(data);
   const sort = { key: view.deltaSort, dir: view.deltaDir };
   const sorted = sortRows(lines, columns, sort);
-  const headCell = (column) => {
-    const active = sort.key === column.key;
-    const next = active ? -sort.dir : (column.firstDir || -1);
-    return html`<button type="button" class=${`sort-head ${active ? 'active' : ''}`} data-tip=${column.tip}
-      onClick=${() => setView({ deltaSort: column.key, deltaDir: next })}>
-      <span>${column.title}</span>${active ? html`<${Icon} name=${sort.dir === 1 ? 'up' : 'down'} size=${12} />` : null}
-    </button>`;
-  };
+  const headCell = sortHeadCell(sort, (key, dir) => setView({ deltaSort: key, deltaDir: dir }));
   let body;
   if (lines.length === 0) {
     body = html`<p class="muted small">keine Daten</p>`;
@@ -698,6 +703,115 @@ function Counters({ champion, counters, data, source }) {
       <${DeltaRanking} name=${champion.name} lines=${counters.delta} data=${data} damping=${counters.damping ?? 1400} />
     </div>
   <//>`;
+}
+
+// Pairings: Mitspieler des Champions je Rolle, alle Werte aus Sicht des Champions (Backend `LolalyticsPairings`).
+const PAIRINGS_DEFAULTS = { mateLane: '', sort: 'synergy', dir: -1 };
+const pairingColumns = (data) => [
+  { key: 'name', title: 'Mitspieler', firstDir: 1, value: (line) => data.championByKey.get(line.champion)?.name ?? null },
+  { key: 'winRate', title: 'WR', value: field('winRate') },
+  { key: 'duo', title: 'Duo-WR', value: field('duo') },
+  { key: 'delta1', title: 'Delta 1', value: field('delta1') },
+  { key: 'delta2', title: 'Delta 2', value: field('delta2') },
+  { key: 'synergy', title: 'Synergie', value: field('synergy') },
+  { key: 'games', title: 'Spiele', value: field('games') },
+];
+
+const pairingHelpRows = (name, damping) => [
+  ['WR', `Winrate von ${name} zusammen mit diesem Mitspieler (gilt für beide)`, 'Die Paarung gewinnt öfter als der Durchschnitt.'],
+  ['Delta 1', 'Lolalytics-Wert: WR der Paarung gegenüber der üblichen Winrate des Mitspielers', `Der Mitspieler gewinnt mit ${name} öfter als sonst.`],
+  ['Delta 2', 'WR der Paarung minus Erwartung aus der Stärke beider Champions', 'Die beiden gewinnen öfter zusammen, als ihre allgemeine Stärke erwarten lässt: echte Synergie.'],
+  ['Synergie', `Delta 2 × Spiele / (Spiele + ${number(damping)})`, 'Eigene Kennzahl, kein Lolalytics-Wert: geschätzter echter Synergie-Effekt, zwischen Mitspielern vergleichbar.'],
+  ['Duo-WR', `WR − Delta 2 × ${number(damping)} / (Spiele + ${number(damping)})`, 'Geschätzte Winrate der Paarung: Erwartung aus der Stärke beider Champions plus Synergie. Danach sortieren „Beste/Schlechteste Pairings“.'],
+];
+
+function PairingHelp({ name, damping }) {
+  return html`<${HelpTip} label="Erklärung der Pairing-Werte">
+    <${DataGrid} head=${['Wert', 'Bedeutung', 'Aussage bei positivem Wert']} rows=${pairingHelpRows(name, damping)} />
+    <p class="muted small">Deltas sind Prozentpunkte, keine Winrate. Die Dämpfung hängt vom Rollenpaar ab: Botlane mit Support 4000 Spiele, sonst 15000, weil sich nur deren Synergien auf neuen Spielen deutlich halten; bei den übrigen Rollen entscheidet vor allem die Stärke des Mitspielers. Team-Werte gibt es nur für 30 Tage. Die Delta-Definitionen stammen aus Website-Tooltips, nicht aus einer offiziellen Doku.</p>
+  <//>`;
+}
+
+function pairingLineTip(line) {
+  return line.duo == null
+    ? `${percent(line.winRate, WR_DECIMALS)} WR · ${number(line.games)} Spiele (ohne Deltas nach Winrate sortiert)`
+    : `Duo-WR ${percent(line.duo, WR_DECIMALS)} · WR ${percent(line.winRate, WR_DECIMALS)} · Synergie ${line.synergy > 0 ? '+' : ''}${(line.synergy * 100).toFixed(2)} · ${number(line.games)} Spiele`;
+}
+
+const pairingValue = (line) => (line.duo == null ? line.winRate : line.duo);
+
+function PairingList({ title, tip, lines, data }) {
+  const winRateClass = useWinRateClass();
+  const advancedTips = useAdvancedTips();
+  return html`<div class="ranking">
+    <h4 data-tip=${advancedTips ? tip : undefined}>${title}</h4>
+    ${lines.length === 0 ? html`<p class="muted small">keine Daten</p>` : lines.map((line) => html`<div class="rank-line" key=${line.champion}>
+      <div class="rank-key"><${CounterChampion} data=${data} championKey=${line.champion} /></div>
+      <div class="rank-stats" data-tip=${advancedTips ? pairingLineTip(line) : undefined}>
+        <span class=${winRateClass(pairingValue(line))}>${percent(pairingValue(line), WR_DECIMALS)}</span>
+        <small>${number(line.games)} Spiele</small>
+      </div>
+    </div>`)}
+  </div>`;
+}
+
+function PairingTable({ name, lines, data, damping, view, setView }) {
+  const winRateClass = useWinRateClass();
+  const columns = pairingColumns(data);
+  const sort = { key: view.sort, dir: view.dir };
+  const headCell = sortHeadCell(sort, (key, dir) => setView({ sort: key, dir }));
+  let body;
+  if (lines.length === 0) {
+    body = html`<p class="muted small">keine Daten</p>`;
+  } else if (!lines.some((line) => line.synergy !== null)) {
+    body = html`<p class="muted small">Lolalytics liefert für diese Paarungen keine Delta-Werte.</p>`;
+  } else {
+    body = html`<${DataGrid}
+      head=${columns.map(headCell)}
+      rows=${sortRows(lines, columns, sort).map((line) => [
+        html`<${CounterChampion} data=${data} championKey=${line.champion} />`,
+        html`<span class=${winRateClass(line.winRate)}>${percent(line.winRate, WR_DECIMALS)}</span>`,
+        line.duo === null ? html`<span class="muted">–</span>` : html`<strong class=${winRateClass(line.duo)}>${percent(line.duo, WR_DECIMALS)}</strong>`,
+        signedPoints(line.delta1), signedPoints(line.delta2), html`<strong>${signedPoints(line.synergy)}</strong>`,
+        number(line.games),
+      ])} />`;
+  }
+  return html`<div class="ranking counter-delta">
+    <div class="counter-delta-head"><h4>Advanced Stats <${PairingHelp} name=${name} damping=${damping} /></h4></div>
+    ${body}
+  </div>`;
+}
+
+/**
+ * Pairings des Champions: Die Team-Werte kommen aus einer eigenen Lolalytics-Anfrage, darum lädt der Reiter erst, wenn er
+ * offen ist, und wie der Report erst nach kurzer Wartezeit (Durchklicken der Liste).
+ */
+function PairingsTab({ champion, role, data }) {
+  const sourceLabel = useSourceLabel('30');
+  const [view, setView] = useViewState('champion-pairings', PAIRINGS_DEFAULTS);
+  const url = useChampionStatsUrl(`/api/stats/pairings/${champion.key}`, role);
+  const pairings = useFetch(useDeferredUrl(url, REPORT_DELAY));
+  const p = pairings.data;
+  let content;
+  if (!p) {
+    content = html`<${Card} title="Pairings">${pairings.error
+      ? html`<${ErrorNote} prefix="Pairings nicht verfügbar" error=${pairings.error} />` : html`<${Skeleton} lines=${6} />`}<//>`;
+  } else {
+    const mate = p.lanes.find((l) => l.lane === view.mateLane) || p.lanes.find((l) => l.lane === p.defaultLane) || p.lanes[0];
+    content = html`<${Card} title=${`Pairings von ${champion.name}`}
+      aside=${html`<span class="muted">${sourceLabel} ·${champion.name} ${p.lane} · ab ${number(p.minGames)} Spielen</span>`}>
+      <div class="pairing-lanes">
+        <${Segmented} label="Rolle des Mitspielers" value=${mate.lane} onChange=${(lane) => setView({ mateLane: lane })}
+          options=${p.lanes.map((l) => ({ value: l.lane, label: l.label }))} />
+      </div>
+      <div class="rankings">
+        <${PairingList} title="Beste Pairings" tip=${`Höchste Duo-WR mit ${champion.name}: Erwartung aus der Stärke beider Champions plus gedämpfte Synergie. Trifft die besten Mitspieler auf neuen Spielen besser als die rohe Winrate.`} lines=${mate.best} data=${data} />
+        <${PairingList} title="Schlechteste Pairings" tip=${`Niedrigste Duo-WR mit ${champion.name}, gleiche Rechnung wie bei den besten.`} lines=${mate.worst} data=${data} />
+        <${PairingTable} name=${champion.name} lines=${mate.all} data=${data} damping=${mate.damping} view=${view} setView=${setView} />
+      </div>
+    <//>`;
+  }
+  return html`${NAME_COLUMN.render({ c: champion })}${content}`;
 }
 
 /** Einstufung der Blind-Pick-Sicherheit (Backend `LolalyticsBlindPick.Level`). */

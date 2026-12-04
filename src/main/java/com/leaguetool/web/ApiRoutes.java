@@ -19,6 +19,7 @@ import com.leaguetool.data.lolalytics.LolalyticsBuild;
 import com.leaguetool.data.lcu.LcuLocator;
 import com.leaguetool.data.lolalytics.LolalyticsClient;
 import com.leaguetool.data.lolalytics.LolalyticsFullTierList;
+import com.leaguetool.data.lolalytics.LolalyticsPairs;
 import com.leaguetool.data.lolalytics.LolalyticsPeriod;
 import com.leaguetool.data.lolalytics.LolalyticsRoleStrength;
 import com.leaguetool.data.riot.Platform;
@@ -551,6 +552,12 @@ final class ApiRoutes {
         // Ungültige Pfade vor dem Abruf abweisen (spart den Lolalytics-Abruf).
         switch (path.get(1)) {
             case "meta", "champions" -> { }
+            case "pairings" -> {
+                if (path.size() != 3) {
+                    throw new ApiException(404, "Unbekannter Endpunkt");
+                }
+                return pairings(client, path.get(2), tier, role);
+            }
             case "report" -> {
                 if (path.size() != 3) {
                     throw new ApiException(404, "Unbekannter Endpunkt");
@@ -633,6 +640,29 @@ final class ApiRoutes {
         }
         String opponentLane = lane != null ? lane : row == null ? "" : row.lane();
         return Dto.lolalyticsReport(build, data, opponentLane);
+    }
+
+    /**
+     * Pairings des Champions mit Mitspielern aller anderen Lanes. Ein Abruf der Team-Schnittstelle je Champion, Lane und
+     * Rang-Bereich, nur wenn der Reiter offen ist (Nutzerfreigabe 04.12.2026); Cache und 12 h wie im Draft, auch die
+     * Team-Werte gibt es nur für 30 Tage. Ohne Rolle die Hauptlane laut Liste.
+     */
+    private Object pairings(LolalyticsClient client, String key, String tier, Role role) throws IOException {
+        int championKey = Input.intValue(key, 400, "Ungültiger Champion-Key: " + key);
+        LolalyticsPeriod period = LolalyticsPeriod.LAST_30_DAYS;
+        LolalyticsFullTierList list = client.fullTierList(tier, role == null ? "all" : LolalyticsClient.lane(role), period, staleOk(period));
+        String slug = list.slugs().get(championKey);
+        if (slug == null) {
+            throw new ApiException(404, "Champion bei Lolalytics nicht gefunden");
+        }
+        LolalyticsFullTierList.Row row = list.rows().get(championKey);
+        String lane = role != null ? LolalyticsClient.lane(role)
+                : row != null && LolalyticsClient.isLane(row.lane()) ? row.lane() : null;
+        if (lane == null) {
+            throw new ApiException(404, "Keine Lane für diesen Champion bei Lolalytics, bitte eine Rolle wählen.");
+        }
+        LolalyticsPairs teammates = client.teammates(slug, tier, lane, staleOk(period));
+        return Dto.pairings(teammates, lane, row == null ? 0 : row.games());
     }
 
     private LolalyticsClient lolalytics() {

@@ -133,7 +133,7 @@ final class LolalyticsState {
         return Json.MAPPER.writeValueAsString(out);
     }
 
-    /** Antwort der Team-Schnittstelle; sie liefert dieselben Spalten wie die Matchups der Champion-Seite. */
+    /** Antwort der Team-Schnittstelle; sie liefert dieselben Spalten wie die Matchups der Champion-Seite (Deltas seit {@code team_v2}). */
     static String extractTeam(String body) throws IOException {
         JsonNode root;
         try {
@@ -145,7 +145,7 @@ final class LolalyticsState {
             throw new IOException("Lolalytics: Team-Daten fehlen in der Antwort (Schnittstelle geändert?)");
         }
         ObjectNode out = JsonNodeFactory.instance.objectNode();
-        out.set("team", compactPairs(root.path("team_h"), root.path("team"), List.of()));
+        out.set("team", compactPairs(root.path("team_h"), root.path("team"), DELTA_COLUMNS));
         return Json.MAPPER.writeValueAsString(out);
     }
 

@@ -46,7 +46,7 @@ public final class LolalyticsClient {
     // Schlüssel-Präfixe mit Format-Version: Ein neues Format bekommt ein neues Präfix, alte Einträge räumt pruneCache weg.
     private static final String TIER_LIST_PREFIX = "full_v4_";
     private static final String BUILD_PREFIX = "build_v4_";
-    private static final String TEAM_PREFIX = "team_v1_";
+    private static final String TEAM_PREFIX = "team_v2_";   // v2: mit Delta 1/2 (Pairings im Champions-Tab)
     private static final List<String> CURRENT_PREFIXES = List.of(TIER_LIST_PREFIX, BUILD_PREFIX, TEAM_PREFIX);
     /**
      * Build-Einträge von vorher haben keine komplette Skillung bis Level 15 ({@code skill15}; davor auch keine
@@ -255,7 +255,7 @@ public final class LolalyticsClient {
         String key = CACHE_DIR + "/" + TEAM_PREFIX + slug + "_" + t + "_" + l + "_30d.json";
         String url = TEAM_API_URL + "?ep=build-team&v=1&patch=" + LolalyticsPeriod.LAST_30_DAYS.patchParam() + "&c=" + slug
                 + "&lane=" + l + "&tier=" + t + "&queue=ranked&region=all";
-        // Bewusst ohne Patch-Grenze: Für die Draft-Synergien gelten 12 h Cache (Vorgabe des Nutzers).
+        // Bewusst ohne Patch-Grenze: Für Draft-Synergien und Pairings gelten 12 h Cache (Vorgabe des Nutzers).
         return new Source(key, url, Instant.EPOCH, LolalyticsState::extractTeam);
     }
 

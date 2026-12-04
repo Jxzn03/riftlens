@@ -408,6 +408,32 @@ class WebServerTest {
     }
 
     @Test
+    void pairingsFetchTheTeamValuesOnceForTheMainLane() throws Exception {
+        settings.setLolalyticsEnabled(true);
+        String list = "https://lolalytics.com/lol/tierlist/?tier=emerald_plus&lane=all&patch=30";
+        String team = "https://a1.lolalytics.com/mega/?ep=build-team&v=1&patch=30&c=ahri&lane=middle&tier=emerald_plus"
+                + "&queue=ranked&region=all";
+        fake.respond(list, LolalyticsPages.tierList());
+        fake.respond(team, LolalyticsPages.team(777, 52.69, 1_000_000));
+
+        HttpResponse<String> response = get("/api/stats/pairings/103?period=patch", true);
+        assertEquals(200, response.statusCode(), response.body());
+        JsonNode p = json.readTree(response.body());
+        assertEquals("Mid", p.path("lane").asText(), "ohne Rolle die Hauptlane");
+        assertEquals("jungle", p.path("defaultLane").asText());
+        assertEquals(List.of("top", "jungle", "bottom", "support"),
+                json.convertValue(p.path("lanes").findValues("lane"), new TypeReference<List<String>>() { }));
+        JsonNode top = p.path("lanes").path(0);
+        assertEquals(777, top.path("best").path(0).path("champion").asInt());
+        assertEquals(-0.0033, top.path("best").path(0).path("delta2").asDouble(), 1e-9);
+        assertTrue(top.path("best").path(0).path("duo").isNumber());
+
+        get("/api/stats/pairings/103?role=MIDDLE", true);
+        assertEquals(1, fake.requests().stream().filter(team::equals).count(), "Team-Werte kommen beim zweiten Mal aus dem Cache");
+        assertTrue(fake.requests().stream().noneMatch(u -> u.contains("/build/")), "keine Build-Seite für die Pairings");
+    }
+
+    @Test
     void cachedOnlyReportNeverFetches() throws Exception {
         settings.setLolalyticsEnabled(true);
         String list = "https://lolalytics.com/lol/tierlist/?tier=emerald_plus&lane=all&patch=30";

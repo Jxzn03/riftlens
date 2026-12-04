@@ -25,6 +25,8 @@ import com.leaguetool.data.lolalytics.LolalyticsCoreBuilds;
 import com.leaguetool.data.lolalytics.LolalyticsCounters;
 import com.leaguetool.data.lolalytics.LolalyticsFullTierList;
 import com.leaguetool.data.lolalytics.LolalyticsLateItems;
+import com.leaguetool.data.lolalytics.LolalyticsPairings;
+import com.leaguetool.data.lolalytics.LolalyticsPairs;
 import com.leaguetool.data.lolalytics.LolalyticsRunePages;
 import com.leaguetool.data.wiki.WikiAbility;
 import com.leaguetool.data.wiki.WikiChampionData;
@@ -941,6 +943,42 @@ final class Dto {
     private static List<Map<String, Object>> counterLines(List<LolalyticsCounters.Line> lines) {
         return lines.stream().map(l -> obj("champion", l.champion(), "winRate", l.winRate(), "games", l.games(),
                 "delta1", l.delta1(), "delta2", l.delta2(), "rating", l.rating(), "pick", l.pick())).toList();
+    }
+
+    /**
+     * Pairings eines Champions mit Mitspielern jeder anderen Lane (siehe {@link LolalyticsPairings}).
+     *
+     * @param lane          Lane des Champions
+     * @param championGames Spiele des Champions auf dieser Lane (Mindestspiele wie bei den Ranglisten)
+     */
+    static Map<String, Object> pairings(LolalyticsPairs teammates, String lane, int championGames) {
+        int min = Math.max(LOLALYTICS_MIN_GAMES, (int) Math.ceil(championGames * LOLALYTICS_MIN_SHARE));
+        List<Map<String, Object>> lanes = new ArrayList<>();
+        for (Role role : Role.values()) {
+            String mateLane = LolalyticsClient.lane(role);
+            if (mateLane.equals(lane)) {
+                continue;
+            }
+            LolalyticsPairings p = LolalyticsPairings.of(teammates, lane, mateLane, min);
+            lanes.add(obj("lane", mateLane, "label", role.label(), "damping", p.damping(),
+                    "best", pairingLines(p.best()), "worst", pairingLines(p.worst()), "all", pairingLines(p.all())));
+        }
+        return obj("lane", LANE_LABELS.getOrDefault(lane, lane), "minGames", min, "defaultLane", partnerLane(lane), "lanes", lanes);
+    }
+
+    /** Lane, deren Pairings zuerst gezeigt werden: der engste Partner (Botlane/Support, Mid/Top mit dem Jungle). */
+    static String partnerLane(String lane) {
+        return switch (lane) {
+            case "bottom" -> "support";
+            case "support" -> "bottom";
+            case "jungle" -> "middle";
+            default -> "jungle";
+        };
+    }
+
+    private static List<Map<String, Object>> pairingLines(List<LolalyticsPairings.Line> lines) {
+        return lines.stream().map(l -> obj("champion", l.champion(), "winRate", l.winRate(), "games", l.games(),
+                "delta1", l.delta1(), "delta2", l.delta2(), "synergy", l.synergy(), "duo", l.duo())).toList();
     }
 
     private static <K> StatRanking<K> ranking(List<LolalyticsBuild.Entry> entries, Function<String, K> key, int minGames) {

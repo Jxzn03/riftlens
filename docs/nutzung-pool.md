@@ -1,4 +1,4 @@
-# RiftLens – Stärke, Counters, Blind-Pick und Pool-Analyse
+# RiftLens – Stärke, Counters, Pairings, Blind-Pick und Pool-Analyse
 
 Ergänzt [`nutzung.md`](nutzung.md) (Champions-Tab). Die Ideen hinter Blind-Pick, Pool-Analyse und Bann-Formel stammen
 aus den Artikeln und dem Champion Pool Designer von [Machine LoLing](https://machineloling.com/); gerechnet wird mit den
@@ -21,6 +21,18 @@ höchstens 0,2 % oder keine Spiele haben.
 - Die Bewertung dämpft kleine Stichproben: `Delta 2 × Spiele / (Spiele + k)`. Das `k` hängt von der Lane ab (Top 1400,
   Mid 2000, Jungle, Bot und Support 2800), weil echte Matchup-Effekte auf Top am stärksten streuen. Getestet auf
   getrennten Spielen anderer Rang-Bereiche.
+
+## Pairings
+
+Reiter **Pairings** neben Counters: mit welchen Mitspielern der Champion am häufigsten gewinnt, je Rolle des
+Mitspielers (Standard: Botlane ↔ Support, Jungle → Mid, sonst Jungle). Die Team-Werte lädt das Tool erst, wenn der
+Reiter offen ist (ein Abruf je Champion, Rolle und Rang-Bereich, 12 Stunden Cache wie im Draft, immer 30 Tage).
+
+- „Beste/Schlechteste Pairings“ (je 7) sortieren nach Duo-WR: Erwartung aus der Stärke beider Champions plus der
+  gedämpften Synergie (`Delta 2 × Spiele / (Spiele + k)`).
+- `k` ist für Botlane mit Support 4000 und sonst 15000: Auf getrennten Spielen hielten sich nur die Synergien zwischen
+  Botlane und Support deutlich. Bei den übrigen Rollen zählt vor allem, wie stark der Mitspieler allgemein ist.
+- Advanced Stats: alle Mitspieler mit WR, Duo-WR, Delta 1, Delta 2, Synergie und Spielen, per Klick sortierbar.
 
 ## Blind-Pick
 
