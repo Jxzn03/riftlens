@@ -24,7 +24,10 @@ Mit festgelegtem eigenen Konto zeigt der Draft-Tab deine Bilanz gegen deinen dir
 
 - **Am Platz des Gegners** auf deiner Rolle steht unter dem Namen „Deine Bilanz 5:7“; mit „Show Advanced Tooltips“ nennt der Tooltip deine drei
   häufigsten Champions gegen ihn. Deine Rolle kommt aus dem Client-Abgleich (dein Platz) oder, ohne ihn, aus der unter
-  „Beste Picks“ gewählten Rolle fürs eigene Team.
+  „Beste Picks“ gewählten Rolle fürs eigene Team. Die Bilanz bleibt auch nach allen Picks und nach dem Ende der
+  Champion-Auswahl stehen, solange dein Champion auf dem Brett ist. Das Archiv speichert deine Rolle mit, ein
+  geladener Draft zeigt die Bilanz also wieder an deinem Lane-Gegner. Ist deine Rolle unbekannt (z. B. ältere
+  Einträge ohne gespeicherte Rolle), steht sie an jedem Gegner.
 - **In „Beste Picks“** (nur für dein Team) zeigt jeder Vorschlag „Du 4:1“, deine Bilanz mit diesem Champion gegen den
   Gegner auf seiner Rolle; die Tabelle „Weitere Picks“ hat dafür die sortierbare Spalte „Du“. Ist deine Rolle bekannt,
   gilt das nur für sie.

@@ -50,7 +50,7 @@ const DEFAULTS = {
   tab: 'picks', picker: null, avoidPicker: false, favoritePicker: false, favoritesOnly: false,
   // Sperren eines aus dem Archiv geladenen Serienspiels ({ seriesId, label, game, locked }); null = keine.
   fearlessContext: null, archiveMode: 'drafts',
-  // Aus „Drafts“ geladener Eintrag ({ id, ally, enemy }), dessen Rollen sich überschreiben lassen; null = keiner.
+  // Aus „Drafts“ geladener Eintrag ({ id, ally, enemy, ownRole }), dessen Rollen sich überschreiben lassen; null = keiner.
   loadedDraft: null,
 };
 
@@ -170,8 +170,12 @@ function archiveDraft(key) {
   if (completeDraftKey(view) !== key || store.get().fearless?.active || view.fearlessContext || isSeriesGame(view)) {
     return;
   }
+  // Die eigene Rolle geht mit, damit ein später geladener Draft deine Bilanz am Lane-Gegner zeigt. Den eigenen Platz
+  // kennt nur der bestehende Client-Abgleich (auch bei geschlossenem Tab im Store); es gibt dafür keine eigene Abfrage.
+  const lcu = store.get().lcu;
+  const hints = lcu && lcu.status === 'CHAMP_SELECT' && lcu.champSelect ? lcu.champSelect.ally : [];
   api.post('/api/draft-archive', { ally: view.ally.filter(Boolean), enemy: view.enemy.filter(Boolean), bans: view.bans || [],
-    shownRoles: shownRolesOf(view, shownSlots) })
+    shownRoles: shownRolesOf(view, shownSlots), ownRole: ownRoleOf(view, shownSlots, localChampionOf(view.ally, hints)) })
     .then((outcome) => {
       if (outcome.saved) {
         store.set({ draftArchiveRev: (store.get().draftArchiveRev || 0) + 1 });
@@ -442,7 +446,7 @@ function saveStoredRoles(target, board, setView) {
     });
   }
   return api.put(`/api/draft-archive/${target.id}`, board).then(async (next) => {
-    setView({ loadedDraft: { id: next.entry.id, ally: next.entry.ally, enemy: next.entry.enemy } });
+    setView({ loadedDraft: { id: next.entry.id, ally: next.entry.ally, enemy: next.entry.enemy, ownRole: next.entry.ownRole || null } });
     store.set({ draftArchiveRev: (store.get().draftArchiveRev || 0) + 1 });
     // Gleiche Spiele einer Fearless-Serie haben die Rollen mitbekommen: deren Stand neu holen.
     if (next.seriesUpdated) {
@@ -868,8 +872,9 @@ export function DraftView() {
     return cs ? { ally: cs.ally.map((m) => m), enemy: cs.enemy.map((m) => m) } : { ally: [], enemy: [] };
   }, [client.champSelect]);
   // Eigene Bilanz gegen den Lane-Gegner: am Platz des Gegners und an den Vorschlägen für dein Team.
-  const ownLane = useMemo(() => ownLaneOf(ownMatchups, view, loading ? null : result, hints.ally),
-    [ownMatchups, view.ally, view.enemy, view.side, view.role, loading, result, hints.ally]);
+  const localChampion = localChampionOf(view.ally, hints.ally);
+  const ownLane = useMemo(() => ownLaneOf(ownMatchups, view, loading ? null : result, localChampion),
+    [ownMatchups, view.ally, view.enemy, view.side, view.role, view.loadedDraft, loading, result, localChampion]);
 
   const used = useMemo(() => new Set([...view.ally, ...view.enemy].filter(Boolean).map((s) => s.champion).concat(view.bans)),
     [view.ally, view.enemy, view.bans]);
@@ -1328,8 +1333,9 @@ function TeamColumn({ title, team, slots, result, data, pending, hints = [], own
       const practicing = favorite && practice.has(slot.champion);
       const unusual = favorite && offMeta.has(slot.champion);
       const tagged = avoided || practicing || unusual;
-      // Gegner auf deiner Rolle: deine Bilanz gegen ihn.
-      const laneEnemy = !ally && ownLane && ownLane.role && ownLane.enemyByRole.get(ownLane.role) === slot.champion;
+      // Gegner auf deiner Rolle: deine Bilanz gegen ihn. Ist deine Rolle unbekannt (z. B. geladener Draft ohne
+      // Client-Abgleich, alle Rollen vergeben), steht sie an jedem Gegner.
+      const laneEnemy = !ally && ownLane && (!ownLane.role || ownLane.enemyByRole.get(ownLane.role) === slot.champion);
       return html`<div key=${index} class=${`draft-slot ${favorite ? 'favorite' : ''} ${practicing ? 'practice' : ''} ${unusual ? 'offmeta' : ''} ${avoided ? 'avoid' : ''}`}>
         <button type="button" class="icon-link draft-slot-icon" onClick=${() => openChampion(champion, ally ? 'stats' : 'counters', role)}
           aria-label=${`${champion.name}: ${ally ? 'Match-Statistik' : 'Counters'} öffnen`}
@@ -1752,21 +1758,46 @@ function ownTone(games, wins) {
   return wr >= 0.52 ? 'good' : wr < 0.48 ? 'bad' : '';
 }
 
+/** Zuletzt aus dem Client-Abgleich bekannter eigener Champion (auf Modulebene, übersteht auch einen Tab-Wechsel). */
+let rememberedLocalChampion = null;
+
 /**
- * Kontext für die eigene Bilanz am Brett und an den Vorschlägen, oder null ohne eigenes Konto. Die eigene Rolle kommt
- * aus dem Client-Abgleich (eigener Platz), sonst aus der unter „Beste Picks“ gewählten Rolle fürs eigene Team.
+ * Eigener Champion auf dem Brett laut Client-Abgleich. Nach dem Ende der Champion-Auswahl (Spielstart) fehlt der
+ * eigene Platz in den Hinweisen; dann gilt der zuletzt bekannte, solange er noch im eigenen Team steht. So bleibt die
+ * eigene Bilanz am Lane-Gegner auch nach allen Picks stehen.
  */
-function ownLaneOf(own, view, result, hints) {
+function localChampionOf(ally, hints) {
+  const localIndex = hints.findIndex((h) => h && h.local);
+  if (localIndex >= 0) {
+    rememberedLocalChampion = ally[localIndex]?.champion || null;
+    return rememberedLocalChampion;
+  }
+  return rememberedLocalChampion && ally.some((s) => s && s.champion === rememberedLocalChampion) ? rememberedLocalChampion : null;
+}
+
+/** Feste oder von der Analyse (`slots`) gezeigte Rolle eines Platzes, sonst null. */
+function slotRole(slots, team, slot) {
+  return slot && (slot.role || (slots?.[team] || []).find((s) => s.champion === slot.champion)?.role) || null;
+}
+
+/**
+ * Eigene Rolle in „Dein Team“, oder null: aus dem Client-Abgleich (Platz des eigenen Champions), sonst aus dem geladenen
+ * Archiv-Draft (dort beim Speichern gemerkt), sonst aus der unter „Beste Picks“ gewählten Rolle fürs eigene Team.
+ */
+function ownRoleOf(view, slots, localChampion) {
+  const mySlot = localChampion ? view.ally.find((s) => s && s.champion === localChampion) || null : null;
+  return slotRole(slots, 'ally', mySlot) || view.loadedDraft?.ownRole || (view.side === 'ally' && view.role) || null;
+}
+
+/** Kontext für die eigene Bilanz am Brett und an den Vorschlägen, oder null ohne eigenes Konto (Rolle: `ownRoleOf`). */
+function ownLaneOf(own, view, result, localChampion) {
   if (!own || !own.accounts || own.accounts.length === 0 || !own.matchups) {
     return null;
   }
-  const roleOf = (team, slot) => slot && (slot.role || (result?.slots[team] || []).find((s) => s.champion === slot.champion)?.role) || null;
-  const localIndex = hints.findIndex((h) => h && h.local);
-  const mySlot = localIndex >= 0 ? view.ally[localIndex] : null;
-  const role = roleOf('ally', mySlot) || (view.side === 'ally' && view.role) || null;
+  const role = ownRoleOf(view, result?.slots, localChampion);
   const enemyByRole = new Map();
   view.enemy.forEach((slot) => {
-    const r = roleOf('enemy', slot);
+    const r = slotRole(result?.slots, 'enemy', slot);
     if (r) {
       enemyByRole.set(r, slot.champion);
     }
@@ -2184,7 +2215,8 @@ function Archive({ data, view, setView }) {
 
   const load = (entry, without) => {
     // Gemerkt, damit spätere Rollen-Änderungen diesen Eintrag überschreiben können (nur bei gleichen Champions).
-    const loadedDraft = { id: entry.id, ally: entry.ally, enemy: entry.enemy };
+    // Die beim Speichern gemerkte eigene Rolle zeigt deine Bilanz am Lane-Gegner (`ownRoleOf`).
+    const loadedDraft = { id: entry.id, ally: entry.ally, enemy: entry.enemy, ownRole: entry.ownRole || null };
     // Ein Spiel einer Fearless-Serie (gleiche zehn Champions) lädt wie unter „Fearless“ mit den Sperren der Spiele davor.
     const match = matchOf(entry);
     if (match) {

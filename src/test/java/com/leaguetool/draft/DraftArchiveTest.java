@@ -423,4 +423,24 @@ class DraftArchiveTest {
         assertEquals(1, archive.replaceMatching(before, after, java.util.Map.of()));
         assertEquals(FearlessSeries.Result.LOSS, archive().entries(LIMIT).get(0).result());
     }
+
+    @Test
+    void ownRoleIsStoredAndSurvivesChangesButNotSwappedSides() throws IOException {
+        DraftArchive archive = archive();
+        String id = archive.record(numbered(0), "", java.util.Map.of(), Role.JUNGLE, LIMIT).entry().id();
+        assertEquals(Role.JUNGLE, archive().entries(LIMIT).get(0).ownRole(), "Übersteht einen Neustart");
+
+        // Ohne eigene Rolle kein Feld: alte Dateien bleiben lesbar und gleich.
+        archive.record(numbered(20), "", LIMIT);
+        assertNull(archive().entries(LIMIT).get(0).ownRole());
+        assertEquals(1, Files.readString(file()).split("ownRole", -1).length - 1);
+
+        assertEquals(Role.JUNGLE, archive.updateResult(id, FearlessSeries.Result.WIN).ownRole(), "Ergebnis ändern lässt sie");
+        List<Slot> ally = List.of(new Slot(1, Role.TOP), new Slot(2, null), new Slot(3, null), new Slot(4, null), new Slot(5, null));
+        assertEquals(Role.JUNGLE, archive.updateRoles(id, ally, numbered(0).enemy()).ownRole(), "Rollen ändern lässt sie");
+
+        // Vertauschte Seiten: Die eigene Rolle gehörte zum anderen Team und wird unbekannt.
+        archive.replaceMatching(draft(6, 7, 8, 9, 10, 1, 2, 3, 4, 5), draft(6, 7, 8, 9, 10, 31, 2, 3, 4, 5), java.util.Map.of());
+        assertNull(archive().entries(LIMIT).stream().filter(e -> e.id().equals(id)).findFirst().orElseThrow().ownRole());
+    }
 }

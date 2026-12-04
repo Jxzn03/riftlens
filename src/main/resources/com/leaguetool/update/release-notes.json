@@ -1,5 +1,25 @@
 [
   {
+    "version": "2.4.6",
+    "date": "2026-12-04",
+    "title": "Draft: Eigene Bilanz zuverlässiger",
+    "sections": [
+      {
+        "kind": "improved",
+        "items": [
+          "Draft-Archiv: Gespeicherte Drafts merken sich die eigene Rolle und zeigen die eigene Bilanz beim Laden am richtigen Gegner",
+          "Draft: Ohne bekannte eigene Rolle steht die eigene Bilanz an jedem Gegner"
+        ]
+      },
+      {
+        "kind": "fixed",
+        "items": [
+          "Draft: Die eigene Bilanz am Lane-Gegner bleibt nach Ende der Champion-Auswahl erhalten"
+        ]
+      }
+    ]
+  },
+  {
     "version": "2.4.5",
     "date": "2026-12-03",
     "title": "Summoner: Aufgeräumte Kontenliste",

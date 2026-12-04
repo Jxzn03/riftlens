@@ -69,15 +69,20 @@ public final class DraftArchive {
      * @param shownRoles Champion → Rolle, die das Brett beim Speichern automatisch zeigte (keine feste Rolle; nur zum
      *                   Ordnen Top bis Support, siehe {@link RoleOrder}); nur für Champions ohne feste Rolle
      * @param result     Ergebnis aus Sicht von „Dein Team“, von Hand eingetragen; {@code null} = offen
+     * @param ownRole    die eigene Rolle in „Dein Team“ beim Speichern (für die eigene Bilanz am Lane-Gegner); {@code null} = unbekannt
      */
-    public record Entry(String id, Instant savedAt, String patch, Draft draft, Map<Integer, Role> shownRoles, Result result) {
+    public record Entry(String id, Instant savedAt, String patch, Draft draft, Map<Integer, Role> shownRoles, Result result, Role ownRole) {
 
         public Entry {
             shownRoles = openShown(draft, shownRoles);
         }
 
+        public Entry(String id, Instant savedAt, String patch, Draft draft, Map<Integer, Role> shownRoles, Result result) {
+            this(id, savedAt, patch, draft, shownRoles, result, null);
+        }
+
         public Entry(String id, Instant savedAt, String patch, Draft draft, Map<Integer, Role> shownRoles) {
-            this(id, savedAt, patch, draft, shownRoles, null);
+            this(id, savedAt, patch, draft, shownRoles, null, null);
         }
     }
 
@@ -147,6 +152,16 @@ public final class DraftArchive {
      * @throws IllegalArgumentException wenn der Draft nicht vollständig ist
      */
     public synchronized Outcome record(Draft draft, String patch, Map<Integer, Role> shownRoles, int limit) throws IOException {
+        return record(draft, patch, shownRoles, null, limit);
+    }
+
+    /**
+     * Wie {@link #record(Draft, String, Map, int)}, dazu die eigene Rolle in „Dein Team“.
+     *
+     * @param ownRole eigene Rolle beim Aufnehmen, siehe {@link Entry}; {@code null} = unbekannt
+     */
+    public synchronized Outcome record(Draft draft, String patch, Map<Integer, Role> shownRoles, Role ownRole, int limit)
+            throws IOException {
         if (!draft.complete()) {
             throw new IllegalArgumentException("Nur vollständige Drafts werden archiviert.");
         }
@@ -163,7 +178,7 @@ public final class DraftArchive {
         if (closest != null && fewest < MIN_CHANGES) {
             return new Outcome(false, closest, fewest);
         }
-        Entry entry = new Entry(UUID.randomUUID().toString(), clock.instant(), patch == null ? "" : patch, draft, shownRoles);
+        Entry entry = new Entry(UUID.randomUUID().toString(), clock.instant(), patch == null ? "" : patch, draft, shownRoles, null, ownRole);
         List<Entry> updated = new ArrayList<>();
         updated.add(entry);
         updated.addAll(visible);
@@ -189,7 +204,8 @@ public final class DraftArchive {
         for (int i = 0; i < all.size(); i++) {
             Entry entry = all.get(i);
             if (entry.id().equals(id)) {
-                Entry updated = new Entry(entry.id(), entry.savedAt(), entry.patch(), withRoles(entry.draft(), ally, enemy), shownRoles, entry.result());
+                Entry updated = new Entry(entry.id(), entry.savedAt(), entry.patch(), withRoles(entry.draft(), ally, enemy), shownRoles, entry.result(),
+                        entry.ownRole());
                 all.set(i, updated);
                 write(all, trash);
                 return updated;
@@ -223,7 +239,7 @@ public final class DraftArchive {
             Draft updated = sameSides ? withRoles(entry.draft(), changed.ally(), changed.enemy())
                     : withRoles(entry.draft(), changed.enemy(), changed.ally());
             if (!updated.equals(entry.draft())) {
-                all.set(i, new Entry(entry.id(), entry.savedAt(), entry.patch(), updated, shownRoles, entry.result()));
+                all.set(i, new Entry(entry.id(), entry.savedAt(), entry.patch(), updated, shownRoles, entry.result(), entry.ownRole()));
                 count++;
             }
         }
@@ -246,8 +262,10 @@ public final class DraftArchive {
             Entry entry = all.get(i);
             if (changes(entry.draft(), before) == 0 && !(entry.draft().equals(after) && entry.shownRoles().equals(shownRoles))) {
                 // Liegt der Eintrag mit vertauschten Seiten vor, gilt sein Ergebnis für das andere Team: mit umdrehen.
-                Result result = sameChampions(entry.draft().ally(), before.ally()) ? entry.result() : flip(entry.result());
-                all.set(i, new Entry(entry.id(), entry.savedAt(), entry.patch(), after, shownRoles, result));
+                // Die eigene Rolle gehört dann ebenso zum anderen Team: unbekannt.
+                boolean sameSides = sameChampions(entry.draft().ally(), before.ally());
+                Result result = sameSides ? entry.result() : flip(entry.result());
+                all.set(i, new Entry(entry.id(), entry.savedAt(), entry.patch(), after, shownRoles, result, sameSides ? entry.ownRole() : null));
                 count++;
             }
         }
@@ -298,7 +316,7 @@ public final class DraftArchive {
         for (int i = 0; i < all.size(); i++) {
             Entry entry = all.get(i);
             if (entry.id().equals(id)) {
-                Entry updated = new Entry(entry.id(), entry.savedAt(), entry.patch(), entry.draft(), entry.shownRoles(), result);
+                Entry updated = new Entry(entry.id(), entry.savedAt(), entry.patch(), entry.draft(), entry.shownRoles(), result, entry.ownRole());
                 if (!updated.equals(entry)) {
                     all.set(i, updated);
                     write(all, trash);
@@ -544,7 +562,19 @@ public final class DraftArchive {
         if (entry.result() != null) {
             node.put("result", entry.result().name());
         }
+        if (entry.ownRole() != null) {
+            node.put("ownRole", entry.ownRole().name());
+        }
         return node;
+    }
+
+    /** Eine gespeicherte Rolle; unbekannt oder fehlend → {@code null}, der Eintrag bleibt dann trotzdem lesbar. */
+    private static Role role(JsonNode node) {
+        try {
+            return node.isTextual() ? Role.valueOf(node.asText()) : null;
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     /** Ein Eintrag aus der Datei; {@code null}, wenn er unvollständig oder beschädigt ist. */
@@ -556,8 +586,9 @@ public final class DraftArchive {
                 return null;
             }
             JsonNode result = node.path("result");
+            JsonNode ownRole = node.path("ownRole");
             return new Entry(id, Instant.parse(node.path("savedAt").asText()), node.path("patch").asText(""), draft, DraftJson.readShownRoles(node),
-                    result.isTextual() ? Result.valueOf(result.asText()) : null);
+                    result.isTextual() ? Result.valueOf(result.asText()) : null, role(ownRole));
         } catch (RuntimeException e) {
             return null;
         }

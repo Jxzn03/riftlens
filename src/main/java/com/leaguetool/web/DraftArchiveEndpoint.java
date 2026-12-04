@@ -8,6 +8,7 @@ import com.leaguetool.draft.DraftArchive.Entry;
 import com.leaguetool.draft.FearlessSeries.Result;
 import com.leaguetool.draft.RoleOrder;
 import com.leaguetool.draft.RolePredictor.Slot;
+import com.leaguetool.model.Role;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -18,7 +19,7 @@ import java.util.Map;
  * {@code GET /api/draft-archive} listet die archivierten Drafts, {@code POST /api/draft-archive} nimmt einen
  * vollständigen Draft vom Brett auf (wenn er neu genug ist), {@code DELETE /api/draft-archive/<id>} entfernt einen.
  *
- * <p>Nur lokal: Die Daten kommen ausschließlich vom Draft-Brett (Champions, feste Rollen, Bans) und liegen in
+ * <p>Nur lokal: Die Daten kommen ausschließlich vom Draft-Brett (Champions, feste Rollen, Bans, die eigene Rolle) und liegen in
  * {@code draft-archive.json} im Nutzerordner. Es gibt dafür keine Abfrage beim League-Client, bei Riot oder Lolalytics.
  */
 final class DraftArchiveEndpoint {
@@ -58,8 +59,11 @@ final class DraftArchiveEndpoint {
     Object record(JsonNode body) throws IOException {
         GameData data = ctx.awaitData();
         Draft board = DraftEndpoint.board(body, data, "Nur vollständige Drafts werden archiviert.");
+        // Eigene Rolle in „Dein Team“ (optional): nur eine Rolle, kein Name und keine ID aus dem Client.
+        String ownRole = body.path("ownRole").asText("");
         DraftArchive.Outcome outcome = archive.record(board, data.patch(),
-                FearlessEndpoint.shownRoles(body.path("shownRoles"), board.ally(), board.enemy()), ctx.settings().draftArchiveLimit());
+                FearlessEndpoint.shownRoles(body.path("shownRoles"), board.ally(), board.enemy()),
+                ownRole.isEmpty() ? null : Input.enumValue(Role.class, ownRole, "Ungültige Rolle"), ctx.settings().draftArchiveLimit());
         return Dto.obj("saved", outcome.saved(), "changes", outcome.changes(), "minChanges", DraftArchive.MIN_CHANGES,
                 "entry", entry(outcome.entry()));
     }
@@ -147,6 +151,7 @@ final class DraftArchiveEndpoint {
         Draft draft = RoleOrder.sort(entry.draft(), entry.shownRoles());
         return Dto.obj("id", entry.id(), "savedAt", entry.savedAt().toString(), "patch", entry.patch(),
                 "ally", DraftEndpoint.slotsJson(draft.ally()), "enemy", DraftEndpoint.slotsJson(draft.enemy()), "bans", draft.bans(),
-                "result", entry.result() == null ? null : entry.result().name());
+                "result", entry.result() == null ? null : entry.result().name(),
+                "ownRole", entry.ownRole() == null ? null : entry.ownRole().name());
     }
 }
