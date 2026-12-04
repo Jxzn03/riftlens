@@ -54,8 +54,10 @@ Es folgt [DraftGap](https://github.com/vigovlugt/draftgap) (MIT-Lizenz): Winrate
 Synergien (Duos) und Matchups addieren sich. Kleine Stichproben werden zur Erwartung hin geglättet. Abweichungen:
 
 - Die Glättung richtet sich je Rollenpaar nach der gemessenen Streuung echter Effekte. Lane-Matchups und das
-  Botlane-Duo zählen schon bei wenigen Spielen, Duos über die Map erst bei sehr vielen. Einen Regler „Risiko“
-  gibt es nicht: Messungen zeigten, dass jede andere Stärke der Glättung die Schätzung verschlechtert.
+  Botlane-Duo zählen schon bei wenigen Spielen, Duos über die Map erst bei sehr vielen. Außer bei den
+  Lane-Matchups Top und Mid wird zusätzlich stärker geglättet, weil sich Effekte nur zum Teil auf andere Spiele
+  übertragen (getestet auf getrennten Spielen anderer Rang-Bereiche). Einen Regler „Risiko“ gibt es nicht:
+  Messungen zeigten, dass eine pauschal andere Stärke der Glättung die Schätzung verschlechtert.
 - Die Champion-Winrate wird auch bei „30 Tage“ zum Durchschnitt hin geglättet. Bei „letzter Patch“ wird sie so stark
   zum 30-Tage-Wert gezogen, wie sich Champions zwischen Patches tatsächlich verschieben (aus den Daten geschätzt).
 

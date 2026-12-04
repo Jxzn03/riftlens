@@ -282,8 +282,34 @@ public final class DraftPriors {
         return spread != null ? spread.rating() : DEFAULT_CHAMPION_SPREAD;
     }
 
+    /** Prior-Spiele einer Paarung: aus der Streuung innerhalb des Rang-Bereichs, mal {@link #transfer}. */
     public double pairPriorGames(Kind kind, Role a, Role b, double expectedWinRate) {
-        return priorGames(pairSpread(kind, a, b), expectedWinRate);
+        return priorGames(pairSpread(kind, a, b), expectedWinRate) * transfer(kind, a, b);
+    }
+
+    /**
+     * Übertragungsfaktor der Prior-Spiele je Beziehung. Die Streuung schätzt den Effekt innerhalb des Rang-Bereichs der
+     * Daten; auf andere Spiele (Nachbar-Rang, spätere Spiele) überträgt er sich nur zum Teil. Auf disjunkten Spielen
+     * (Training Emerald+, Test alle bzw. Platin+ minus Emerald+) sagt die stärkere Glättung den Überschuss einer Paarung
+     * besser voraus: Lane-Matchups Top/Mid passen schon, Jungle ×2, Bot/Support-Lane ×4, übrige Matchups ×2,5, Duo
+     * Botlane/Support ×4, übrige Duos ×3. Gemessen 04.12.2026, siehe {@code docs/draft.md}.
+     */
+    static double transfer(Kind kind, Role a, Role b) {
+        if (kind == Kind.DUO) {
+            return isBotlane(a, b) ? 4 : 3;
+        }
+        if (a == b) {
+            return switch (a) {
+                case TOP, MIDDLE -> 1;
+                case JUNGLE -> 2;
+                case BOTTOM, UTILITY -> 4;
+            };
+        }
+        return 2.5;
+    }
+
+    private static boolean isBotlane(Role a, Role b) {
+        return a == Role.BOTTOM && b == Role.UTILITY || a == Role.UTILITY && b == Role.BOTTOM;
     }
 
     public double championPriorGames(Role role) {

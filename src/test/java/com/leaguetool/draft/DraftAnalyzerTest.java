@@ -234,7 +234,8 @@ class DraftAnalyzerTest {
         base.put(B_TOP, stat(AVERAGE, 50_000));
         synergies.put(A_MID, Map.of(B_TOP, stat(0.60, 10_000)));
         Result result = analyzer().analyze(Map.of(Role.MIDDLE, A, Role.TOP, B), Map.of());
-        assertTrue(result.duoRating() > 20, "Duo: " + result.duoRating());
+        // Top + Mid: 10.000 Spiele werden mit rund 25.000 Prior-Spielen stark gedämpft (Übertragungsfaktor 3).
+        assertTrue(result.duoRating() > 10, "Duo: " + result.duoRating());
         assertTrue(result.winRate() > 0.5);
     }
 

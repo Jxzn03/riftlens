@@ -32,9 +32,23 @@ class DraftPriorsTest {
         double lane = priors.pairPriorGames(Kind.MATCHUP, Role.MIDDLE, Role.MIDDLE, 0.5);
         double botlane = priors.pairPriorGames(Kind.DUO, Role.BOTTOM, Role.UTILITY, 0.5);
         double topMid = priors.pairPriorGames(Kind.DUO, Role.TOP, Role.MIDDLE, 0.5);
-        assertTrue(lane < 1000 && botlane < 1500, lane + " / " + botlane);
-        assertTrue(topMid > 5 * botlane, "Botlane-Duo " + botlane + " gegenüber Top+Mid " + topMid);
+        assertTrue(lane < 1000 && botlane < 6000, lane + " / " + botlane);
+        assertTrue(topMid > 4 * botlane, "Botlane-Duo " + botlane + " gegenüber Top+Mid " + topMid);
         assertTrue(topMid > 10 * lane, "Top und Mid im selben Team wirken kaum aufeinander: " + topMid);
+    }
+
+    @Test
+    void transferSmoothsEverythingExceptTopAndMidLaneMatchupsMore() {
+        assertEquals(1, DraftPriors.transfer(Kind.MATCHUP, Role.TOP, Role.TOP));
+        assertEquals(1, DraftPriors.transfer(Kind.MATCHUP, Role.MIDDLE, Role.MIDDLE));
+        assertEquals(2, DraftPriors.transfer(Kind.MATCHUP, Role.JUNGLE, Role.JUNGLE));
+        assertEquals(4, DraftPriors.transfer(Kind.MATCHUP, Role.UTILITY, Role.UTILITY));
+        assertEquals(2.5, DraftPriors.transfer(Kind.MATCHUP, Role.BOTTOM, Role.UTILITY));
+        assertEquals(4, DraftPriors.transfer(Kind.DUO, Role.UTILITY, Role.BOTTOM));
+        assertEquals(3, DraftPriors.transfer(Kind.DUO, Role.TOP, Role.JUNGLE));
+        DraftPriors priors = DraftPriors.defaults(AVERAGE);
+        assertEquals(4 * DraftPriors.priorGames(DraftPriors.defaultSpread(Kind.DUO, Role.BOTTOM, Role.UTILITY), 0.5),
+                priors.pairPriorGames(Kind.DUO, Role.UTILITY, Role.BOTTOM, 0.5), 1e-9);
     }
 
     @Test
@@ -142,7 +156,7 @@ class DraftPriorsTest {
                     double expected = observations == null ? DraftPriors.defaultSpread(kind, a, b)
                             : DraftPriors.pooled(observations, DraftPriors.defaultSpread(kind, a, b), DraftPriors.DEFAULT_PAIR_WEIGHT).rating();
                     assertEquals(expected, priors.pairSpread(kind, a, b), 0.0, kind + " " + a + "/" + b);
-                    assertEquals(DraftPriors.priorGames(expected, 0.53), priors.pairPriorGames(kind, a, b, 0.53), 0.0);
+                    assertEquals(DraftPriors.priorGames(expected, 0.53) * DraftPriors.transfer(kind, a, b), priors.pairPriorGames(kind, a, b, 0.53), 0.0);
                     compared++;
                 }
             }
