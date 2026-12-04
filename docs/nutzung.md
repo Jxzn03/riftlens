@@ -56,7 +56,7 @@ Champion-Seite Builds, Runen, Spells und Skill-Reihenfolgen. Der Core-Build enth
 
 **Rolle je Champion:** Über den Reitern der Vorschau wählst du die Rolle des Champions. **Auto** nimmt den
 Rollenfilter und ohne Filter die häufigste Rolle. Eine andere Rolle lädt ihre Daten erst bei Auswahl und gilt für
-Match-Statistik, Counters und Pairings. Die Wahl bleibt je Champion gespeichert.
+Match-Statistik, Counters und Pairing. Die Wahl bleibt je Champion gespeichert.
 
 **Abrufregeln:** höchstens ein Abruf alle 2 Sekunden, 12 Stunden Cache, nur für privaten Eigengebrauch. Ältere
 30-Tage-Statistik erscheint sofort und wird im Hintergrund einmal erneuert (wie im Draft); „Letzter Patch“ wird nach
@@ -91,7 +91,7 @@ Ablauf frisch geholt. Abrufe, auf die du wartest, haben dabei Vorrang.
   (z. B. „⌀ Min. 29“). Späte Items haben hohe Winrates vor allem, weil sie erst in gut laufenden Spielen gekauft
   werden.
 - Einträge mit einer Winrate unter 48,5 % sind leicht ausgegraut, bei hoher Pickrate (ab 15 %) nur schwach.
-- Spalte „Stärke“, Counters, Pairings, Blind-Pick und Pool-Analyse der Favoriten: [`nutzung-pool.md`](nutzung-pool.md).
+- Spalte „Stärke“, Counters, Pairing, Blind-Pick und Pool-Analyse der Favoriten: [`nutzung-pool.md`](nutzung-pool.md).
 - Grün oder Rot bei Winrates: mindestens 1 Punkt über bzw. mehr als 1 Punkt unter dem Durchschnitt des gewählten
   Datensatzes.
 

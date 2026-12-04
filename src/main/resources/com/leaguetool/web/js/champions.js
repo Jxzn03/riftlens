@@ -18,7 +18,7 @@ const DETAIL_TABS = [
   { value: 'overview', label: 'Übersicht' },
   { value: 'stats', label: 'Match-Statistik', tip: 'Build, Runen, Skills und Spells laut Lolalytics' },
   { value: 'counters', label: 'Counters', tip: 'Beste und schlechteste Picks gegen diesen Champion und Advanced Stats (Delta-Werte), aus Sicht des Gegners' },
-  { value: 'pairings', label: 'Pairings', tip: 'Beste und schlechteste Mitspieler je Rolle (Duo-WR mit Synergie) und Advanced Stats; lädt die Team-Werte von Lolalytics erst beim Öffnen' },];
+  { value: 'pairings', label: 'Pairing', tip: 'Beste und schlechteste Mitspieler je Rolle (Duo-WR mit Synergie) und Advanced Stats; lädt die Team-Werte von Lolalytics erst beim Öffnen' },];
 /** Nachkommastellen der Winrates auf der Champions-Seite. */
 const WR_DECIMALS = 2;
 
@@ -416,7 +416,7 @@ function ChampionRoleSelect({ champion, roleState, report }) {
   const filterLabel = roles.find((r) => r.value === role)?.label;
   const autoLane = !chosen && report.data && report.data.counters ? report.data.counters.lane : null;
   const autoLabel = chosen ? 'Auto' : `Auto${autoLane ? ` (${autoLane})` : filterLabel ? ` (${filterLabel})` : ''}`;
-  return html`<div class="champion-role" data-tip=${advancedTips ? `Rolle von ${champion.name} für Match-Statistik, Counters, Pairings und Fähigkeiten. Auto: Rollenfilter, sonst die häufigste Rolle. Eine andere Rolle lädt ihre Daten erst bei Auswahl.` : undefined}>
+  return html`<div class="champion-role" data-tip=${advancedTips ? `Rolle von ${champion.name} für Match-Statistik, Counters, Pairing und Fähigkeiten. Auto: Rollenfilter, sonst die häufigste Rolle. Eine andere Rolle lädt ihre Daten erst bei Auswahl.` : undefined}>
     <${Segmented} label=${`Rolle von ${champion.name}`} value=${chosen} onChange=${setRole}
       options=${[{ value: '', label: autoLabel }, ...roles]} />
   </div>`;
@@ -794,11 +794,11 @@ function PairingsTab({ champion, role, data }) {
   const p = pairings.data;
   let content;
   if (!p) {
-    content = html`<${Card} title="Pairings">${pairings.error
-      ? html`<${ErrorNote} prefix="Pairings nicht verfügbar" error=${pairings.error} />` : html`<${Skeleton} lines=${6} />`}<//>`;
+    content = html`<${Card} title="Pairing">${pairings.error
+      ? html`<${ErrorNote} prefix="Pairing nicht verfügbar" error=${pairings.error} />` : html`<${Skeleton} lines=${6} />`}<//>`;
   } else {
     const mate = p.lanes.find((l) => l.lane === view.mateLane) || p.lanes.find((l) => l.lane === p.defaultLane) || p.lanes[0];
-    content = html`<${Card} title=${`Pairings von ${champion.name}`}
+    content = html`<${Card} title=${`Pairing von ${champion.name}`}
       aside=${html`<span class="muted">${sourceLabel} ·${champion.name} ${p.lane} · ab ${number(p.minGames)} Spielen</span>`}>
       <div class="pairing-lanes">
         <${Segmented} label="Rolle des Mitspielers" value=${mate.lane} onChange=${(lane) => setView({ mateLane: lane })}
