@@ -46,4 +46,30 @@ class AppWindowTest {
                 AppWindow.placementArgs(window("{\"maximized\":false,\"x\":0,\"y\":0,\"width\":200,\"height\":100}"), ANYWHERE));
         assertEquals(List.of("--start-maximized"), AppWindow.placementArgs(window("\"kaputt\""), ANYWHERE));
     }
+
+    @Test
+    void trimProfileRemovesDownloadedComponentsButKeepsTheProfile(@org.junit.jupiter.api.io.TempDir java.nio.file.Path profile)
+            throws Exception {
+        java.nio.file.Files.createDirectories(profile.resolve("component_crx_cache/x"));
+        java.nio.file.Files.writeString(profile.resolve("component_crx_cache/x/a.crx"), "crx");
+        java.nio.file.Files.createDirectories(profile.resolve("Default"));
+        java.nio.file.Files.writeString(profile.resolve("Default/Preferences"), "{}");
+        java.nio.file.Files.writeString(profile.resolve("lockfile"), "");
+
+        org.junit.jupiter.api.Assertions.assertTrue(AppWindow.trimProfile(profile));
+
+        org.junit.jupiter.api.Assertions.assertFalse(java.nio.file.Files.exists(profile.resolve("component_crx_cache")));
+        org.junit.jupiter.api.Assertions.assertTrue(java.nio.file.Files.exists(profile.resolve("Default/Preferences")));
+    }
+
+    @Test
+    void trimProfileLeavesAProfileInUseAlone(@org.junit.jupiter.api.io.TempDir java.nio.file.Path profile) throws Exception {
+        java.nio.file.Files.createDirectories(profile.resolve("component_crx_cache"));
+        // Wie Chromium unter Windows: lockfile ist offen und lässt sich nicht löschen (java.io teilt kein Löschrecht).
+        try (var lock = new java.io.FileOutputStream(profile.resolve("lockfile").toFile())) {
+            org.junit.jupiter.api.Assumptions.assumeTrue(System.getProperty("os.name", "").startsWith("Windows"));
+            org.junit.jupiter.api.Assertions.assertFalse(AppWindow.trimProfile(profile));
+        }
+        org.junit.jupiter.api.Assertions.assertTrue(java.nio.file.Files.exists(profile.resolve("component_crx_cache")));
+    }
 }

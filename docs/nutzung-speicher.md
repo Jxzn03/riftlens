@@ -1,0 +1,23 @@
+# RiftLens – Speicherplatz und Cache-Grenzen
+
+Kein Cache wächst unbegrenzt. Beim Programmstart (und nach jeder Summoner-Abfrage) räumt RiftLens im Hintergrund auf:
+Es bleiben die zuletzt geschriebenen bzw. zuletzt benutzten Einträge, ältere werden gelöscht und bei Bedarf neu geladen.
+Speicherorte: [`konfiguration.md`](konfiguration.md).
+
+| Ordner unter `~/.leaguetool/` | Grenze |
+|---|---|
+| `cache/<patch>/…` | aktueller Patch, neuere und ein älterer als Rückfall ohne Netz |
+| `cache/_global/riot/participants/` | 5000 Matches oder 15 MB (je Match rund 2 KB, auf der Platte 4 KB); zuletzt aufgeklappte bleiben zuerst |
+| `cache/_global/riot/history/` | 40 Spieler oder 40 MB, je Spieler höchstens 1200 Matches; zuletzt abgefragte bleiben zuerst, eigene Konten immer |
+| `cache/_global/riot/ids.json` | eine Datei, höchstens 300 Riot-IDs mit PUUID (für die Anzeige aus dem Cache im Rate-Limit); älteste fallen zuerst heraus |
+| `cache/_global/riot/match/` | 2000 Dateien oder 20 MB (früherer Cache, wird nicht mehr beschrieben) |
+| `cache/_global/lolalytics/` | höchstens 30 Tage alt, dazu 3000 Einträge oder 150 MB |
+| `cache/_global/img/` | 400 Bilder oder 60 MB (Runen, Splash-Arts) |
+| `cache/_global/wiki/` | 500 Dateien oder 60 MB |
+| `modern-ui/browser-profile/` | Browser-Cache des App-Fensters höchstens 50 MB; nachgeladene Browser-Komponenten (z. B. Shopping, Wallet) werden nicht mehr geladen und beim Start entfernt, solange kein App-Fenster offen ist |
+
+Die übrigen Dateien (Einstellungen, Patch-Liste, Abgleichsstände) haben eine feste Größe und werden nur überschrieben;
+Draft-Archiv und Fearless-Serien begrenzt ihre Einstellung in den Optionen.
+
+**Beispiel:** Ein Spieler mit 1000 abgefragten Matches belegt etwa 0,3 MB Historie und rund 2 MB Teilnehmer
+(auf der Platte etwa 4 MB, weil Windows je Datei mindestens 4 KB belegt).

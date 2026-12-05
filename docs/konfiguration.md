@@ -33,9 +33,12 @@ stammen. Dabei wird nichts abgerufen.
 | `cache/_global/lolalytics/…` | Lolalytics-Abrufe (12 h frisch, Statistiken höchstens bis zum Patchwechsel, sonst Netz mit Cache-Fallback; Einträge über 30 Tage werden gelöscht) |
 | `cache/_global/rune-effects/` | Stand und Verlauf der automatisch abgeglichenen Runen- und Shard-Werte |
 | `cache/_global/riot/history/…` | Match-Historie je Spieler (gzip, Summoner-Tab) |
+| `cache/_global/riot/participants/…` | Alle Teilnehmer je Match (gzip, zum Aufklappen im Summoner-Tab) |
 | `cache/_global/riot/match/…` | Früherer Match-Cache; wird nur noch gelesen und in die Historie übernommen |
 | `cache/_global/item-passives/` | Stand und Verlauf der automatischen Item-Passiv-Updates |
 | `modern-ui/` | UI-Zustand (`ui-state.json`, u. a. Favoriten und Marvins-Liste des Draft-Tabs) und Browserprofil |
+
+Grenzen je Ordner (kein Cache wächst unbegrenzt): [`nutzung-speicher.md`](nutzung-speicher.md).
 | `draft-archive.json` | Draft-Archiv (nur Champions, Rollen, Bans; Anzahl in den Einstellungen) |
 | `update/` | Automatisches Update: `update.log`, Updater-Skript mit Auftrag (`update-params.json`), Sperrdatei; Download und entpackte Version nur während eines Updates |
 

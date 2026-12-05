@@ -182,4 +182,57 @@ class FileCacheTest {
         assertThrows(IllegalArgumentException.class, () -> cache.pathFor("..", "x"));
         assertTrue(cache.pathFor("16.22.1", "img/champion/Ahri.png").startsWith(tmp.toAbsolutePath().normalize()));
     }
+
+    /** Schreibt einen Eintrag mit festem Änderungszeitpunkt (Sekunden nach {@code base}). */
+    private static void write(FileCache cache, String key, int bytes, java.time.Instant base, int seconds) throws IOException {
+        Path p = cache.writeBytes(FileCache.GLOBAL, key, new byte[bytes]);
+        Files.setLastModifiedTime(p, java.nio.file.attribute.FileTime.from(base.plusSeconds(seconds)));
+    }
+
+    @Test
+    void pruneKeepsNewestWithinCountSizeAndAge() throws IOException {
+        FileCache cache = new FileCache(tmp);
+        java.time.Instant base = java.time.Instant.parse("2026-12-01T00:00:00Z");
+        write(cache, "riot/participants/A.json.gz", 10, base, 1);
+        write(cache, "riot/participants/B.json.gz", 10, base, 2);
+        write(cache, "riot/participants/sub/C.json.gz", 10, base, 3);
+        write(cache, "riot/participants/D.json.gz", 10, base, 4);
+        write(cache, "riot/history/X.json.gz", 10, base, 0);
+        Files.writeString(cache.pathFor(FileCache.GLOBAL, "riot/participants/E.json.gz123.tmp"), "laufend");
+
+        int removed = cache.prune(FileCache.GLOBAL, new FileCache.Limit("riot/participants", 2, 1000, null), base, k -> false);
+
+        assertEquals(2, removed);
+        assertTrue(cache.contains(FileCache.GLOBAL, "riot/participants/D.json.gz"));
+        assertTrue(cache.contains(FileCache.GLOBAL, "riot/participants/sub/C.json.gz"), "Unterordner zählen mit");
+        assertFalse(cache.contains(FileCache.GLOBAL, "riot/participants/A.json.gz"));
+        assertTrue(cache.contains(FileCache.GLOBAL, "riot/participants/E.json.gz123.tmp"), "laufendes Schreiben bleibt");
+        assertTrue(cache.contains(FileCache.GLOBAL, "riot/history/X.json.gz"), "andere Ordner bleiben");
+
+        cache.prune(FileCache.GLOBAL, new FileCache.Limit("riot/participants", 10, 15, null), base, k -> false);
+        assertTrue(cache.contains(FileCache.GLOBAL, "riot/participants/D.json.gz"));
+        assertFalse(cache.contains(FileCache.GLOBAL, "riot/participants/sub/C.json.gz"), "Größengrenze");
+
+        cache.prune(FileCache.GLOBAL, new FileCache.Limit("riot", 10, 1000, Duration.ofSeconds(2)), base.plusSeconds(3), k -> false);
+        assertTrue(cache.contains(FileCache.GLOBAL, "riot/participants/D.json.gz"));
+        assertFalse(cache.contains(FileCache.GLOBAL, "riot/history/X.json.gz"), "Altersgrenze");
+    }
+
+    @Test
+    void pruneSkipsProtectedEntriesAndTouchRanksFirst() throws IOException {
+        FileCache cache = new FileCache(tmp);
+        java.time.Instant base = java.time.Instant.parse("2026-12-01T00:00:00Z");
+        write(cache, "riot/history/own.json.gz", 10, base, 1);
+        write(cache, "riot/history/old.json.gz", 10, base, 2);
+        write(cache, "riot/history/new.json.gz", 10, base, 3);
+        cache.touch(FileCache.GLOBAL, "riot/history/old.json.gz");
+
+        cache.prune(FileCache.GLOBAL, new FileCache.Limit("riot/history", 1, 1000, null), base,
+                "riot/history/own.json.gz"::equals);
+
+        assertTrue(cache.contains(FileCache.GLOBAL, "riot/history/own.json.gz"), "geschützt (eigenes Konto)");
+        assertTrue(cache.contains(FileCache.GLOBAL, "riot/history/old.json.gz"), "zuletzt benutzt");
+        assertFalse(cache.contains(FileCache.GLOBAL, "riot/history/new.json.gz"));
+        assertEquals(0, cache.prune(FileCache.GLOBAL, new FileCache.Limit("fehlt", 1, 1, null), base, k -> false));
+    }
 }

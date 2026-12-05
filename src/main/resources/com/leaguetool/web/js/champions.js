@@ -2,7 +2,7 @@
 import { html, useMemo, useEffect, useState, useCallback } from '/vendor/htm-preact.js';
 import {
   useStore, useViewState, useFetch, useStatsUrl, useSourceLabel, useDeferredUrl, useWinRateClass, select, go, normalize, matchesChampion, number,
-  sortRows, activeSort, percent, setPref, useChampionRole, useChampionStatsUrl,
+  sortRows, activeSort, nextSort, percent, setPref, useChampionRole, useChampionStatsUrl,
   useBuildQuery, useBuildItems, runePageRunes, importRunePage, useFavorites, gamePatch,
 } from './core.js';
 import {
@@ -170,7 +170,7 @@ export function ChampionsView({ id }) {
     </div>
     <${VirtualTable} rows=${visible} columns=${columns} rowKey=${(r) => r.c.id} selected=${id}
       onSelect=${(r) => select('champions', r.c.id)} onDeselect=${() => select('champions', null)}
-      sort=${sort} onSort=${(next) => setView({ sort: next })}
+      sort=${sort} onSort=${(next) => setView({ sort: next })} initialSort=${DEFAULTS.sort}
       empty="Keine Champions gefunden" />
   </div>`;
 
@@ -648,12 +648,12 @@ function CounterList({ title, tip, lines, data }) {
   </div>`;
 }
 
-/** Kopfzelle einer per Klick sortierbaren Delta-Tabelle; {@code onSort(key, dir)} speichert die neue Sortierung. */
-const sortHeadCell = (sort, onSort) => (column) => {
+/** Kopfzelle einer per Klick sortierbaren Delta-Tabelle; {@code onSort(key, dir)} speichert die neue Sortierung, der dritte Klick {@code initial}. */
+const sortHeadCell = (sort, onSort, initial) => (column) => {
   const active = sort.key === column.key;
-  const next = active ? -sort.dir : (column.firstDir || -1);
+  const next = nextSort(sort, column.key, column.firstDir || -1, initial);
   return html`<button type="button" class=${`sort-head ${active ? 'active' : ''}`} data-tip=${column.tip}
-    onClick=${() => onSort(column.key, next)}>
+    onClick=${() => onSort(next.key, next.dir)}>
     <span>${column.title}</span>${active ? html`<${Icon} name=${sort.dir === 1 ? 'up' : 'down'} size=${12} />` : null}
   </button>`;
 };
@@ -665,7 +665,8 @@ function DeltaRanking({ name, lines, data, damping }) {
   const columns = deltaColumns(data);
   const sort = { key: view.deltaSort, dir: view.deltaDir };
   const sorted = sortRows(lines, columns, sort);
-  const headCell = sortHeadCell(sort, (key, dir) => setView({ deltaSort: key, deltaDir: dir }));
+  const headCell = sortHeadCell(sort, (key, dir) => setView({ deltaSort: key, deltaDir: dir }),
+    { key: COUNTERS_DEFAULTS.deltaSort, dir: COUNTERS_DEFAULTS.deltaDir });
   let body;
   if (lines.length === 0) {
     body = html`<p class="muted small">keine Daten</p>`;
@@ -706,11 +707,11 @@ function Counters({ champion, counters, data, source }) {
 }
 
 // Pairings: Mitspieler des Champions je Rolle, alle Werte aus Sicht des Champions (Backend `LolalyticsPairings`).
-const PAIRINGS_DEFAULTS = { mateLane: '', sort: 'synergy', dir: -1, listMode: 'duo' };
-/** Sichtweise der beiden Listen: Duo-WR (Gewinnchance) oder Synergie (Passung ohne Stärke des Mitspielers). */
+const PAIRINGS_DEFAULTS = { mateLane: '', sort: 'synergy', dir: -1, listMode: 'synergy' };
+/** Sichtweise der beiden Listen: Synergie (Passung ohne Stärke des Mitspielers, Standard) oder Duo-WR (Gewinnchance). */
 const PAIRING_MODES = [
-  { value: 'duo', label: 'Gewinnchance', tip: 'Sortiert nach Duo-WR: Erwartung aus der Stärke beider Champions plus gedämpfte Synergie' },
   { value: 'synergy', label: 'Synergie', tip: 'Sortiert nach gedämpfter Synergie (Delta 2), unabhängig von der Stärke des Mitspielers' },
+  { value: 'duo', label: 'Gewinnchance', tip: 'Sortiert nach Duo-WR: Erwartung aus der Stärke beider Champions plus gedämpfte Synergie' },
 ];
 const pairingColumns = (data) => [
   { key: 'name', title: 'Mitspieler', firstDir: 1, value: (line) => data.championByKey.get(line.champion)?.name ?? null },
@@ -766,7 +767,7 @@ function PairingTable({ name, lines, data, damping, view, setView }) {
   const winRateClass = useWinRateClass();
   const columns = pairingColumns(data);
   const sort = { key: view.sort, dir: view.dir };
-  const headCell = sortHeadCell(sort, (key, dir) => setView({ sort: key, dir }));
+  const headCell = sortHeadCell(sort, (key, dir) => setView({ sort: key, dir }), { key: PAIRINGS_DEFAULTS.sort, dir: PAIRINGS_DEFAULTS.dir });
   let body;
   if (lines.length === 0) {
     body = html`<p class="muted small">keine Daten</p>`;

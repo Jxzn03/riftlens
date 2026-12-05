@@ -41,7 +41,7 @@ enthält dieselben Werte (dazu Fähigkeitsstärke, Haste, Krit usw.) und führt 
 - Statusleiste unten rechts: installierte Version und Update-Stand, ein gefundenes Update startet per Klick:
   [`nutzung-update.md`](nutzung-update.md)
 - Schnellsuche über alles (`Strg`+`K`)
-- Sortierbare Spalten, fehlende Werte stehen immer unten
+- Sortierbare Spalten, fehlende Werte stehen immer unten; der dritte Klick auf dieselbe Spalte stellt die Ausgangssortierung wieder her
 - Pfeiltasten-Navigation, Splash-Art, helles und dunkles Design, verschiebbare Trennlinien
 - Build, Filter und Layout bleiben über Neustarts erhalten (`modern-ui/ui-state.json`)
 - `modern-ui/browser-profile` ist das eigene Browserprofil des App-Fensters

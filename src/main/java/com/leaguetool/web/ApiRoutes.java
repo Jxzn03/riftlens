@@ -711,6 +711,14 @@ final class ApiRoutes {
         if ("GET".equals(method) && "combined".equals(sub)) {
             return summoner.combined(statTier(params.get("laTier")));
         }
+        // Teilnehmer eines Matches: aus dem Cache auch ohne Key, nachladen und Profil öffnen nur mit Key.
+        if ("GET".equals(method) && "match".equals(sub)) {
+            return summoner.match(path, this::requireRiotConfigured);
+        }
+        // Abbrechen des Ladens neuer Matches: ohne Körper und ohne Key-Prüfung.
+        if ("POST".equals(method) && "cancel".equals(sub)) {
+            return summoner.cancel();
+        }
         JsonNode request = "POST".equals(method) ? parse(body) : null;
         // Entfernen des eigenen Kontos geht auch ohne Key.
         if (request != null && "own".equals(sub) && request.path("remove").asBoolean(false)) {

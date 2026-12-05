@@ -27,6 +27,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.IntStream;
 
@@ -122,6 +123,20 @@ class SummonerLookupTest {
     }
 
     @Test
+    void loadedMatchesStoreAllParticipantsInTheirOwnFile() throws Exception {
+        respondProfile();
+        respondIds(0, 2, "EUW1_1", "EUW1_2");
+        http.respond(MATCHES + "EUW1_1", match("EUW1_1", true, 1800, "mate"));
+
+        lookup().lookup("Ich#EUW", 2);
+
+        assertEquals(6, MatchParticipants.read(cache(), "EUW1_1").orElseThrow().path("players").size(),
+                "aus derselben Antwort, ohne weiteren Aufruf");
+        assertEquals(1, requests("EUW1_1"));
+        assertFalse(MatchParticipants.contains(cache(), "EUW1_2"), "unbekanntes Match (404) hinterlässt keine Datei");
+    }
+
+    @Test
     void remakesAreReplacedByOlderMatchesUpToTheRequestedCount() throws Exception {
         respondProfile();
         respondIds(0, 3, "EUW1_1", "EUW1_2", "EUW1_3");
@@ -168,13 +183,32 @@ class SummonerLookupTest {
         respondIds(0, 3, "EUW1_D", "EUW1_A", "EUW1_B");
         Map<String, Object> second = lookup().lookup("Ich#EUW", 3);
 
-        assertEquals(List.of("EUW1_D", "EUW1_A", "EUW1_B"), list(second, "matches").stream().map(m -> m.get("id")).toList());
+        assertEquals(List.of("EUW1_D", "EUW1_A", "EUW1_B", "EUW1_C"), list(second, "matches").stream().map(m -> m.get("id")).toList(),
+                "abgefragte in Riots Reihenfolge, das übrige gespeicherte Match C dahinter");
         assertEquals(1, requests("/EUW1_A"));
         assertEquals(1, requests("/EUW1_D"));
         int[] last = progress.getLast();
         assertEquals(List.of(1, 1, 2), List.of(last[0], last[1], last[2]), "1 neues Match, 2 aus dem Cache");
         assertFalse(cache().contains(FileCache.GLOBAL, SummonerHistory.LEGACY_PREFIX + "EUW1_A.json"),
                 "der alte Cache je Match wird nicht mehr geschrieben");
+    }
+
+    @Test
+    void smallerCountStillShowsAllCachedMatchesWithoutLoadingThem() throws Exception {
+        respondProfile();
+        respondIds(0, 4, "O1", "O2", "O3", "O4");
+        for (String id : List.of("O1", "O2", "O3", "O4")) {
+            http.respond(MATCHES + id, match(id, true, 1800));
+        }
+        lookup().lookup("Ich#EUW", 4);
+        respondIds(0, 2, "O1", "O2");
+        int before = http.requests().size();
+
+        Map<String, Object> result = lookup().lookup("Ich#EUW", 2);
+
+        assertEquals(4, list(result, "matches").size(), "auch bei 2 alle 4 gespeicherten Matches");
+        assertEquals(List.of("O1", "O2"), list(result, "matches").stream().limit(2).map(m -> m.get("id")).toList());
+        assertEquals(before + 5, http.requests().size(), "nur 4 Profil-Aufrufe und eine ID-Seite, kein Match neu geladen");
     }
 
     @Test
@@ -437,6 +471,149 @@ class SummonerLookupTest {
             release.countDown();
             pool.shutdownNow();
         }
+    }
+
+    @Test
+    void cancelStopsLoadingAndReturnsTheMatchesLoadedSoFar() throws Exception {
+        respondProfile();
+        respondIds(0, 3, "C1", "C2", "C3");
+        for (String id : List.of("C1", "C2", "C3")) {
+            http.respond(MATCHES + id, match(id, true, 1800));
+        }
+        CountDownLatch release = http.hold(MATCHES + "C3");
+        AtomicBoolean cancel = new AtomicBoolean();
+        SummonerLookup cancellable = lookup().cancelWhen(cancel::get);
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<Map<String, Object>> running = pool.submit(() -> cancellable.lookup("Ich#EUW", 3));
+            long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+            while (progress.stream().noneMatch(p -> p[0] == 2) && System.nanoTime() < deadline) {
+                Thread.sleep(20);
+            }
+            assertFalse(running.isDone(), "C3 hängt noch");
+            cancel.set(true);
+            Map<String, Object> result = running.get(10, TimeUnit.SECONDS);
+            assertEquals(Boolean.TRUE, result.get("cancelled"));
+            assertEquals(2, list(result, "matches").size(), "nur die fertigen Matches");
+            Path file = cache().file(FileCache.GLOBAL, SummonerHistory.cacheKey("p1")).orElseThrow();
+            SummonerHistory saved = SummonerHistory.read("p1", Files.readAllBytes(file));
+            assertTrue(saved.contains("C1") && saved.contains("C2"), "Geladenes bleibt gespeichert");
+            assertFalse(saved.contains("C3"));
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void rateLimitWaitIsReportedWhileDownloadsAreHeldBack() throws Exception {
+        respondProfile();
+        respondIds(0, 2, "R1", "R2");
+        http.respond(MATCHES + "R1", match("R1", true, 1800)).respond(MATCHES + "R2", match("R2", true, 1800));
+        // 4 Profil-Aufrufe und eine ID-Seite passen ins Fenster, die Matches müssen dann rund 60 s warten.
+        RateLimiter tight = new RateLimiter(List.of(new RateLimiter.Window(5, Duration.ofSeconds(60))));
+        RiotApiClient api = new RiotApiClient(http, () -> Optional.of("RGAPI-test"), Platform.EUW1, tight);
+        List<Integer> waits = Collections.synchronizedList(new ArrayList<>());
+        SummonerLookup.Progress progress = new SummonerLookup.Progress() {
+            @Override
+            public void report(int done, int total, int cached) {
+            }
+
+            @Override
+            public void report(int done, int total, int cached, int waitSeconds) {
+                waits.add(waitSeconds);
+            }
+        };
+        AtomicBoolean cancel = new AtomicBoolean();
+        SummonerLookup limited = new SummonerLookup(api, cache(), "16.22.1", progress).cancelWhen(cancel::get);
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<Map<String, Object>> running = pool.submit(() -> limited.lookup("Ich#EUW", 2));
+            long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+            while (waits.stream().noneMatch(w -> w >= SummonerLookup.RATE_LIMIT_NOTICE_SECONDS) && System.nanoTime() < deadline) {
+                Thread.sleep(20);
+            }
+            assertTrue(waits.stream().anyMatch(w -> w > 50), "Wartezeit auf das Rate-Limit gemeldet: " + waits);
+            cancel.set(true);
+            assertEquals(Boolean.TRUE, running.get(10, TimeUnit.SECONDS).get("cancelled"), "Abbrechen greift auch beim Warten");
+        } finally {
+            cancel.set(true);
+            pool.shutdownNow();
+        }
+    }
+
+    /** Limiter mit 5 Anfragen je Minute, schon ausgeschöpft: jede weitere Anfrage müsste rund 60 s warten. */
+    private RiotApiClient exhaustedApi() throws InterruptedException {
+        RateLimiter tight = new RateLimiter(List.of(new RateLimiter.Window(5, Duration.ofSeconds(60))));
+        for (int i = 0; i < 5; i++) {
+            tight.acquire();
+        }
+        return new RiotApiClient(http, () -> Optional.of("RGAPI-test"), Platform.EUW1, tight);
+    }
+
+    @Test
+    void storedSummonerComesFromTheCacheWhileRateLimited() throws Exception {
+        respondProfile();
+        respondIds(0, 1, "K1");
+        http.respond(MATCHES + "K1", match("K1", true, 1800));
+        lookup().lookup("Ich#EUW", 1);
+
+        SummonerLookup limited = new SummonerLookup(exhaustedApi(), cache(), "16.22.1", (done, total, cached) -> { });
+        // Groß-/Kleinschreibung der Riot-ID egal; ohne Cache-Abkürzung würde die Abfrage rund 60 s warten.
+        Map<String, Object> result = org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(Duration.ofSeconds(5),
+                () -> limited.lookup("ich#euw", 20));
+        assertEquals(Boolean.TRUE, result.get("fromCache"));
+        assertEquals("Ich", result.get("gameName"));
+        assertEquals(30, result.get("level"));
+        assertEquals(List.of("K1"), ((List<?>) result.get("matches")).stream().map(r -> ((Map<?, ?>) r).get("id")).toList());
+    }
+
+    @Test
+    void unknownSummonerIsNotServedFromTheCache() throws Exception {
+        SummonerLookup limited = new SummonerLookup(exhaustedApi(), cache(), "16.22.1", (done, total, cached) -> { });
+        AtomicBoolean cancel = new AtomicBoolean();
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<Map<String, Object>> running = pool.submit(() -> limited.cancelWhen(cancel::get).lookup("Fremd#EUW", 20));
+            Thread.sleep(300);
+            assertFalse(running.isDone(), "ohne gespeicherten Stand wartet die Abfrage auf das Rate-Limit");
+        } finally {
+            cancel.set(true);
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void cancelWhileWaitingForTheRateLimitShowsTheStoredSummoner() throws Exception {
+        respondProfile();
+        respondIds(0, 1, "K1");
+        http.respond(MATCHES + "K1", match("K1", true, 1800));
+        lookup().lookup("Ich#EUW", 1);
+
+        AtomicBoolean cancel = new AtomicBoolean();
+        SummonerLookup limited = new SummonerLookup(exhaustedApi(), cache(), "16.22.1", (done, total, cached) -> { })
+                .cancelWhen(cancel::get);
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            // „Neu abfragen“ (ohne Cache-Abkürzung) wartet auf das Rate-Limit; Abbrechen = Signal plus Unterbrechung.
+            Future<Map<String, Object>> running = pool.submit(() -> limited.lookup("Ich#EUW", 20, false));
+            Thread.sleep(300);
+            cancel.set(true);
+            pool.shutdownNow();
+            Map<String, Object> result = running.get(5, TimeUnit.SECONDS);
+            assertEquals(Boolean.TRUE, result.get("fromCache"));
+            assertEquals(Boolean.TRUE, result.get("cancelled"));
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void lookupWithoutCancelIsNotMarkedCancelled() throws Exception {
+        respondProfile();
+        respondIds(0, 1, "N1");
+        http.respond(MATCHES + "N1", match("N1", true, 1800));
+        assertEquals(Boolean.FALSE, lookup().lookup("Ich#EUW", 1).get("cancelled"));
     }
 
     @Test

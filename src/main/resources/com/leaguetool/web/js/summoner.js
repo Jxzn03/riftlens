@@ -1,7 +1,7 @@
 // Ansicht "Summoner": Abfrage eines Spielers über die Riot-API mit Rängen, Champions, Spielmodi und Match-Verlauf.
-import { html, useEffect, useMemo, useState } from '/vendor/htm-preact.js';
-import { store, useStore, useViewState, api, go, percent, number } from './core.js';
-import { Icon, Img, Button, Select, Segmented, Card, Spinner, Empty, Tag, SortGrid, ItemIcons, SpellIcons, MoreToggle, StepToggle } from './ui.js';
+import { html, useCallback, useEffect, useMemo, useRef, useState } from '/vendor/htm-preact.js';
+import { store, useStore, useViewState, useFetch, api, go, percent, number, toast, cancelSummonerLoad, useRiotWait, waitText } from './core.js';
+import { Icon, Img, Button, Select, Segmented, Card, Spinner, Empty, Tag, SortGrid, ItemIcons, RuneIcons, SpellIcons, MoreToggle, StepToggle } from './ui.js';
 import { ChampionsSection, StyleSection, MasterySection } from './summoner-stats.js';
 import { LiveSection } from './summoner-live.js';
 
@@ -14,7 +14,18 @@ const MASTERY_STEP = 20;
  * Anzeigen und bei jedem Moduswechsel. Statistik, Champions und Mitspieler zählen weiter alle Matches.
  */
 const MATCH_PAGE = 50;
-const DEFAULTS = { query: '', platform: '', count: '50', result: null, error: null, loading: false, mode: [], last: '', section: 'overview' };
+/** Nachladen ganz unten in „Letzte Matches“: Zielanzahl je Schritt (20 → 50 → 100). */
+const LOAD_MORE_STEPS = [50, 100];
+const DEFAULTS = { query: '', platform: '', count: '50', result: null, error: null, loading: false, mode: [], last: '', section: 'overview', back: [] };
+/** Zurück-Knopf: so viele zuvor angezeigte Profile werden gemerkt. */
+const MAX_BACK = 5;
+/** Zählt Abfragen hoch; die Antwort einer überholten (abgebrochenen) Abfrage wird verworfen. */
+let searchSeq = 0;
+/** Profil eines Ergebnisses für den Zurück-Knopf (Riot-ID und Region oder „Alle meine Konten“). */
+// `count`: mit welcher Matchanzahl das Profil geladen wurde (fremde Spieler per Klick: 20), damit „Zurück“ sie wieder nimmt.
+const entryOf = (r) => (!r ? null : r.combined ? { combined: true } : { riotId: `${r.gameName}#${r.tagLine}`, platform: r.platform, count: r.requestedCount });
+const sameEntry = (a, b) => Boolean(a && b && (a.combined ? b.combined : !b.combined && sameAccount(a, b)));
+const backLabel = (entry) => (entry.combined ? 'Alle meine Konten' : entry.riotId);
 /** Auswertungsfenster: nur die letzten N gewerteten Spiele; angeboten werden nur Stufen unter der verfügbaren Anzahl. */
 const LAST_STEPS = [10, 20, 30, 50, 100, 200, 300, 500];
 const SECTIONS = [
@@ -28,6 +39,8 @@ const COUNTS = [20, 50, 100, 200, 300, 500, 1000].map((n) => ({ value: String(n)
 // Virtueller Modus-Filter: alle Spiele mit direktem Lane-Gegner (Summoner's Rift, feste Positionen).
 const RIFT = '__rift';
 const MAX_RECENT = 8;
+// Klick auf einen anderen Spieler (Match-Teilnehmer, Mitspieler) lädt nur so viele Matches, unabhängig von der Auswahl (Nutzerwunsch).
+const OTHER_PLAYER_COUNT = '20';
 // Wiederherstellen des zuletzt gesuchten Summoners nur einmal je App-Start.
 let restoreTried = false;
 // Dev-Key: 100 Anfragen in 2 Minuten, also gut 1,2 s je Match, sobald das Kontingent aufgebraucht ist.
@@ -231,28 +244,87 @@ export function SummonerView() {
       setView({ last: lastSearch.last || '' });
       searchCombined();
     } else if (settings.riotReady) {
-      setView({ count: String(lastSearch.count), last: lastSearch.last || '', platform: lastSearch.platform });
+      setView({ count: String(lastSearch.setting || lastSearch.count), last: lastSearch.last || '', platform: lastSearch.platform });
       search(lastSearch.riotId, lastSearch.platform, String(lastSearch.count));
     }
   }, [settings, lastSearch]);
   const section = view.section || 'overview';
-  const search = async (riotId, region, count = view.count) => {
+  // Zurück-Liste (Nutzerwunsch): Sie entsteht nur beim Klick auf einen Spieler aus der Match-History oder „Häufige
+  // Mitspieler“ (`nav` = 'player'): dann kommt das bisher angezeigte Profil dazu. Beim Zurückgehen ('back') fällt der
+  // letzte Eintrag weg. Eine normale Abfrage (Suche, zuletzt gesuchte, eigene Konten; 'new') beginnt ohne Zurück-Liste.
+  // Jedes Profil steht höchstens einmal darin (ein erneut besuchtes rückt ans Ende), das angezeigte nie; höchstens MAX_BACK.
+  const nextBack = (result, nav) => {
+    if (nav === 'more' || nav === 'refresh') {
+      return view.back || [];
+    }
+    if (nav !== 'player' && nav !== 'back') {
+      return [];
+    }
+    const current = entryOf(result);
+    const list = (nav === 'back' ? (view.back || []).slice(0, -1) : view.back || []).filter((e) => !sameEntry(e, current));
+    const previous = nav === 'back' ? null : entryOf(view.result);
+    if (!previous || sameEntry(previous, current)) {
+      return list.slice(-MAX_BACK);
+    }
+    return [...list.filter((e) => !sameEntry(e, previous)), previous].slice(-MAX_BACK);
+  };
+  const goBack = () => {
+    const target = (view.back || [])[(view.back || []).length - 1];
+    if (target?.combined) {
+      searchCombined('back');
+    } else if (target) {
+      search(target.riotId, target.platform, target.count || view.count, 'back');
+    }
+  };
+  const search = async (riotId, region, count = view.count, nav = 'new') => {
     const query = riotId.trim();
-    if (!query || view.loading) {
+    // 'more' (ältere nachladen) und 'refresh' (Cache-Stand neu abfragen) behalten Modus-Filter, Bereich und Zurück-Liste.
+    const keep = nav === 'more' || nav === 'refresh';
+    if (!query || (view.loading && keep)) {
       return;
     }
-    setView({ query, platform: region, loading: true, error: null, mode: [], section: view.section === 'live' ? 'overview' : view.section || 'overview' });
-    store.set({ summonerProgress: null });
+    // Neue Abfrage während eine andere lädt oder im Rate-Limit wartet: die alte abbrechen (ihr Ergebnis zählt nicht
+    // mehr), damit die neue sofort startet; ein gespeicherter Summoner kommt dann gleich aus dem Cache.
+    if (view.loading) {
+      await api.post('/api/summoner/cancel').catch(() => {});
+    }
+    const seq = ++searchSeq;
+    setView({ query, platform: region, loading: true, error: null, ...(keep ? {} : { mode: [] }), section: view.section === 'live' ? 'overview' : view.section || 'overview' });
+    store.set({ summonerProgress: null, summonerLoading: true, summonerCancelling: false, riotWaitUntil: 0 });
     try {
       const params = new URLSearchParams({ riotId: query, platform: region, count, laTier: store.get().dataSource.tier });
+      if (keep) {
+        params.set('fresh', '1'); // ausdrücklich bei Riot laden, nicht aus dem Cache, auch wenn das Rate-Limit bremst
+      }
       const result = await api.get(`/api/summoner?${params}`);
+      if (seq !== searchSeq) {
+        return;
+      }
       const name = `${result.gameName}#${result.tagLine}`;
-      setView({ result, query: name, loading: false });
+      result.requestedCount = count;
+      setView({ result, query: name, loading: false, back: nextBack(result, nav) });
+      if (result.cancelled) {
+        toast(`Laden abgebrochen: ${result.matches.length} Matches angezeigt. Geladenes bleibt gespeichert, der Rest kommt bei der nächsten Abfrage.`);
+      }
       const others = store.get().summonerRecent.filter((r) => r.riotId !== name || r.platform !== region);
       store.set({ summonerRecent: [{ riotId: name, platform: region }, ...others].slice(0, MAX_RECENT) });
-      store.set({ summonerLast: { riotId: name, platform: region, count, last: store.get().views.summoner?.last || '' } });
+      // `setting` = gewählte Anzahl im Menü; `count` kann davon abweichen (Klick auf einen anderen Spieler: 20).
+      store.set({ summonerLast: { riotId: name, platform: region, count, setting: view.count, last: store.get().views.summoner?.last || '' } });
     } catch (error) {
-      setView({ error: error.message, loading: false });
+      if (seq !== searchSeq) {
+        return;
+      }
+      // Abgebrochen, bevor etwas da war (409): das bisherige Profil bleibt stehen, kein Fehlerkasten.
+      if (error.status === 409) {
+        setView({ loading: false, query: view.result ? `${view.result.gameName}#${view.result.tagLine}` : query });
+        toast('Abfrage abgebrochen.');
+      } else {
+        setView({ error: error.message, loading: false });
+      }
+    } finally {
+      if (seq === searchSeq) {
+        store.set({ summonerLoading: false, summonerCancelling: false });
+      }
     }
   };
 
@@ -263,7 +335,7 @@ export function SummonerView() {
 
   // Alle eigenen Konten zusammen: Matches und Mitspieler aus dem Speicher, Ränge und Meisterschaft per Riot-API
   // (falls eingerichtet). Neue Spiele kommen erst hinzu, wenn ein Konto einzeln abgefragt wird.
-  const searchCombined = async () => {
+  const searchCombined = async (nav = 'new') => {
     if (view.loading) {
       return;
     }
@@ -272,7 +344,7 @@ export function SummonerView() {
     try {
       const params = new URLSearchParams({ laTier: store.get().dataSource.tier });
       const result = await api.get(`/api/summoner/combined?${params}`);
-      setView({ result, loading: false });
+      setView({ result, loading: false, back: nextBack(result, nav) });
       store.set({ summonerLast: { combined: true, last: store.get().views.summoner?.last || '' } });
     } catch (error) {
       setView({ error: error.message, loading: false });
@@ -299,14 +371,14 @@ export function SummonerView() {
           <li>Rund ${minutes(HUGE_COUNT * SECONDS_PER_MATCH)} Minuten mit einem Dev- oder Personal-Key (100 Anfragen in 2 Minuten). Die App muss so lange offen bleiben.</li>
           <li>Ein Abbruch verliert nichts: alle 50 Matches wird gespeichert, ein neuer Versuch lädt nur den Rest.</li>
           <li>Riot hält Matches nur etwa zwei Jahre vor. Bei wenig gespielten Konten kommen weniger als 1000 zurück.</li>
-          <li>Speicher: etwa 200–300 KB für diesen Spieler.</li>
+          <li>Speicher: etwa 200–300 KB für diesen Spieler, dazu rund 4 MB für die Teilnehmer aller Matches (zum Aufklappen).</li>
         </ul>
       </div>` : Number(view.count) >= SLOW_COUNT ? html`<p class="muted small slow-hint"><${Icon} name="alert" size=${14} />
         Der erste Abruf von ${view.count} Matches dauert wegen Riots Rate-Limit (100 Anfragen in 2 Minuten) bis zu
         ca. ${minutes(Number(view.count) * SECONDS_PER_MATCH)} Min. Geladene Matches werden gespeichert, danach kommen nur neue Spiele hinzu.</p>` : null}
       ${recent.length || accounts.length ? html`<div class="recent-chips">
         ${accounts.length >= 2 ? html`<button type="button" class=${`chip-link recent own all${view.result?.combined ? ' active' : ''}`}
-          disabled=${view.loading} onClick=${searchCombined}><${Icon} name="user" size=${13} /> Alle meine Konten<small>${accounts.length}</small></button>` : null}
+          disabled=${view.loading} onClick=${() => searchCombined()}><${Icon} name="user" size=${13} /> Alle meine Konten<small>${accounts.length}</small></button>` : null}
         ${accounts.map((a) => html`<button type="button" key=${`own-${a.riotId}-${a.platform}`} class="chip-link recent own" disabled=${view.loading}
           data-tip=${advancedTips ? 'Eigenes Konto abfragen' : null} onClick=${() => search(a.riotId, a.platform)}><${Icon} name="user" size=${13} /> ${a.riotId}</button>`)}
         ${recent.filter((r) => !accounts.some((a) => sameAccount(a, r))).map((r) => html`<span key=${`${r.riotId}-${r.platform}`} class="recent-entry">
@@ -333,36 +405,87 @@ export function SummonerView() {
       </ol>
       <small>Dev-Keys laufen nach 24 Stunden ab.</small>
     </section>` : null}
+    ${view.result && view.back?.length ? html`<div class="summoner-back">
+      <${Button} icon="undo" disabled=${view.loading} onClick=${goBack}
+        tip=${view.back.length > 1 ? `Danach noch ${view.back.length - 1} weitere Profile zurück` : null}>Zurück zu ${backLabel(view.back[view.back.length - 1])}<//>
+    </div>` : null}
     ${view.result || accounts.length ? html`<nav class="summoner-tabs"><${Segmented} label="Bereich" value=${section} options=${SECTIONS}
       onChange=${(value) => setView({ section: value })} /></nav>` : null}
+    ${view.result?.fromCache && section !== 'live' ? html`<p class="summoner-cache-note"><${Icon} name="alert" size=${14} />
+      <span>Aus dem Cache (Stand ${view.result.cachedAt ? new Date(view.result.cachedAt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : 'unbekannt'}):
+        Riots Rate-Limit bremst gerade, deshalb ohne neue Matches. Ränge und Mastery Points sind vom Stand der letzten Abfrage.</span>
+      <${Button} icon="refresh" disabled=${view.loading} onClick=${() => search(`${view.result.gameName}#${view.result.tagLine}`, view.result.platform || platform, view.count, 'refresh')}
+        tip="Bei Riot neu abfragen; wartet, bis das Rate-Limit wieder frei ist">Neu abfragen<//></p>` : null}
     ${section === 'live' ? html`<${LiveSection} accounts=${accounts} platform=${platform} data=${data} current=${currentSummoner(view.result, accounts)} />`
       : view.result ? html`<${Result} key=${`${view.result.gameName}${view.result.tagLine}`} result=${view.result} data=${data} mode=${view.mode}
         last=${view.last || ''} section=${section} accounts=${accounts} onOwn=${saveOwn}
-        onMode=${(mode) => setView({ mode })} onLast=${(last) => { setView({ last }); const s = store.get().summonerLast; if (s) store.set({ summonerLast: { ...s, last } }); }} onSearch=${(riotId, region) => search(riotId, region || view.result.platform || platform)} />`
+        onMode=${(mode) => setView({ mode })} onLast=${(last) => { setView({ last }); const s = store.get().summonerLast; if (s) store.set({ summonerLast: { ...s, last } }); }} onSearch=${(riotId, region, count, nav) => search(riotId, region || view.result.platform || platform, count || view.count, nav)}
+        loading=${view.loading} onLoadMore=${(count) => search(`${view.result.gameName}#${view.result.tagLine}`, view.result.platform || platform, String(count), 'more')} />`
       : !view.loading && !view.error ? html`<${Empty} title="Summoner abfragen">Gib eine Riot-ID ein, um Ränge, Champions mit Matchups, Spielstil, Meisterschaften und Spielmodi zu sehen. Ein abgefragtes Konto lässt sich als eigenes festlegen; dann zeigt der Draft deine Matchup-Bilanz.<//>` : null}
   </div>`;
 }
 
+/**
+ * Text zum Fortschritt einer Summoner-Abfrage (Fortschrittskarte und Statusleiste). `riotWait`: Sekunden, die Riots
+ * Rate-Limit gerade bremst ({@link useRiotWait}); deckt auch Profil-Aufrufe vor dem Match-Download ab.
+ */
+export function summonerProgressText(progress, cancelling, riotWait = 0) {
+  if (cancelling) {
+    return 'Breche ab, speichere geladene Matches …';
+  }
+  if (progress && progress.total === 0) {
+    return `${progress.cached} Matches aus dem Cache, werte aus …`;
+  }
+  if (rateLimited(progress, cancelling, riotWait)) {
+    const wait = waitText(riotWait || progress.waitSeconds);
+    return progress && progress.total > 0
+      ? `Riot-Rate-Limit erreicht: ${progress.done} von ${progress.total} geladen, weiter in ca. ${wait} …`
+      : `Riot-Rate-Limit erreicht: Abfrage startet in ca. ${wait} …`;
+  }
+  if (progress) {
+    return `Lade neue Matches ${progress.done} von ${progress.total}${progress.cached ? ` · ${progress.cached} aus dem Cache` : ''} …`;
+  }
+  return 'Suche Summoner …';
+}
+
+/** Hält Riots Rate-Limit die Abfrage gerade spürbar auf? Dann zeigen Karte und Statusleiste das in Gelb. */
+export function rateLimited(progress, cancelling = false, riotWait = 0) {
+  if (cancelling || (progress && progress.total > 0 && progress.done >= progress.total)) {
+    return false;
+  }
+  return riotWait > 0 || Boolean(progress && progress.waitSeconds > 0);
+}
+
+const RATE_LIMIT_TIP = 'Riot erlaubt mit einem Dev- oder Personal-Key nur 100 Anfragen in 2 Minuten. Das Laden geht danach '
+  + 'von selbst weiter; Abbrechen zeigt die schon geladenen Matches.';
+export { RATE_LIMIT_TIP };
+
 function Progress() {
   const progress = useStore((s) => s.summonerProgress);
+  const loading = useStore((s) => s.summonerLoading);
+  const cancelling = useStore((s) => s.summonerCancelling);
   const fraction = progress && progress.total ? (progress.done / progress.total) * 100 : 0;
   const remaining = progress ? progress.total - progress.done : 0;
-  let text = 'Suche Summoner …';
-  if (progress && progress.total === 0) {
-    text = `${progress.cached} Matches aus dem Cache, werte aus …`;
-  } else if (progress) {
-    text = `Lade neue Matches ${progress.done} von ${progress.total}${progress.cached ? ` · ${progress.cached} aus dem Cache` : ''} …`;
-  }
-  return html`<section class="card progress-block">
-    <div class="loading"><${Spinner} small /> <span>${text}</span></div>
+  const riotWait = useRiotWait();
+  const text = summonerProgressText(progress, cancelling, riotWait);
+  const limited = rateLimited(progress, cancelling, riotWait);
+  return html`<section class=${`card progress-block ${limited ? 'rate-limited' : ''}`}>
+    <div class="loading"><${Spinner} small /> <span data-tip=${limited ? RATE_LIMIT_TIP : undefined}>${text}</span>
+      ${loading ? html`<${Button} icon="x" disabled=${cancelling} onClick=${cancelSummonerLoad}
+        tip="Laden neuer Matches abbrechen: angezeigt werden die bis jetzt geladenen, sie bleiben gespeichert">Abbrechen<//>` : null}</div>
     <div class="progress"><span style=${{ width: `${fraction}%` }}></span></div>
     ${remaining > 50 ? html`<small class="muted">Noch bis zu ca. ${minutes(remaining * SECONDS_PER_MATCH)} Min.: Riot erlaubt mit einem Dev-Key nur 100 Anfragen in 2 Minuten. Bereits geladene Matches bleiben gespeichert.</small>` : null}
   </section>`;
 }
 
-function Result({ result, data, mode, last, section, accounts, onOwn, onMode, onLast, onSearch }) {
+function Result({ result, data, mode, last, section, accounts, onOwn, onMode, onLast, onSearch, onLoadMore = null, loading = false }) {
   const isOwn = isOwnResult(result, accounts);
   const advanced = useStore((s) => Boolean(s.prefs.advancedTips)); // Hinweise nur bei „Show Advanced Tooltips“
+  // Die gemerkten Match-Zeilen bekommen eine feste Funktion, die immer den aktuellen `onSearch` ruft: Sonst sähe ein
+  // Klick auf einen Teilnehmer den Stand vom Laden des Profils (z. B. Bereich, laufendes Nachladen).
+  const searchRef = useRef(onSearch);
+  searchRef.current = onSearch;
+  const searchLatest = useCallback((...args) => searchRef.current(...args), []);
   const [matesOpen, setMatesOpen] = useState(false);
   const [champsOpen, setChampsOpen] = useState(false);
   const [masteryShown, setMasteryShown] = useState(TOP_MASTERY);
@@ -405,8 +528,14 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
   // Gemerkt: Tippen im Suchfeld rendert die Seite neu, die Zeilen bleiben dabei unberührt.
   // In der Übersicht aller Konten steht an jedem Match, zu welchem Konto es gehört.
   const matchRows = useMemo(() => matches.slice(0, shown).map((m) => html`<${MatchRow} key=${m.id} match=${m} data=${data}
-    account=${result.combined ? result.accounts[m.account]?.riotId : null} />`), [matches, shown, data, result]);
+    account=${result.combined ? result.accounts[m.account]?.riotId : null} onSearch=${searchLatest} />`), [matches, shown, data, result, searchLatest]);
   const hiddenMatches = matches.length - matchRows.length;
+  // Nachladen ganz unten (Nutzerwunsch): von 20 auf 50, dann auf 100 Matches; nur bei einzelnen Profilen und solange
+  // Riot beim letzten Abruf so viele lieferte, wie angefragt waren (sonst gibt es keine älteren).
+  const loadedCount = result.matches.length;
+  const requested = Number(result.requestedCount) || 0;
+  const moreTarget = onLoadMore && !result.combined && loadedCount >= requested
+    ? LOAD_MORE_STEPS.find((step) => step > Math.max(requested, loadedCount)) || null : null;
   const allGames = modes.reduce((sum, m) => sum + m.games, 0);
   const allWins = modes.reduce((sum, m) => sum + m.wins, 0);
   const { total } = stats;
@@ -500,6 +629,13 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
             Alle ${matches.length} anzeigen</button>` : null}
         </div>` : null}
         ${matches.length === 0 ? html`<p class="muted">Keine Matches in dieser Auswahl.</p>` : null}
+        ${moreTarget && hiddenMatches <= 0 ? html`<div class="more-row">
+          <button type="button" class="more-toggle" disabled=${loading}
+            data-tip=${`Lädt bei Riot ältere Matches nach, bis ${moreTarget} Spiele erreicht sind (Rate-Limit: dauert etwas)`}
+            onClick=${() => { setPaging({ key: pageKey, shown: moreTarget }); onLoadMore(moreTarget); }}>
+            ${loading ? html`<${Spinner} small /> Lade Matches …` : `Weitere ${moreTarget - loadedCount} Matches laden`}<span class="more-arrow" aria-hidden="true">▼</span>
+          </button>
+        </div>` : null}
       <//>
       </div>
       <div class="summoner-side">
@@ -526,7 +662,7 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
               const without = m.otherGames ? m.otherWins / m.otherGames : null;
               const diff = without === null ? null : (together - without) * 100;
               return [
-                m.name ? html`<button type="button" class="mate-link" onClick=${() => onSearch(`${m.name}#${m.tag}`)}>${m.name}<span class="muted">#${m.tag}</span></button>`
+                m.name ? html`<button type="button" class="mate-link" onClick=${() => onSearch(`${m.name}#${m.tag}`, null, OTHER_PLAYER_COUNT, 'player')}>${m.name}<span class="muted">#${m.tag}</span></button>`
                   : html`<span class="muted">Unbekannter Spieler</span>`,
                 m.games,
                 wrCell(m.wins, m.games, without === null ? 'Keine Spiele ohne diesen Mitspieler' : `Ohne diesen Mitspieler: ${percent(without)} WR (${diff > 0 ? '+' : ''}${diff.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} Pp.)`),
@@ -553,15 +689,112 @@ function ChampionCell({ data, championKey, name }) {
   </button>`;
 }
 
-function MatchRow({ match: m, data, account }) {
+/** Eine Zeile der Match-Liste; ein Klick auf die Zeile (außer auf Symbole) oder den Pfeil klappt alle Teilnehmer auf. */
+function MatchRow({ match: m, data, account, onSearch }) {
+  const [open, setOpen] = useState(false);
   const outcome = m.remake ? 'remake' : m.win ? 'win' : 'loss';
   const champion = data.championByKey.get(m.championKey);
-  return html`<div class=${`match-row ${outcome}`}>
-    <div class="match-outcome"><strong>${m.remake ? 'Remake' : m.win ? 'Sieg' : 'Niederlage'}</strong><small>${duration(m.durationSec)}</small></div>
-    ${champion ? html`<button type="button" class="icon-link" onClick=${() => go('champions', champion.id)}><${Img} src=${champion.icon} size=${38} cls="round" tip=${champion.name} /></button>` : html`<span>${m.championName}</span>`}
-    <${SpellIcons} data=${data} keys=${m.spells} size=${19} />
-    <div class="match-info"><strong>${m.mode}</strong><small class="muted">${[m.position, ago(m.endedAt), account].filter(Boolean).join(' · ')}</small></div>
-    <div class="match-kda"><strong>${m.kills} / ${m.deaths} / ${m.assists}</strong><small class="muted">${kda(m.kills, m.deaths, m.assists)} KDA · ${m.cs} CS</small></div>
-    <${ItemIcons} data=${data} ids=${m.items} size=${26} />
+  const toggle = (e) => {
+    if (!e.target.closest('button:not(.match-toggle), a')) {
+      setOpen(!open);
+    }
+  };
+  return html`<div class=${`match-entry${open ? ' open' : ''}`}>
+    <div class=${`match-row ${outcome}`} onClick=${toggle}>
+      <div class="match-outcome"><strong>${m.remake ? 'Remake' : m.win ? 'Sieg' : 'Niederlage'}</strong><small>${duration(m.durationSec)}</small></div>
+      ${champion ? html`<button type="button" class="icon-link" onClick=${() => go('champions', champion.id)}><${Img} src=${champion.icon} size=${38} cls="round" tip=${champion.name} /></button>` : html`<span>${m.championName}</span>`}
+      <${SpellIcons} data=${data} keys=${m.spells} size=${19} />
+      <div class="match-info"><strong>${m.mode}</strong><small class="muted">${[m.position, ago(m.endedAt), account].filter(Boolean).join(' · ')}</small></div>
+      <div class="match-kda"><strong>${m.kills} / ${m.deaths} / ${m.assists}</strong><small class="muted">${kda(m.kills, m.deaths, m.assists)} KDA · ${m.cs} CS</small></div>
+      <span class="match-items"><${ItemIcons} data=${data} ids=${m.items} size=${26} /></span>
+      <button type="button" class="match-toggle" aria-expanded=${open} aria-label=${open ? 'Teilnehmer ausblenden' : 'Alle Teilnehmer anzeigen'}
+        title=${open ? 'Teilnehmer ausblenden' : 'Alle Teilnehmer anzeigen'}><${Icon} name="chevron" size=${16} /></button>
+    </div>
+    ${open ? html`<${MatchDetail} id=${m.matchId || m.id} data=${data} onSearch=${onSearch} />` : null}
+  </div>`;
+}
+
+const OBJECTIVES = [
+  ['tower', 'Türme'], ['inhibitor', 'Inhibitoren'], ['horde', 'Grubs'], ['riftHerald', 'Herold'], ['dragon', 'Drachen'],
+  ['baron', 'Baron'], ['atakhan', 'Atakhan'],
+];
+const shortNumber = (value) => (value >= 1000 ? `${(value / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 })}k` : String(value));
+
+/**
+ * Alle Teilnehmer eines Matches wie bei op.gg: beide Teams (Arena: Duos nach Platzierung) mit KDA, Schaden, CS, Gold,
+ * Sicht, Runen, Spells und Items. Daten aus dem Cache, fehlt das Match dort, lädt das Backend es einmal nach. Ein Klick
+ * auf einen Namen fragt dessen aktuelle Riot-ID ab und öffnet sein Profil.
+ */
+function MatchDetail({ id, data, onSearch }) {
+  const { data: match, error, loading } = useFetch(`/api/summoner/match/${encodeURIComponent(id)}`);
+  const [opening, setOpening] = useState(null);
+  const [openError, setOpenError] = useState(null);
+  const advancedTips = useStore((s) => Boolean(s.prefs.advancedTips)); // Tooltip am Namen nur bei „Show Advanced Tooltips“ (Nutzerwunsch)
+  if (loading && !match) {
+    return html`<div class="match-detail"><${Spinner} /></div>`;
+  }
+  if (error || !match) {
+    return html`<div class="match-detail"><p class="muted">${error?.message || 'Teilnehmer nicht verfügbar.'}</p></div>`;
+  }
+  const players = match.teams.flatMap((t) => t.players);
+  const maxDamage = Math.max(1, ...players.map((p) => p.damage));
+  const minutes = Math.max(1, match.durationSec / 60);
+  const openProfile = async (p) => {
+    setOpening(p.slot);
+    setOpenError(null);
+    try {
+      const r = await api.get(`/api/summoner/match/${encodeURIComponent(id)}/player/${p.slot}`);
+      onSearch(r.riotId, r.platform, OTHER_PLAYER_COUNT, 'player');
+    } catch (e) {
+      // Abgebrochen (409): kein Fehlertext, der Nutzer hat es selbst beendet.
+      if (e.status !== 409) {
+        setOpenError(e.message);
+      }
+    } finally {
+      setOpening(null);
+    }
+  };
+  return html`<div class="match-detail">
+    ${openError ? html`<p class="bad small">${openError}</p>` : null}
+    ${match.teams.map((team, index) => {
+      const objectives = OBJECTIVES.filter(([key]) => team.objectives[key] > 0).map(([key, label]) => `${label} ${team.objectives[key]}`);
+      const title = match.arena ? `Platz ${team.placement || '–'}` : `${team.side === 'blue' ? 'Blaues' : team.side === 'red' ? 'Rotes' : ''} Team`;
+      return html`<div key=${index} class=${`match-team ${team.win ? 'win' : 'loss'}`}>
+        <div class="match-team-head">
+          <strong>${team.win ? 'Sieg' : 'Niederlage'}</strong><span class="muted">${title}</span>
+          <span class="muted">${team.kills} Kills · ${shortNumber(team.gold)} Gold${objectives.length ? ` · ${objectives.join(' · ')}` : ''}</span>
+          ${team.bans.length ? html`<span class="match-bans" data-tip="Bans"><${Icon} name="x" size=${12} />${team.bans.map((key) => {
+            const c = data.championByKey.get(key);
+            return c ? html`<${Img} key=${key} src=${c.icon} size=${20} cls="round" tip=${c.name} />` : null;
+          })}</span>` : null}
+        </div>
+        <table class="data match-players">
+          <thead><tr><th>Champion</th><th>Spieler</th><th>KDA</th><th>Schaden</th><th>CS</th><th>Gold</th><th>Sicht</th><th>Items</th></tr></thead>
+          <tbody>${team.players.map((p) => {
+            const c = data.championByKey.get(p.championKey);
+            return html`<tr key=${p.slot} class=${p.self ? 'self' : ''}>
+              <td><span class="match-player-champ">
+                <span class="match-champ-icon">${c ? html`<${Img} src=${c.icon} size=${32} cls="round" tip=${c.name} />` : p.championName}<small>${p.level}</small></span>
+                <span class="match-player-loadout"><${SpellIcons} data=${data} keys=${p.spells} size=${15} /><${RuneIcons} data=${data} ids=${p.runes} size=${15} /></span>
+              </span></td>
+              <td class="match-player-name">${p.bot ? html`<span class="muted">KI-Spieler</span>`
+                : p.self ? html`<strong>${p.name}</strong>`
+                : html`<button type="button" class="mate-link" disabled=${opening !== null} onClick=${() => openProfile(p)}
+                    data-tip=${advancedTips ? `Profil dieses Spielers abfragen (letzte ${OTHER_PLAYER_COUNT} Matches)` : undefined}>${p.name || 'Unbekannt'}<span class="muted">#${p.tag}</span>${opening === p.slot ? html` <${Spinner} />` : null}</button>`}
+                ${p.own && !p.self ? html` <${Tag} kind="soft">Mein Konto<//>` : null}</td>
+              <td class="nowrap"><strong>${p.kills} / ${p.deaths} / ${p.assists}</strong>
+                <small class="muted">${kda(p.kills, p.deaths, p.assists)}${p.kp !== null ? ` · ${percent(p.kp, 0)} KP` : ''}</small></td>
+              <td><span class="match-damage" data-tip=${`${number(p.damage)} Schaden an Champions · ${number(p.taken)} erlitten`}>
+                <small>${number(p.damage)}</small><span class="match-damage-bar"><span style=${{ width: `${(p.damage / maxDamage) * 100}%` }}></span></span></span></td>
+              <td class="nowrap">${p.cs}<small class="muted">${(p.cs / minutes).toFixed(1)}/Min</small></td>
+              <td>${shortNumber(p.gold)}</td>
+              <td class="nowrap" data-tip=${`Wards gesetzt ${p.wardsPlaced} · zerstört ${p.wardsKilled} · Control Wards ${p.controlWards}`}>${p.vision}
+                <small class="muted">${p.wardsPlaced} / ${p.wardsKilled}</small></td>
+              <td><${ItemIcons} data=${data} ids=${p.items} size=${22} /></td>
+            </tr>`;
+          })}</tbody>
+        </table>
+      </div>`;
+    })}
   </div>`;
 }

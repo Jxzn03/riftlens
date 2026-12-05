@@ -39,6 +39,9 @@ export const store = createStore({
   summonerRecent: [],
   summonerLast: null, // zuletzt gesuchter Summoner mit Matchanzahl und Auswertungsfenster
   summonerProgress: null,
+  summonerLoading: false, // Summoner-Abfrage läuft (Statusleiste zeigt Fortschritt und „Abbrechen“)
+  summonerCancelling: false,
+  riotWaitUntil: 0, // Zeitpunkt (ms), bis zu dem Riots Rate-Limit Anfragen aufhält (Ereignis `riot-wait`)
   draftProgress: null,
   build: [],
   buildMode: '', // '' | 'adc' | 'mid' | 'support', siehe BUILD_MODES
@@ -1306,12 +1309,74 @@ function scheduleSave() {
 
 // ------------------------------------------------------------------ Hinweise
 
+let statusTimer = null;
+
+/**
+ * Kurze Meldung in der Statusleiste (z. B. „Einstellungen gespeichert.“); nach `ms` kehrt der vorherige Stand
+ * (z. B. „Patch … geladen“) zurück, sofern die Meldung bis dahin nicht durch eine andere ersetzt wurde.
+ */
+export function flashStatus(text, ms = 4000) {
+  const current = store.get().status;
+  // Folgt eine Meldung auf eine noch laufende, gilt weiter der Stand vor der ersten.
+  const previous = statusTimer ? flashStatus.previous : current;
+  clearTimeout(statusTimer);
+  flashStatus.previous = previous;
+  store.set({ status: text });
+  statusTimer = setTimeout(() => {
+    statusTimer = null;
+    if (store.get().status === text) {
+      store.set({ status: previous });
+    }
+  }, ms);
+}
+
 let toastTimer = null;
 
 export function toast(text, kind = 'info') {
   store.set({ toast: { text, kind } });
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => store.set({ toast: null }), 5000);
+}
+
+/**
+ * Sekunden, die Riots Rate-Limit Anfragen noch aufhält (0 = frei); zählt jede Sekunde herunter. Quelle ist das
+ * Ereignis `riot-wait` des Backends (jede Riot-Anfrage, auch Profil-Aufrufe und Klicks auf Spieler).
+ */
+export function useRiotWait() {
+  const until = useStore((s) => s.riotWaitUntil);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!until || until <= Date.now()) {
+      return undefined;
+    }
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [until]);
+  return until && until > now ? Math.ceil((until - now) / 1000) : 0;
+}
+
+/** Wartezeit kurz: „42 s“ bzw. „1:24 Min.“. */
+export function waitText(seconds) {
+  return seconds >= 60 ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} Min.` : `${seconds} s`;
+}
+
+/**
+ * Bricht alle laufenden Riot-Anfragen des Summoner-Tabs ab (Fortschrittskarte und Statusleiste), auch solche, die nur
+ * auf das Rate-Limit warten (z. B. Klick auf einen Spieler): Danach wird nichts mehr nachgeladen. Eine laufende Abfrage
+ * antwortet mit den bis dahin geladenen Matches; sie bleiben gespeichert, der Rest kommt bei der nächsten Abfrage.
+ */
+export async function cancelSummonerLoad() {
+  const { summonerLoading, summonerCancelling, riotWaitUntil } = store.get();
+  if (summonerCancelling || (!summonerLoading && !(riotWaitUntil > Date.now()))) {
+    return;
+  }
+  store.set({ summonerCancelling: summonerLoading, riotWaitUntil: 0 });
+  try {
+    await api.post('/api/summoner/cancel');
+  } catch (error) {
+    store.set({ summonerCancelling: false });
+    toast(`Abbrechen fehlgeschlagen: ${error.message}`, 'error');
+  }
 }
 
 // ------------------------------------------------------------------ Formatierung
@@ -1334,6 +1399,17 @@ export function matchesChampion(champion, query) {
   return champion.name.toLowerCase().includes(query) || champion.id.toLowerCase().includes(query);
 }
 const collator = new Intl.Collator('de', { sensitivity: 'base', numeric: true });
+
+/**
+ * Sortierung nach einem Klick auf die Spalte `key` (alle sortierbaren Tabellen, Nutzerwunsch): erster Klick
+ * `firstDir`, zweiter dreht die Richtung, dritter stellt die Ausgangssortierung `initial` der Tabelle wieder her.
+ */
+export function nextSort(sort, key, firstDir, initial) {
+  if (!sort || sort.key !== key) {
+    return { key, dir: firstDir };
+  }
+  return sort.dir === firstDir ? { key, dir: -firstDir } : { ...initial };
+}
 
 /** Die Sortierung, falls ihre Spalte in dieser Ansicht existiert, sonst nach Name. */
 export function activeSort(columns, sort) {

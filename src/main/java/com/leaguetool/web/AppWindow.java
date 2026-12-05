@@ -12,8 +12,10 @@ import java.awt.Rectangle;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
@@ -31,6 +33,15 @@ public final class AppWindow {
     private static final int MIN_WIDTH = 640;
     private static final int MIN_HEIGHT = 420;
     private static final String MAXIMIZED = "--start-maximized";
+    /** Obergrenze des Browser-Caches im eigenen Profil; ohne sie nimmt Chromium einen Anteil der freien Platte. */
+    static final long DISK_CACHE_BYTES = 50L << 20;
+    /**
+     * Ordner nachgeladener Browser-Komponenten (Edge: Shopping, Wallet, Herkunftsdaten u. a.), die die Oberfläche nicht
+     * braucht. Seit {@code --disable-component-update} kommen sie nicht wieder; vorhandene werden einmal gelöscht.
+     */
+    static final List<String> COMPONENT_DIRS = List.of("component_crx_cache", "ProvenanceData", "Edge Entity Extraction",
+            "Edge Wallet", "Edge Shopping", "Subresource Filter", "extensions_crx_cache", "OnDeviceHeadSuggestModel",
+            "optimization_guide_model_store", "WidevineCdm");
     /** Zuletzt gestarteter Browser-Prozess (nur der eigene App-Fenster-Browser mit eigenem Profil). */
     private static volatile Process opened;
 
@@ -64,6 +75,43 @@ public final class AppWindow {
     }
 
     /**
+     * Löscht nachgeladene Browser-Komponenten ({@link #COMPONENT_DIRS}) im eigenen Profil, aber nur, wenn kein Browser
+     * es gerade benutzt: Chromium hält dann {@code lockfile} offen, unter Windows lässt sie sich nicht löschen. Der
+     * Browser-Cache selbst bleibt; ihn kürzt Chromium auf {@link #DISK_CACHE_BYTES}. Fehler lassen das Profil, wie es ist.
+     *
+     * @return {@code true}, wenn aufgeräumt wurde (Profil frei)
+     */
+    static boolean trimProfile(Path profile) {
+        // Linux/macOS: Chromium markiert ein benutztes Profil mit dem Link SingletonLock.
+        if (Files.exists(profile.resolve("SingletonLock"), LinkOption.NOFOLLOW_LINKS)) {
+            return false;
+        }
+        try {
+            Files.deleteIfExists(profile.resolve("lockfile"));
+        } catch (IOException e) {
+            return false;
+        }
+        for (String dir : COMPONENT_DIRS) {
+            Path p = profile.resolve(dir);
+            if (!Files.isDirectory(p)) {
+                continue;
+            }
+            try (var paths = Files.walk(p)) {
+                for (Path f : paths.sorted(Comparator.reverseOrder()).toList()) {
+                    try {
+                        Files.deleteIfExists(f);
+                    } catch (IOException ignored) {
+                        // gesperrt: beim nächsten Start erneut
+                    }
+                }
+            } catch (IOException | RuntimeException ignored) {
+                // beim nächsten Start erneut
+            }
+        }
+        return true;
+    }
+
+    /**
      * Öffnet das Fenster maximiert oder in der zuletzt gespeicherten Größe und Lage.
      *
      * @param uiState {@code ui-state.json} der Oberfläche; ihr Feld {@code window} schreibt {@code core.js}
@@ -75,11 +123,16 @@ public final class AppWindow {
             if (Files.isExecutable(exe)) {
                 try {
                     Files.createDirectories(profile);
+                    trimProfile(profile);
                     List<String> command = new ArrayList<>(List.of(exe.toString(),
                             "--app=" + url,
                             "--user-data-dir=" + profile,
                             "--no-first-run",
-                            "--no-default-browser-check"));
+                            "--no-default-browser-check",
+                            // Begrenzt das Profil: Browser-Cache fest statt eines Anteils der Platte, keine
+                            // nachgeladenen Browser-Komponenten (die Oberfläche läuft nur auf 127.0.0.1).
+                            "--disk-cache-size=" + DISK_CACHE_BYTES,
+                            "--disable-component-update"));
                     command.addAll(placement);
                     // Arbeitsordner im Profil: sonst erbt der Browser den App-Ordner und sperrt ihn für das Update.
                     opened = new ProcessBuilder(command)

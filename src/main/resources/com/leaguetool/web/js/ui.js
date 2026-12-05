@@ -1,6 +1,6 @@
 // Wiederverwendbare Bausteine: Icons, Bilder, Karten, Regler, virtualisierte Tabelle, Geteilte Ansicht.
 import { html, useState, useEffect, useLayoutEffect, useRef } from '/vendor/htm-preact.js';
-import { store, useStore, useWinRateClass, go, toggleFavorite, shownRole } from './core.js';
+import { store, useStore, useWinRateClass, go, toggleFavorite, shownRole, nextSort } from './core.js';
 
 // ------------------------------------------------------------------ Icons
 
@@ -355,7 +355,7 @@ const OVERSCAN = 6;
  * Tabelle, die nur die sichtbaren Zeilen rendert. Scrollen und Tippen bleiben dadurch unabhängig von der
  * Datenmenge flüssig; Bilder werden nur für sichtbare Zeilen geladen.
  */
-export function VirtualTable({ rows, columns, rowKey, selected, onSelect, onDeselect, sort, onSort, rowHeight = 48, empty, rowProps }) {
+export function VirtualTable({ rows, columns, rowKey, selected, onSelect, onDeselect, sort, onSort, initialSort = { key: 'name', dir: 1 }, rowHeight = 48, empty, rowProps }) {
   const scroller = useRef();
   const frame = useRef(0);
   const [viewport, setViewport] = useState({ top: 0, height: 600 });
@@ -422,7 +422,7 @@ export function VirtualTable({ rows, columns, rowKey, selected, onSelect, onDese
         const active = sort && sort.key === c.key;
         return html`<button key=${c.key} type="button" role="columnheader" disabled=${!c.value}
           class=${`vt-th ${c.align || ''} ${i === 0 ? 'sticky' : ''} ${active ? 'active' : ''}`} data-tip=${c.tip}
-          onClick=${() => c.value && onSort(active && sort.dir === -1 ? { key: c.key, dir: 1 } : { key: c.key, dir: active ? -1 : (c.firstDir || 1) })}>
+          onClick=${() => c.value && onSort(nextSort(sort, c.key, c.firstDir || 1, initialSort))}>
           <span>${c.title}</span>${active ? html`<${Icon} name=${sort.dir === 1 ? 'up' : 'down'} size=${12} />` : null}
         </button>`;
       })}

@@ -37,6 +37,31 @@ class RateLimiterTest {
     }
 
     @Test
+    void waitForSeveralRequestsCountsTheOnesThatMustLeaveTheWindow() throws InterruptedException {
+        for (int i = 0; i < 18; i++) {
+            limiter.acquire();
+            time.advance(10_000_000L); // 10 ms
+        }
+        // 18 im 1-s-Fenster (ab 0 ms): 2 passen noch, für 5 müssen die 3 ältesten (0, 10, 20 ms) heraus.
+        assertEquals(0, limiter.nanosUntilAvailable(2));
+        assertEquals(20_000_000L + SECOND - 180_000_000L, limiter.nanosUntilAvailable(5));
+        assertTrue(time.sleeps().isEmpty(), "verbucht nichts");
+    }
+
+    @Test
+    void waitListenerHearsEveryWaitBeforeTheSleep() throws InterruptedException {
+        List<Long> heard = new ArrayList<>();
+        limiter.setWaitListener(heard::add);
+        for (int i = 0; i < 20; i++) {
+            limiter.acquire();
+        }
+        assertTrue(heard.isEmpty(), "ohne Warten keine Meldung");
+        limiter.acquire();
+        assertEquals(List.of(SECOND), heard, "gemeldet wird die Wartezeit, mit der danach geschlafen wird");
+        assertEquals(time.sleeps(), heard);
+    }
+
+    @Test
     void slidingWindowOnlyWaitsForTheOldestRequest() throws InterruptedException {
         for (int i = 0; i < 20; i++) {
             limiter.acquire();

@@ -1,5 +1,35 @@
 [
   {
+    "version": "2.6.0",
+    "date": "2026-12-05",
+    "title": "Summoner: Match-Details, Abbrechen und Rate-Limit-Anzeige",
+    "sections": [
+      {
+        "kind": "new",
+        "items": [
+          "Summoner: Ein Klick auf ein Match klappt alle Teilnehmer auf (KDA, Schaden, CS, Gold, Sicht, Runen, Items, Bans und Ziele); ein Klick auf einen Spieler öffnet sein Profil mit den letzten 20 Matches",
+          "Summoner: Zurück-Knopf zu den zuletzt per Klick verlassenen Profilen (bis zu 5)",
+          "Summoner: Laden neuer Matches lässt sich abbrechen (Fortschrittskarte und Statusleiste); Geladenes bleibt gespeichert",
+          "Summoner: Ältere Matches lassen sich unten in der Match-Liste nachladen (bis 50, dann 100)",
+          "Summoner: Wartezeit durch Riots Rate-Limit als gelber Countdown in Statusleiste und Summoner-Tab; ein schon gespeicherter Summoner erscheint dann sofort aus dem Cache",
+          "Draft: Am Lane-Gegner steht in Klammern die Bilanz deines eigenen Champions gegen ihn, im Tooltip alle deine Champions gegen ihn"
+        ]
+      },
+      {
+        "kind": "improved",
+        "items": [
+          "Summoner: Alle gespeicherten Matches eines Spielers werden gezeigt; die gewählte Anzahl bestimmt nur, wie weit neu geladen wird",
+          "Tabellen: Der dritte Klick auf eine Spalte stellt die Ausgangssortierung wieder her",
+          "Champions: Der Reiter Pairing zeigt standardmäßig die Synergie",
+          "Draft: Champions- und Synergie-Tabellen ohne Scrollleiste und Umbrüche, alle drei Karten gleich hoch",
+          "Draft: Deine Bilanz steht auch im geladenen Draft nur am Lane-Gegner; die Knopfzeile bleibt einzeilig",
+          "Statusleiste: „Einstellungen gespeichert“ erscheint nur kurz",
+          "Speicher: Obergrenzen für alle wachsenden Cache-Ordner, der Browser-Cache des App-Fensters ist auf 50 MB begrenzt"
+        ]
+      }
+    ]
+  },
+  {
     "version": "2.5.1",
     "date": "2026-12-04",
     "title": "Draft: Champion-Auswahl ohne dunklen Kasten",

@@ -22,12 +22,15 @@ Neustart erhalten. Das Live-Spiel gibt es nur je Konto.
 
 Mit festgelegtem eigenen Konto zeigt der Draft-Tab deine Bilanz gegen deinen direkten Lane-Gegner an zwei Stellen:
 
-- **Am Platz des Gegners** auf deiner Rolle steht unter dem Namen „Deine Bilanz 5:7“; mit „Show Advanced Tooltips“ nennt der Tooltip deine drei
-  häufigsten Champions gegen ihn. Deine Rolle kommt aus dem Client-Abgleich (dein Platz) oder, ohne ihn, aus der unter
+- **Am Platz des Gegners** auf deiner Rolle steht unter dem Namen „Deine Bilanz 5:7“; beim Überfahren listet der Tooltip alle deine
+  Champions gegen ihn mit ihrer Bilanz (z. B. „Zaahen: 3:1“). Deine Rolle kommt aus dem Client-Abgleich (dein Platz) oder, ohne ihn, aus der unter
   „Beste Picks“ gewählten Rolle fürs eigene Team. Die Bilanz bleibt auch nach allen Picks und nach dem Ende der
   Champion-Auswahl stehen, solange dein Champion auf dem Brett ist. Das Archiv speichert deine Rolle mit, ein
   geladener Draft zeigt die Bilanz also wieder an deinem Lane-Gegner. Ist deine Rolle unbekannt (z. B. ältere
-  Einträge ohne gespeicherte Rolle), steht sie an jedem Gegner.
+  Einträge ohne gespeicherte Rolle), steht sie an jedem Gegner. Ist dein Champion bekannt (Client-Abgleich oder dein
+  Pick auf deiner Rolle), folgt in Klammern deine Bilanz mit genau diesem Champion gegen den Gegner, z. B.
+  „Deine Bilanz 7:2 (0:0)“, wenn du das Duell noch nie gespielt hast. Ganz ohne Spiele gegen den Gegner steht nur
+  „Deine Bilanz –“.
 - **In „Beste Picks“** (nur für dein Team) zeigt jeder Vorschlag „Du 4:1“, deine Bilanz mit diesem Champion gegen den
   Gegner auf seiner Rolle; die Tabelle „Weitere Picks“ hat dafür die sortierbare Spalte „Du“. Ist deine Rolle bekannt,
   gilt das nur für sie.

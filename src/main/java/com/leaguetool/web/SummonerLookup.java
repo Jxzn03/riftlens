@@ -1,6 +1,7 @@
 package com.leaguetool.web;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.leaguetool.cache.FileCache;
 import com.leaguetool.data.riot.LeagueEntry;
 import com.leaguetool.data.riot.RiotAccount;
@@ -18,6 +19,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -33,8 +35,11 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
 import java.util.stream.Collectors;
 
@@ -101,6 +106,10 @@ final class SummonerLookup {
     private final Progress progress;
     private final LongSupplier clock;
     private final long saveIntervalNanos;
+    /** Abbruch durch den Nutzer: das Laden neuer Matches endet, das bisher Geladene bleibt gespeichert und wird angezeigt. */
+    private BooleanSupplier cancelRequested = () -> false;
+    /** Hat der Abbruch das Laden tatsächlich verkürzt? */
+    private volatile boolean stopped;
 
     /** Gelesene Historie samt Dateistand, mit dem sie gültig bleibt. */
     private record CachedHistory(long modified, long size, SummonerHistory history) {
@@ -110,7 +119,18 @@ final class SummonerLookup {
     @FunctionalInterface
     interface Progress {
         void report(int done, int total, int cached);
+
+        /**
+         * Wie {@link #report}, dazu {@code waitSeconds}: so lange hält Riots Rate-Limit die Downloads gerade auf
+         * (0 = kein spürbares Warten). Standard: ohne Wartezeit weitergeben.
+         */
+        default void report(int done, int total, int cached, int waitSeconds) {
+            report(done, total, cached);
+        }
     }
+
+    /** Ab dieser Wartezeit auf das Rate-Limit wird sie angezeigt; kürzere Pausen gehören zum normalen Takt. */
+    static final int RATE_LIMIT_NOTICE_SECONDS = 2;
 
     SummonerLookup(RiotApiClient api, FileCache cache, String patch, Progress progress) {
         this(api, cache, patch, progress, System::nanoTime, SAVE_INTERVAL_NANOS);
@@ -127,25 +147,98 @@ final class SummonerLookup {
         this.saveIntervalNanos = saveIntervalNanos;
     }
 
+    /** Abbruch-Signal (z. B. Knopf „Abbrechen“); wird beim Laden der Matches regelmäßig abgefragt. */
+    SummonerLookup cancelWhen(BooleanSupplier cancelRequested) {
+        this.cancelRequested = Objects.requireNonNull(cancelRequested);
+        return this;
+    }
+
+    private boolean cancelled() {
+        if (cancelRequested.getAsBoolean()) {
+            stopped = true;
+        }
+        return stopped;
+    }
+
+    /**
+     * Profil-Aufrufe einer Abfrage (Konto, Summoner, Ränge, Meisterschaft, erste ID-Seite). Müssten sie zusammen
+     * mindestens {@value #RATE_LIMIT_NOTICE_SECONDS} s auf das Rate-Limit warten, kommt ein schon gespeicherter
+     * Summoner sofort aus dem Cache (Nutzerwunsch 05.12.2026).
+     */
+    static final int LOOKUP_REQUESTS = 5;
+
     Map<String, Object> lookup(String riotId, int matchCount) throws IOException {
+        return lookup(riotId, matchCount, true);
+    }
+
+    /** {@code preferCache}: im Rate-Limit einen gespeicherten Summoner sofort zeigen (aus bei „Neu abfragen“). */
+    Map<String, Object> lookup(String riotId, int matchCount, boolean preferCache) throws IOException {
         String[] id = parseRiotId(riotId);
+        String platform = api.platform().id();
+        Optional<String> known = RiotIdIndex.puuid(cache, platform, id[0], id[1]);
+        if (preferCache && known.isPresent() && api.nanosUntilAvailable(LOOKUP_REQUESTS) >= RATE_LIMIT_NOTICE_SECONDS * 1_000_000_000L) {
+            Optional<Map<String, Object>> cached = cachedLookup(known.get());
+            if (cached.isPresent()) {
+                return cached.get();
+            }
+        }
         try {
             RiotAccount account = account(id[0], id[1]);
             JsonNode summoner = summoner(account);
             List<LeagueEntry> ranked = api.leagueEntriesByPuuid(account.puuid());
             JsonNode masteries = api.championMasteries(account.puuid());
-            Matches matches = matches(account.puuid(), matchCount);
+            RiotIdIndex.put(cache, platform, account.gameName(), account.tagLine(), account.puuid(), System.currentTimeMillis());
+            List<Map<String, Object>> rankedRows = ranked.stream()
+                    .filter(e -> e.queueType() != null && e.queueType().startsWith("RANKED_")).map(SummonerLookup::ranked).toList();
+            List<Map<String, Object>> masteryRows = mastery(masteries);
+            int iconId = summoner.path("profileIconId").asInt();
+            ObjectNode profile = Json.MAPPER.createObjectNode().put("name", account.gameName()).put("tag", account.tagLine())
+                    .put("level", summoner.path("summonerLevel").asInt()).put("icon", iconId).put("at", System.currentTimeMillis());
+            profile.set("ranked", Json.MAPPER.valueToTree(rankedRows));
+            profile.set("mastery", Json.MAPPER.valueToTree(masteryRows));
+            Matches matches = matches(account.puuid(), matchCount, profile, true);
             // "puuid" nur für den Aufrufer (eigenes Konto erkennen); SummonerEndpoint entfernt es vor der Antwort.
             return Dto.obj(
-                    "puuid", account.puuid(), "gameName", account.gameName(), "tagLine", account.tagLine(), "platform", api.platform().id(),
+                    "puuid", account.puuid(), "gameName", account.gameName(), "tagLine", account.tagLine(), "platform", platform,
                     "level", summoner.path("summonerLevel").asInt(),
-                    "icon", Dto.patchIcon(patch, "profileicon", summoner.path("profileIconId").asInt() + ".png"),
-                    "ranked", ranked.stream().filter(e -> e.queueType() != null && e.queueType().startsWith("RANKED_")).map(SummonerLookup::ranked).toList(),
-                    "mastery", mastery(masteries),
-                    "matches", matches.rows(), "mates", matches.mates(), "minSharedGames", MIN_SHARED_GAMES);
+                    "icon", Dto.patchIcon(patch, "profileicon", iconId + ".png"),
+                    "ranked", rankedRows,
+                    "mastery", masteryRows,
+                    "matches", matches.rows(), "mates", matches.mates(), "minSharedGames", MIN_SHARED_GAMES,
+                    "cancelled", stopped);
         } catch (RiotApiException e) {
             throw new ApiException(e.isAuthProblem() ? 403 : 502, e.getMessage());
+        } catch (IOException e) {
+            // Abgebrochen, während eine Profil-Anfrage auf das Rate-Limit wartete: gespeicherten Stand zeigen.
+            if (cancelled() && known.isPresent()) {
+                Thread.interrupted();
+                Optional<Map<String, Object>> cached = cachedLookup(known.get());
+                if (cached.isPresent()) {
+                    return cached.get();
+                }
+            }
+            throw e;
         }
+    }
+
+    /**
+     * Summoner nur aus dem Cache: gespeichertes Profil (Stand der letzten Abfrage) und alle gespeicherten Matches, ohne
+     * Riot-Aufruf. Leer, wenn die Historie kein Profil hat (ältere Dateien).
+     */
+    Optional<Map<String, Object>> cachedLookup(String puuid) throws IOException {
+        if (loadHistory(cache, puuid).profile().isEmpty()) {
+            return Optional.empty();
+        }
+        Matches matches = matches(puuid, 0, null, false);
+        JsonNode profile = loadHistory(cache, puuid).profile().orElseThrow();
+        return Optional.of(Dto.obj(
+                "puuid", puuid, "gameName", profile.path("name").asText(), "tagLine", profile.path("tag").asText(),
+                "platform", api.platform().id(), "level", profile.path("level").asInt(),
+                "icon", Dto.patchIcon(patch, "profileicon", profile.path("icon").asInt() + ".png"),
+                "ranked", Json.MAPPER.convertValue(profile.path("ranked"), List.class),
+                "mastery", Json.MAPPER.convertValue(profile.path("mastery"), List.class),
+                "matches", matches.rows(), "mates", matches.mates(), "minSharedGames", MIN_SHARED_GAMES,
+                "cancelled", stopped, "fromCache", true, "cachedAt", profile.path("at").asLong()));
     }
 
     /** {@code Name#TAG} in Name und Tag; getrennt wird am letzten {@code #}. */
@@ -247,6 +340,8 @@ final class SummonerLookup {
                 String id = m.path("id").asText("");
                 Map<String, Object> row = matchRow(id + "-" + a, m, m.path("p"));
                 row.put("account", a);
+                // Zeilen-ID ist je Konto eindeutig; die Teilnehmer gehören zur reinen Match-ID.
+                row.put("matchId", id);
                 List<String> mates = new ArrayList<>();
                 for (JsonNode ref : m.path("mates")) {
                     SummonerHistory.Mate mate = history.mate(ref.asInt());
@@ -341,7 +436,7 @@ final class SummonerLookup {
      * Abfragen desselben Spielers laufen nacheinander: Die zweite liest die fertige Datei der ersten, lädt keine Matches
      * doppelt und überschreibt deren Ergebnis nicht. Andere Spieler blockieren sich nicht.
      */
-    private Matches matches(String puuid, int count) throws IOException {
+    private Matches matches(String puuid, int count, JsonNode profile, boolean fetchNew) throws IOException {
         ReentrantLock lock = LOCKS.computeIfAbsent(puuid, k -> new ReentrantLock());
         try {
             lock.lockInterruptibly();
@@ -350,21 +445,24 @@ final class SummonerLookup {
             throw new InterruptedIOException("Abfrage unterbrochen");
         }
         try {
-            return matchesLocked(puuid, count);
+            return matchesLocked(puuid, count, profile, fetchNew);
         } finally {
             lock.unlock();
         }
     }
 
-    private Matches matchesLocked(String puuid, int count) throws IOException {
+    private Matches matchesLocked(String puuid, int count, JsonNode profile, boolean fetchNew) throws IOException {
         // Frische, private Instanz: Diese Abfrage verändert sie, gelesene (gecachte) Instanzen bleiben unberührt.
         SummonerHistory history = readHistory(cache, puuid);
+        if (profile != null) {
+            history.setProfile(profile);
+        }
         List<String> ids = new ArrayList<>();
         try {
-            boolean more = fetch(history, puuid, ids, count);
+            boolean more = fetchNew && fetch(history, puuid, ids, count);
             int extra = 0;
             int need = count - ids.size() + skipped(history, ids);
-            while (more && need > 0 && extra < MAX_TOP_UP) {
+            while (more && need > 0 && extra < MAX_TOP_UP && !cancelled()) {
                 int size = Math.min(need, MAX_TOP_UP - extra);
                 int before = ids.size();
                 try {
@@ -377,19 +475,39 @@ final class SummonerLookup {
                 need = count - ids.size() + skipped(history, ids);
             }
         } catch (IOException | RuntimeException e) {
-            // Bereits geladene Matches nicht verlieren, z. B. wenn der Key mitten im Abruf abläuft.
-            try {
-                save(history);
-            } catch (IOException suppressed) {
-                e.addSuppressed(suppressed);
+            if (!(e instanceof IOException) || !cancelled()) {
+                // Bereits geladene Matches nicht verlieren, z. B. wenn der Key mitten im Abruf abläuft.
+                try {
+                    save(history);
+                } catch (IOException suppressed) {
+                    e.addSuppressed(suppressed);
+                }
+                throw e;
             }
-            throw e;
+            // Abbruch, während eine Anfrage auf das Rate-Limit wartete: weiter mit dem bis dahin Geladenen.
+        }
+        if (cancelled()) {
+            // Die Unterbrechung des Abbruchs gilt nur dem Warten; Speichern und Auswerten laufen normal weiter.
+            Thread.interrupted();
         }
         List<MatchRow> found = new ArrayList<>();
         for (String id : ids) {
             history.match(id).filter(m -> !isExcluded(m.path("queueId").asInt()))
                     .ifPresent(m -> found.add(MatchRow.of(matchRow(id, m, m.path("p")), m)));
         }
+        // Dazu alle übrigen gespeicherten Matches (Nutzerwunsch 05.12.2026): Die Anzahl bestimmt nur, wie weit neu
+        // geladen wird; was schon im Cache liegt, wird immer gezeigt, ohne die Auswahl hochstellen zu müssen.
+        // Die abgefragten bleiben in Riots Reihenfolge (neueste zuerst), die übrigen folgen nach Startzeit absteigend.
+        Set<String> listed = new HashSet<>(ids);
+        List<MatchRow> older = new ArrayList<>();
+        for (JsonNode m : history.matches()) {
+            String id = m.path("id").asText("");
+            if (!id.isEmpty() && !listed.contains(id) && !isExcluded(m.path("queueId").asInt())) {
+                older.add(MatchRow.of(matchRow(id, m, m.path("p")), m));
+            }
+        }
+        older.sort(Comparator.comparingLong((MatchRow r) -> ((Number) r.row().get("startedAt")).longValue()).reversed());
+        found.addAll(older);
         List<Map<String, Object>> mates = mates(history, found);
         // Das Ergebnis steht fest: ein Fehler beim Speichern (Virenscanner, Platte voll) verwirft es nicht.
         // save() hat die Historie wieder als geändert markiert, der nächste Abruf schreibt sie erneut.
@@ -430,7 +548,7 @@ final class SummonerLookup {
     /** Match-IDs ab {@code start}, seitenweise zu je {@value #PAGE_SIZE} (Riots Obergrenze je Aufruf). */
     private List<String> matchIds(String puuid, int start, int count) throws IOException {
         Set<String> ids = new LinkedHashSet<>();
-        for (int offset = 0; offset < count; offset += PAGE_SIZE) {
+        for (int offset = 0; offset < count && !cancelled(); offset += PAGE_SIZE) {
             int size = Math.min(PAGE_SIZE, count - offset);
             List<String> page = api.recentMatchIds(puuid, start + offset, size);
             ids.addAll(page);
@@ -529,11 +647,12 @@ final class SummonerLookup {
         }
     }
 
-    /** Lädt die fehlenden Matches parallel; das Rate-Limit regelt der Client. */
+    /** Lädt die fehlenden Matches parallel; das Rate-Limit regelt der Client, eine spürbare Wartezeit wird gemeldet. */
     private void download(SummonerHistory history, List<String> missing, int cached) throws IOException {
         AtomicInteger done = new AtomicInteger();
+        AtomicInteger shownWait = new AtomicInteger();
         progress.report(0, missing.size(), cached);
-        if (missing.isEmpty()) {
+        if (missing.isEmpty() || cancelled()) {
             return;
         }
         ExecutorService pool = Executors.newFixedThreadPool(PARALLEL_DOWNLOADS, Thread.ofPlatform().daemon().name("lt-summoner").factory());
@@ -542,13 +661,28 @@ final class SummonerLookup {
             for (String id : missing) {
                 downloads.add(pool.submit(() -> {
                     fetchMatch(history, id);
-                    progress.report(done.incrementAndGet(), missing.size(), cached);
+                    int wait = rateLimitWait();
+                    shownWait.set(wait);
+                    progress.report(done.incrementAndGet(), missing.size(), cached, wait);
                     return null;
                 }));
             }
+            // Beim Warten (alle 200 ms): Ändert sich die Wartezeit auf das Rate-Limit, den Fortschritt neu melden.
+            Runnable tick = () -> {
+                int wait = rateLimitWait();
+                if (shownWait.getAndSet(wait) != wait) {
+                    progress.report(done.get(), missing.size(), cached, wait);
+                }
+            };
             long lastSave = clock.getAsLong();
             for (Future<?> download : downloads) {
-                await(download);
+                if (!awaitUnlessCancelled(download, tick)) {
+                    // Abbruch: laufende Abrufe unterbrechen und kurz auf sie warten, damit danach niemand mehr die
+                    // Historie verändert. Fertige Matches bleiben, der Rest kommt bei der nächsten Abfrage.
+                    pool.shutdownNow();
+                    awaitTermination(pool);
+                    return;
+                }
                 if (clock.getAsLong() - lastSave >= saveIntervalNanos) {
                     trySave(history);
                     lastSave = clock.getAsLong();
@@ -560,11 +694,61 @@ final class SummonerLookup {
         }
     }
 
+    /** Sekunden, die das Rate-Limit die nächste Anfrage noch aufhält; unter {@value #RATE_LIMIT_NOTICE_SECONDS} s gilt 0. */
+    private int rateLimitWait() {
+        int seconds = (int) Math.ceil(api.nanosUntilAvailable() / 1e9);
+        return seconds >= RATE_LIMIT_NOTICE_SECONDS ? seconds : 0;
+    }
+
+    /**
+     * Wartet auf einen Abruf; prüft dabei alle {@value #CANCEL_POLL_MILLIS} ms den Abbruch und ruft {@code tick}.
+     *
+     * @return {@code false} bei Abbruch
+     */
+    private boolean awaitUnlessCancelled(Future<?> download, Runnable tick) throws IOException {
+        while (true) {
+            if (cancelled()) {
+                return false;
+            }
+            try {
+                download.get(CANCEL_POLL_MILLIS, TimeUnit.MILLISECONDS);
+                return true;
+            } catch (TimeoutException e) {
+                tick.run();
+            } catch (InterruptedException e) {
+                if (cancelled()) {
+                    // Abbrechen unterbricht auch das Warten; das Unterbrechungs-Flag ist damit schon gelöscht.
+                    return false;
+                }
+                Thread.currentThread().interrupt();
+                throw new IOException("Abfrage unterbrochen", e);
+            } catch (ExecutionException e) {
+                if (e.getCause() instanceof IOException io) {
+                    throw io;
+                }
+                throw new IOException(WebContext.message(e), e);
+            }
+        }
+    }
+
+    static final long CANCEL_POLL_MILLIS = 200;
+
+    private static void awaitTermination(ExecutorService pool) {
+        try {
+            pool.awaitTermination(5, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     private void fetchMatch(SummonerHistory history, String id) throws IOException {
         try {
-            if (!history.add(id, api.match(id).path("info"))) {
+            JsonNode info = api.match(id).path("info");
+            if (!history.add(id, info)) {
                 history.markGone(id);
+                return;
             }
+            storeParticipants(cache, id, info);
         } catch (RiotApiException e) {
             if (!e.isNotFound()) {
                 throw e;
@@ -577,17 +761,15 @@ final class SummonerLookup {
         }
     }
 
-    private static void await(Future<?> future) throws IOException {
+    /**
+     * Teilnehmer des Matches in eine eigene Datei (zum Aufklappen in der Match-Liste), aus derselben Antwort ohne
+     * weiteren Aufruf. Ein Fehler beim Speichern wird nur protokolliert: Beim Aufklappen wird das Match dann nachgeladen.
+     */
+    static void storeParticipants(FileCache cache, String id, JsonNode info) {
         try {
-            future.get();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IOException("Abfrage unterbrochen", e);
-        } catch (ExecutionException e) {
-            if (e.getCause() instanceof IOException io) {
-                throw io;
-            }
-            throw new IOException(WebContext.message(e), e);
+            MatchParticipants.store(cache, id, info);
+        } catch (IOException e) {
+            LOG.log(System.Logger.Level.WARNING, "Teilnehmer von " + id + " nicht gespeichert: " + e.getMessage());
         }
     }
 

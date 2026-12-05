@@ -3,7 +3,7 @@ import { html, useMemo, useEffect, useState, useRef, useCallback } from '/vendor
 import {
   useStore, useViewState, useFetch, select, go, normalize, number, sortRows, addToBuild, removeFromBuild, moveInBuild, store,
   MAX_BUILD, runePageRunes, useBuildItems, canAddToBuild, setBuildMode, isBoots, isJunglePet, isSupportItem, supportLocked, upgradedBootsLocked, api, JACK_RUNE, jackText, useStatsUrl, useChampionRole,
-  applyBuildRole, BUILD_ROLES, modeForRole, roleForMode,
+  applyBuildRole, BUILD_ROLES, modeForRole, roleForMode, nextSort,
 } from './core.js';
 import {
   Img, Card, Button, Select, SearchInput, Switch, Tag, DataGrid, VirtualTable, MasterDetail, Empty, Icon, RuneIcons,
@@ -195,8 +195,8 @@ export function ItemsView({ id }) {
       <span>${visible.length} Items</span>
       <div class="switches">
         <${Button} kind="ghost" icon=${view.sort.key !== 'tags' ? 'sort' : view.sort.dir === -1 ? 'down' : 'up'} title="Nach Kategorie sortieren"
-          tip=${advancedTips ? 'Nach Kategorie sortieren (erneut klicken kehrt die Richtung um)' : undefined}
-          onClick=${() => setView({ sort: { key: 'tags', dir: view.sort.key === 'tags' ? -view.sort.dir : 1 } })}>Kategorie<//>
+          tip=${advancedTips ? 'Nach Kategorie sortieren (erneut klicken kehrt die Richtung um, beim dritten Klick wieder nach Name)' : undefined}
+          onClick=${() => setView({ sort: nextSort(view.sort, 'tags', 1, DEFAULTS.sort) })}>Kategorie<//>
         <${Switch} checked=${view.completed} onChange=${(completed) => setView({ completed })}>Nur fertige Items<//>
       </div>
     </div>

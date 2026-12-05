@@ -17,11 +17,12 @@ von Hand ein, der League-Client liefert es nicht. Gehört der Draft zu einem Fea
 Ergebnis; geändert wird es dann am Game unter „Fearless“, wo es ebenfalls neben dem Patch steht.
 **Eigene Rolle:** Im Rollen-Menü eines Picks aus „Dein Team“ setzt „Das bin ich“ deine Rolle für den geladenen Draft
 („Bin ich nicht“ nimmt sie zurück). Sie wird sofort im Eintrag gespeichert, auch bei älteren Drafts ohne gemerkte Rolle,
-und sorgt für die Hervorhebung deines Picks und Lane-Gegners. „Deine Bilanz“ steht bei geladenen Drafts an jedem
-Gegner, unabhängig von deiner Rolle. Gespeichert wird
+und sorgt für die Hervorhebung deines Picks und Lane-Gegners. „Deine Bilanz“ steht nur an deinem Lane-Gegner; ist
+deine Rolle unbekannt, an jedem Gegner. Gespeichert wird
 nur die Rolle, keine Namen.
 Rollen lassen sich im Nachhinein korrigieren: Ändert man an einem geladenen Draft (aus „Drafts“ oder ein Game unter
-„Fearless“) die Rollen, wird „Rollen speichern“ neben „Draft leeren“ aktiv; ein Klick überschreibt den gespeicherten
+„Fearless“) die Rollen, wird „Rollen speichern“ (Häkchen-Symbol neben dem Papierkorb „Draft leeren“, farbig hervorgehoben)
+aktiv; bei geladenem Draft zeigen beide nur ihr Symbol, damit die Knopfzeile einzeilig bleibt. Ein Klick überschreibt den gespeicherten
 Draft mit den Rollen und der Reihenfolge vom Brett. Der gleiche Draft auf der anderen Seite (Fearless-Game bzw. Eintrag
 unter „Drafts“) bekommt die Rollen mit. Fehlt ein Fearless-Game unter „Drafts“ ganz (auch nicht im Papierkorb),
 legt das Speichern es dort neu an. Das gilt nur, solange jede Seite genau dieselben Champions hat. Mit anderen

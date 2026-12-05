@@ -9,12 +9,14 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 /**
@@ -128,6 +130,80 @@ public final class FileCache {
             removed.add(patch);
         }
         return removed;
+    }
+
+    /**
+     * Obergrenze für einen Unterordner: höchstens {@code maxFiles} Dateien und {@code maxBytes} Bytes, keine Datei
+     * älter als {@code maxAge} ({@code null} = ohne Altersgrenze).
+     */
+    public record Limit(String dir, int maxFiles, long maxBytes, Duration maxAge) {
+    }
+
+    /**
+     * Hält einen Unterordner (mit seinen Unterordnern) in seiner {@link Limit Grenze}: Die zuletzt geschriebenen
+     * Dateien bleiben, ältere werden gelöscht, sobald Anzahl, Größe oder Alter überschritten sind. {@code keep}
+     * schützt Schlüssel (relativ zum Scope, z. B. die Historie eigener Konten); sie zählen nicht mit. Temporäre Dateien
+     * eines laufenden Schreibvorgangs und nicht löschbare Dateien bleiben liegen.
+     *
+     * @return Anzahl gelöschter Dateien
+     */
+    public int prune(String scope, Limit limit, Instant now, Predicate<String> keep) throws IOException {
+        Path base = pathFor(scope, limit.dir());
+        if (!Files.isDirectory(base)) {
+            return 0;
+        }
+        Path scopeRoot = pathFor(scope, "x").getParent();
+        record Entry(Path path, String key, long modified, long size) {
+        }
+        List<Entry> entries = new ArrayList<>();
+        try (var paths = Files.walk(base)) {
+            for (Path p : paths.filter(Files::isRegularFile).toList()) {
+                if (p.getFileName().toString().endsWith(".tmp")) {
+                    continue;
+                }
+                try {
+                    String key = scopeRoot.relativize(p).toString().replace('\\', '/');
+                    entries.add(new Entry(p, key, Files.getLastModifiedTime(p).toMillis(), Files.size(p)));
+                } catch (IOException e) {
+                    // gerade gelöscht oder ersetzt: auslassen
+                }
+            }
+        }
+        entries.sort(Comparator.comparingLong(Entry::modified).reversed());
+        long oldest = limit.maxAge() == null ? Long.MIN_VALUE : now.minus(limit.maxAge()).toEpochMilli();
+        int files = 0;
+        long bytes = 0;
+        int removed = 0;
+        for (Entry e : entries) {
+            if (keep.test(e.key())) {
+                continue;
+            }
+            if (files < limit.maxFiles() && bytes + e.size() <= limit.maxBytes() && e.modified() >= oldest) {
+                files++;
+                bytes += e.size();
+                continue;
+            }
+            try {
+                if (Files.deleteIfExists(e.path())) {
+                    removed++;
+                }
+            } catch (IOException ignored) {
+                // gesperrt (Windows): beim nächsten Aufräumen erneut
+            }
+        }
+        return removed;
+    }
+
+    /** Markiert einen Eintrag als gerade benutzt, damit {@link #prune} ihn als Letztes löscht. */
+    public void touch(String scope, String key) {
+        try {
+            Path p = pathFor(scope, key);
+            if (Files.isRegularFile(p)) {
+                Files.setLastModifiedTime(p, FileTime.from(Instant.now()));
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // nur eine Rangfolge fürs Aufräumen
+        }
     }
 
     private static void deleteTree(Path dir) throws IOException {

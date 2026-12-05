@@ -31,12 +31,12 @@ Mitspielers (Standard: Botlane ↔ Support, Jungle → Mid, sonst Jungle). Die T
 Reiter offen ist (ein Abruf je Champion, Rolle und Rang-Bereich, 12 Stunden Cache wie im Draft, immer 30 Tage).
 
 - Zwei Listen mit je 7 Mitspielern, ein Umschalter wählt die Sichtweise:
+  - **Synergie** (Standard; „Passt am besten/schlechtesten“): Wer ergänzt den Champion besser, als seine allgemeine Stärke
+    erwarten lässt? Sortiert nach gedämpfter Synergie in Prozentpunkten. Außerhalb von Botlane und Support überträgt
+    sich Synergie nur schwach auf andere Spiele, die Liste ist dort eher ein Fingerzeig.
   - **Gewinnchance** („Gewinnt am häufigsten/seltensten“): Mit wem gewinnt der Champion am häufigsten? Sortiert nach
     Duo-WR, der Erwartung aus der Stärke beider Champions plus der gedämpften Synergie
     (`Delta 2 × Spiele / (Spiele + k)`). Ein starker Mitspieler steht hier oben, auch wenn er nicht besonders passt.
-  - **Synergie** („Passt am besten/schlechtesten“): Wer ergänzt den Champion besser, als seine allgemeine Stärke
-    erwarten lässt? Sortiert nach gedämpfter Synergie in Prozentpunkten. Außerhalb von Botlane und Support überträgt
-    sich Synergie nur schwach auf andere Spiele, die Liste ist dort eher ein Fingerzeig.
 - `k` ist für Botlane mit Support 4000 und sonst 15000: Auf getrennten Spielen hielten sich nur die Synergien zwischen
   Botlane und Support deutlich. Bei den übrigen Rollen zählt vor allem, wie stark der Mitspieler allgemein ist.
 - Berücksichtigt werden Mitspieler ab 0,5 % der Spiele des Champions (mindestens 100). Das entspricht etwa 1 %

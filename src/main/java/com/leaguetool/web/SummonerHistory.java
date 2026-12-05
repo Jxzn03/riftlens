@@ -68,6 +68,8 @@ final class SummonerHistory {
     private final Map<String, ObjectNode> matches = new HashMap<>();
     private final Set<String> gone = new LinkedHashSet<>();
     private boolean dirty;
+    /** Letztes Profil (Riot-ID, Stufe, Icon, Ränge, Meisterschaft) für die Anzeige aus dem Cache, z. B. im Rate-Limit. */
+    private JsonNode profile;
 
     SummonerHistory(String puuid) {
         this.puuid = puuid;
@@ -105,6 +107,9 @@ final class SummonerHistory {
             }
         }
         root.path("gone").forEach(id -> history.gone.add(id.asText()));
+        if (root.path("profile").isObject()) {
+            history.profile = root.get("profile");
+        }
         return history;
     }
 
@@ -138,6 +143,9 @@ final class SummonerHistory {
         ObjectNode root = Json.MAPPER.createObjectNode().put("v", VERSION).put("puuid", puuid);
         root.set("mates", outMates);
         root.set("matches", outMatches);
+        if (profile != null) {
+            root.set("profile", profile);
+        }
         ArrayNode outGone = root.putArray("gone");
         gone.forEach(outGone::add);
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -146,6 +154,17 @@ final class SummonerHistory {
         }
         dirty = false;
         return bytes.toByteArray();
+    }
+
+    /** Gespeichertes Profil oder leer (ältere Dateien haben keins). */
+    synchronized Optional<JsonNode> profile() {
+        return Optional.ofNullable(profile);
+    }
+
+    /** Merkt das Profil der letzten Abfrage; gespeichert wird es mit der Historie. */
+    synchronized void setProfile(JsonNode profile) {
+        this.profile = profile;
+        dirty = true;
     }
 
     /** Nach einem fehlgeschlagenen Speichern: beim nächsten Mal erneut schreiben. */

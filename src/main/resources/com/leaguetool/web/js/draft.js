@@ -1,7 +1,7 @@
 // Draft-Assistent: Eingabe der Picks und Bans, die fünf besten nächsten Picks und die Gesamteinschätzung.
 import { html, useState, useEffect, useMemo, useRef } from '/vendor/htm-preact.js';
-import { store, useStore, useViewState, useSourceLabel, api, normalize, percent, number, sortRows, activeSort, useFavorites, useFavoriteInfo, toggleFavorite, setFavoriteRoles, setFavoritePractice, setFavoriteOffMeta, useAvoid, toggleAvoid, clearAvoid, openChampion, toast, gamePatch } from './core.js';
-import { Icon, Img, Button, Select, Segmented, Switch, Card, Empty, ErrorNote, Loading, Tag, Spinner, FavoriteMark, MoreToggle, MenuButton, confirmDialog } from './ui.js';
+import { store, useStore, useViewState, useSourceLabel, api, normalize, percent, number, sortRows, activeSort, nextSort, useFavorites, useFavoriteInfo, toggleFavorite, setFavoriteRoles, setFavoritePractice, setFavoriteOffMeta, useAvoid, toggleAvoid, clearAvoid, openChampion, toast, gamePatch } from './core.js';
+import { Icon, Img, Button, Select, Segmented, Switch, Card, Empty, ErrorNote, Loading, Tag, Spinner, FavoriteMark, MenuButton, confirmDialog } from './ui.js';
 
 const ROLES = [
   { value: 'TOP', label: 'Top' }, { value: 'JUNGLE', label: 'Jungle' }, { value: 'MIDDLE', label: 'Mid' },
@@ -15,6 +15,8 @@ const roleOrder = (role) => {
 };
 /** Spalte der Analyse-Tabellen: Änderung der Winrate deines Teams in Prozentpunkten, beim Gegner mit umgekehrtem Vorzeichen. */
 const DELTA_TITLE = 'Δ Team-WR';
+/** Kurzer Kopf der Δ-Spalte in den schmalen Tabellen „Champions & Synergien“ (Bedeutung im Tooltip der Spalte). */
+const SHORT_DELTA = 'Δ WR';
 /** Tooltip zu „Δ Team-WR“ je Tabelle: was gemessen wird, dazu die gemeinsame Lesart. */
 const DELTA_BASIS = {
   champion: 'Stärke des Champions auf seiner Rolle gegenüber dem Durchschnitt des Rang-Bereichs.',
@@ -64,6 +66,10 @@ const signed = (value, decimals = 1) => {
 const impactText = (rating) => signed(impact(rating));
 const toneOf = (value) => (value >= 0.05 ? 'good' : value <= -0.05 ? 'bad' : '');
 const count = (games) => number(Math.round(games));
+/** Kurze Spielzahl für schmale Tabellen („34k“, „1.4M“); die genaue Zahl steht im Tooltip. */
+const shortCount = (games) => (games >= 1e6 ? `${(games / 1e6).toFixed(1)}M` : games >= 1e4 ? `${Math.round(games / 1e3)}k`
+  : games >= 1e3 ? `${(games / 1e3).toFixed(1)}k` : count(games));
+const GamesCell = ({ games }) => html`<td class="muted" data-tip=${`${count(games)} Spiele`}>${shortCount(games)}</td>`;
 /** Beschriftung von „Auto“: bei gängigen Picks die Standard-Pickrate, sonst die absoluten Mindestspiele. */
 const autoLabel = (result, rarePicks) => {
   if (!result || Boolean(result.minPickRate === 0) !== Boolean(rarePicks)) {
@@ -976,12 +982,15 @@ export function DraftView() {
         </div>
         <div class="draft-actions">
           <div class="draft-actions-main">
-            <${Button} icon="trash" onClick=${reset} disabled=${picks === 0 && view.bans.length === 0 && !fearlessContext}>Draft leeren<//>
-            ${storedState && storedState.sameChampions ? html`<${Button} icon="ok" onClick=${() => saveRoles(storedState.board)}
-              disabled=${savingRoles || !storedState.rolesChanged || (loading && stored.kind === 'draft')}
-              title=${storedState.rolesChanged ? 'Rollen in den gespeicherten Draft übernehmen' : 'Rollen sind gespeichert'}
-              tip=${advancedTips ? `Überschreibt nur die Rollen ${stored.kind === 'game' ? `von Game ${stored.number} der Fearless-Serie` : 'des geladenen Drafts im Archiv'}; mit anderen Champions entsteht wie bisher ein neuer Draft` : undefined}>
-              ${storedState.rolesChanged ? 'Rollen speichern' : 'Gespeichert'}<//>` : null}
+            ${storedState && storedState.sameChampions ? html`
+              <${Button} icon="trash" kind="icon" onClick=${reset} disabled=${picks === 0 && view.bans.length === 0 && !fearlessContext}
+                title="Draft leeren" tip="Draft leeren" />
+              <${Button} icon="ok" kind=${storedState.rolesChanged ? 'icon primary' : 'icon'} onClick=${() => saveRoles(storedState.board)}
+                disabled=${savingRoles || !storedState.rolesChanged || (loading && stored.kind === 'draft')}
+                title=${storedState.rolesChanged ? 'Rollen speichern' : 'Gespeichert'}
+                tip=${(storedState.rolesChanged ? 'Rollen speichern: in den gespeicherten Draft übernehmen' : 'Gespeichert: Rollen sind im gespeicherten Draft')
+                  + (advancedTips ? `. Überschreibt nur die Rollen ${stored.kind === 'game' ? `von Game ${stored.number} der Fearless-Serie` : 'des geladenen Drafts im Archiv'}; mit anderen Champions entsteht wie bisher ein neuer Draft` : '')} />`
+              : html`<${Button} icon="trash" onClick=${reset} disabled=${picks === 0 && view.bans.length === 0 && !fearlessContext}>Draft leeren<//>`}
           </div>
           <div class="draft-actions-side">
             <${QuickFilter} view=${view} setView=${setView} result=${result} />
@@ -989,7 +998,7 @@ export function DraftView() {
           </div>
         </div>
       </div>
-      <${TeamColumn} title="Gegner" team="enemy" slots=${view.enemy} result=${result} data=${data} pending=${pendingRole} hints=${hints.enemy} own=${own} allRecords=${Boolean(view.loadedDraft)}
+      <${TeamColumn} title="Gegner" team="enemy" slots=${view.enemy} result=${result} data=${data} pending=${pendingRole} hints=${hints.enemy} own=${own}
         ownLane=${ownLane} onPick=${(index) => setView({ picker: { team: 'enemy', index } })} onRole=${setSlotRole} onClear=${clearSlot} />
     </section>
     <${FearlessPanel} fearless=${fearless} form=${fearlessForm} setForm=${setFearlessForm} view=${view} setView=${setView} data=${data} locked=${locked}
@@ -1321,7 +1330,7 @@ function isOwnMatchup(own, ally, champion, role) {
   return Boolean(own.role && role === own.role);
 }
 
-function TeamColumn({ title, team, slots, result, data, pending, hints = [], ownLane = null, own = NO_OWN, onOwnRole = null, allRecords = false, onPick, onRole, onClear }) {
+function TeamColumn({ title, team, slots, result, data, pending, hints = [], ownLane = null, own = NO_OWN, onOwnRole = null, onPick, onRole, onClear }) {
   const predicted = new Map((result?.slots[team] || []).map((s) => [s.champion, s]));
   const favorites = useFavorites();
   const avoid = useAvoid();
@@ -1354,9 +1363,9 @@ function TeamColumn({ title, team, slots, result, data, pending, hints = [], own
       const mine = isOwnMatchup(own, ally, slot.champion, role);
       // Marvins-Liste gilt nur für dich, also nur am eigenen Pick.
       const avoided = mine && ally && avoid.has(slot.champion);
-      // Gegner auf deiner Rolle: deine Bilanz gegen ihn. In einem geladenen Draft (Nutzerwunsch) und bei unbekannter
-      // eigener Rolle steht sie an jedem Gegner; hervorgehoben bleibt nur der Lane-Gegner.
-      const laneEnemy = !ally && ownLane && (allRecords || !ownLane.role || ownLane.enemyByRole.get(ownLane.role) === slot.champion);
+      // Gegner auf deiner Rolle: deine Bilanz gegen ihn, auch im geladenen Draft nur am Lane-Gegner (Nutzerwunsch
+      // 05.12.2026). Nur bei unbekannter eigener Rolle steht sie an jedem Gegner.
+      const laneEnemy = !ally && ownLane && (!ownLane.role || ownLane.enemyByRole.get(ownLane.role) === slot.champion);
       return html`<div key=${index} class=${`draft-slot ${mine ? 'own-matchup' : ''} ${avoided ? 'avoid' : ''}`}
         data-tip=${advancedTips && mine ? (ally ? 'Dein Pick' : 'Dein Lane-Gegner') : undefined}>
         <button type="button" class="icon-link draft-slot-icon" onClick=${() => openChampion(champion, ally ? 'stats' : 'counters', role)}
@@ -1562,10 +1571,10 @@ function Suggestions({ result, data, view, setView, onTake, busy, owned, ownLane
     .slice(0, MAX_TABLE_ROWS), [rows, columns, sort.key, sort.dir]);
   const headCell = (column) => {
     const active = sort.key === column.key;
-    const next = active ? -sort.dir : (column.firstDir || -1);
+    const next = nextSort(sort, column.key, column.firstDir || -1, { key: 'rank', dir: 1 });
     return html`<th key=${column.key} aria-sort=${active ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
       <button type="button" class=${`sort-head ${active ? 'active' : ''}`} data-tip=${column.tip}
-        onClick=${() => setView({ restSort: column.key, restDir: next })}>
+        onClick=${() => setView({ restSort: next.key, restDir: next.dir })}>
         <span>${column.title}</span>${active ? html`<${Icon} name=${sort.dir === 1 ? 'up' : 'down'} size=${12} />` : null}
       </button>
     </th>`;
@@ -1766,8 +1775,6 @@ function useOwnMatchups() {
   return own;
 }
 
-const OWN_TOP_CHAMPIONS = 3;
-
 const OWN_SOURCE = "Gezählt werden Spiele auf Summoner's Rift gegen den direkten Lane-Gegner, ohne Remakes; "
   + 'neue Spiele kommen mit der nächsten Abfrage im Summoner-Tab dazu.';
 
@@ -1824,7 +1831,10 @@ function ownLaneOf(own, view, result, localChampion) {
       enemyByRole.set(r, slot.champion);
     }
   });
-  return { role, enemyByRole, vs: own.matchups.vs, accounts: own.accounts.map((a) => a.riotId).join(', ') };
+  // Eigener Champion: aus dem Client-Abgleich, sonst der Pick aus „Dein Team“ auf der eigenen Rolle (z. B. geladener Draft).
+  const mySlot = role && !localChampion ? view.ally.find((s) => s && slotRole(result?.slots, 'ally', s) === role) : null;
+  const champion = localChampion || mySlot?.champion || null;
+  return { role, champion, enemyByRole, vs: own.matchups.vs, accounts: own.accounts.map((a) => a.riotId).join(', ') };
 }
 
 /**
@@ -1858,17 +1868,27 @@ function OwnPickRecord({ match, champion, data, empty = null }) {
     Du <b class=${ownTone(mine.games, mine.wins)}>${mine.wins}:${mine.games - mine.wins}</b></span>`;
 }
 
-/** Gesamtbilanz gegen den eigenen Lane-Gegner am Platz des Gegners, im Tooltip die häufigsten eigenen Champions dagegen. */
+/** Gesamtbilanz gegen den eigenen Lane-Gegner am Platz des Gegners, im Tooltip alle eigenen Champions dagegen. */
 function OwnLaneRecord({ ownLane, champion, data }) {
   const advancedTips = useStore((s) => Boolean(s.prefs.advancedTips));
   const name = (key) => data.championByKey.get(key)?.name || `Champion ${key}`;
   const vs = ownLane.vs[champion];
+  // In Klammern deine Bilanz mit deinem eigenen Champion genau gegen diesen Gegner, „(0:0)“ ohne Spiele.
+  const mine = ownLane.champion ? vs?.champions.find((c) => c.key === ownLane.champion) || { games: 0, wins: 0 } : null;
+  const mineText = mine ? html` (<b class=${ownTone(mine.games, mine.wins)}>${mine.wins}:${mine.games - mine.wins}</b>)` : null;
   if (!vs || !vs.games) {
+    // Ganz ohne Spiele gegen den Gegner nur der Strich, ohne Klammer (Nutzerwunsch).
     return html`<span class="own-record muted" data-tip=${advancedTips ? `Noch keine eigenen Spiele gegen ${name(champion)} als Lane-Gegner (Konten: ${ownLane.accounts})` : undefined}>Deine Bilanz –</span>`;
   }
-  const top = vs.champions.slice(0, OWN_TOP_CHAMPIONS).map((c) => `${name(c.key)} ${c.wins}:${c.games - c.wins}`).join(', ');
-  return html`<span class="own-record" data-tip=${advancedTips ? `Deine Bilanz gegen ${name(champion)} als Lane-Gegner: ${record(vs.games, vs.wins)} (${percent(vs.wins / vs.games, 0)})${top ? `. Deine häufigsten Champions dagegen: ${top}` : ''}. Konten: ${ownLane.accounts}. ${OWN_SOURCE}` : undefined}>
-    Deine Bilanz <b class=${ownTone(vs.games, vs.wins)}>${vs.wins}:${vs.games - vs.wins}</b></span>`;
+  // Tooltip immer (auch ohne „Show Advanced Tooltips“): alle eigenen Champions gegen diesen Gegner mit ihren Werten.
+  // Kompakt (Nutzerwunsch): nur „Champion: Siege:Niederlagen“, ohne Winrate und KDA, alphabetisch nach Namen.
+  const list = vs.champions.map((c) => ({ label: name(c.key), c }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'de'))
+    .map(({ label, c }) => `${label}: ${c.wins}:${c.games - c.wins}`).join('\n');
+  const tip = `Deine Champions gegen ${name(champion)}:\n${list}`
+    + (advancedTips ? `\n\nGesamt ${record(vs.games, vs.wins)} (${percent(vs.wins / vs.games, 0)}). Konten: ${ownLane.accounts}. ${OWN_SOURCE}` : '');
+  return html`<span class="own-record" data-tip=${tip}>
+    Deine Bilanz <b class=${ownTone(vs.games, vs.wins)}>${vs.wins}:${vs.games - vs.wins}</b>${mineText}</span>`;
 }
 
 function Section({ title, storeKey, defaultOpen = false, children }) {
@@ -1902,7 +1922,7 @@ function Analysis({ result, data, picks }) {
     <//>
     <${Section} title="Champions & Synergien" storeKey="draftDetailsOpen">
       <div class="draft-analysis-grid three">
-        <${Card} title="Champions">
+        <${Card} title="Champions" cls="draft-fill">
           <${ChampionTable} label="Dein Team" rows=${analysis.allyChampions} data=${data} sign=${1} />
           <${ChampionTable} label="Gegner" rows=${analysis.enemyChampions} data=${data} sign=${-1} />
         <//>
@@ -1922,22 +1942,24 @@ function ChampionTable({ label, rows, data, sign }) {
   if (rows.length === 0) {
     return html`<p class="muted small">${label}: keine Werte</p>`;
   }
-  return html`<div class="grid-scroll"><table class="data draft-table">
-    <thead><tr><th class=${sign > 0 ? 'team-ally' : 'team-enemy'}>${label}</th><th>Rolle</th><th>WR</th><th data-tip=${deltaTip('champion')}>${DELTA_TITLE}</th><th>Spiele</th></tr></thead>
+  // Festes Spaltenlayout (Nutzerwunsch): keine Scrollleiste, keine Umbrüche; lange Namen enden mit „…“.
+  return html`<table class="data draft-table draft-fit">
+    <colgroup><col /><col style="width: 60px" /><col style="width: 54px" /><col style="width: 48px" /><col style="width: 42px" /></colgroup>
+    <thead><tr><th class=${sign > 0 ? 'team-ally' : 'team-enemy'}>${label}</th><th>Rolle</th><th>WR</th><th data-tip=${deltaTip('champion')}>${SHORT_DELTA}</th><th>Spiele</th></tr></thead>
     <tbody>${[...rows].sort((a, b) => roleOrder(a.role) - roleOrder(b.role)).map((row) => {
       const rating = sign * row.rating;
       return html`<tr key=${row.champion}>
         <td><${ChampionCell} data=${data} champion=${row.champion} /></td><td>${roleLabel(row.role)}</td>
-        <td>${percent(row.winRate)}</td><td class=${toneOf(impact(rating))}>${impactText(rating)}</td><td class="muted">${count(row.games)}</td>
+        <td>${percent(row.winRate)}</td><td class=${toneOf(impact(rating))}>${impactText(rating)}</td><${GamesCell} games=${row.games} />
       </tr>`;
     })}</tbody>
-  </table></div>`;
+  </table>`;
 }
 
 function ChampionCell({ data, champion, size = 24 }) {
   const c = data.championByKey.get(champion);
   const favorite = useFavorites().has(champion);
-  return html`<span class="draft-cell-champion">${c ? html`<${Img} src=${c.icon} size=${size} />` : null}${c?.name || champion}${favorite ? html`<${FavoriteMark} size=${12} />` : null}</span>`;
+  return html`<span class="draft-cell-champion">${c ? html`<${Img} src=${c.icon} size=${size} />` : null}<span class="draft-cell-name">${c?.name || champion}</span>${favorite ? html`<${FavoriteMark} size=${12} />` : null}</span>`;
 }
 
 /** Sortierbare Spalten der Matchups; `value` bekommt die Zeile und die Seite des Gegenübers. */
@@ -1961,13 +1983,15 @@ const matchupTip = (sign) => (sign > 0 ? deltaTip('matchup')
   : 'Wie der Gegner-Champion gegen deinen abschneidet, über die übliche Stärke beider hinaus. Angabe als Änderung der '
     + 'erwarteten Winrate des Gegners in Prozentpunkten: Grün hilft dem Gegner, Rot schadet ihm. Gegenstück zum Tab „Dein Team“.');
 
+const MATCHUP_DEFAULTS = { side: 'first', sort: 'role', dir: 1 };
+
 /**
  * Alle Matchups in zwei Tabs: „Dein Team“ gruppiert nach deinen Champions, „Gegner“ nach den Gegner-Champions aus
  * deren Sicht. Gruppen von Top bis Support, anfangs eingeklappt mit sichtbarem Lane-Matchup; die Spalten sortieren
  * innerhalb der Gruppen. Tab und Sortierung bleiben gespeichert.
  */
 function MatchupCard({ rows, data }) {
-  const [view, setView] = useViewState('draft-matchups', { side: 'first', sort: 'role', dir: 1 });
+  const [view, setView] = useViewState('draft-matchups', MATCHUP_DEFAULTS);
   const [expanded, setExpanded] = useState(() => new Set());
   const sideKey = view.side === 'second' ? 'second' : 'first';
   const s = MATCHUP_SIDES[sideKey];
@@ -1991,11 +2015,11 @@ function MatchupCard({ rows, data }) {
 
   const headCell = (c) => {
     const active = column.key === c.key;
-    const next = active ? -view.dir : (c.firstDir || -1);
+    const next = nextSort({ key: column.key, dir: view.dir }, c.key, c.firstDir || -1, { key: MATCHUP_DEFAULTS.sort, dir: MATCHUP_DEFAULTS.dir });
     const delta = c.key === 'rating';
     return html`<th key=${c.key} aria-sort=${active ? (view.dir === 1 ? 'ascending' : 'descending') : 'none'}>
       <button type="button" class=${`sort-head ${active ? 'active' : ''}`} data-tip=${delta ? matchupTip(s.sign) : undefined}
-        onClick=${() => setView({ sort: c.key, dir: next })}>
+        onClick=${() => setView({ sort: next.key, dir: next.dir })}>
         <span>${delta ? s.delta : c.title}</span>${active ? html`<${Icon} name=${view.dir === 1 ? 'up' : 'down'} size=${12} />` : null}
       </button>
     </th>`;
@@ -2056,34 +2080,37 @@ const ENEMY_DUO_TIP = 'Synergie: wie viel besser die beiden Gegner-Champions zus
 /**
  * Duos eines Teams mit Winrate und Synergie-Wert, jeweils aus Sicht dieses Teams: beim Gegner „Δ Gegner-WR“, eine
  * starke Synergie ist dort also grün und positiv (wie im Gegner-Tab der Matchups). Sortierbar (Standard: stärkste
- * Synergie zuerst, Stand je Team bis zum Neustart); eingeklappt die ersten {@link MAX_DUOS} der Sortierung, aufsteigend
+ * Synergie zuerst, Stand je Team bis zum Neustart); gezeigt werden nur die ersten {@link MAX_DUOS} der Sortierung, aufsteigend
  * nach Δ also die schwächsten.
  */
 function PairCard({ title, rows, data, enemy = false }) {
   const [view, setView] = useViewState(enemy ? 'draft-duos-enemy' : 'draft-duos-ally', PAIR_DEFAULTS);
-  const [open, setOpen] = useState(false);
   const sort = { key: view.sort, dir: view.dir };
-  const sorted = sortRows(rows, PAIR_COLUMNS, sort);
-  const shown = open ? sorted : sorted.slice(0, MAX_DUOS);
+  // Nur die Top {@link MAX_DUOS} der Sortierung, ohne Aufklappen (Nutzerwunsch).
+  const shown = sortRows(rows, PAIR_COLUMNS, sort).slice(0, MAX_DUOS);
+  const name = (key) => data.championByKey.get(key)?.name || `Champion ${key}`;
+  // Tooltip der Paarung nur bei „Show Advanced Tooltips“ (Nutzerwunsch).
+  const advancedTips = useStore((s) => Boolean(s.prefs.advancedTips));
   const headCell = (c) => {
     const active = sort.key === c.key;
     const delta = c.key === 'rating';
     return html`<th key=${c.key} aria-sort=${active ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
       <button type="button" class=${`sort-head ${active ? 'active' : ''}`} data-tip=${delta ? (enemy ? ENEMY_DUO_TIP : deltaTip('duo')) : undefined}
-        onClick=${() => setView({ sort: c.key, dir: active ? -sort.dir : -1 })}>
-        <span>${delta && enemy ? 'Δ Gegner-WR' : c.title}</span>${active ? html`<${Icon} name=${sort.dir === 1 ? 'up' : 'down'} size=${12} />` : null}
+        onClick=${() => { const next = nextSort(sort, c.key, -1, { key: PAIR_DEFAULTS.sort, dir: PAIR_DEFAULTS.dir }); setView({ sort: next.key, dir: next.dir }); }}>
+        <span>${delta ? SHORT_DELTA : c.title}</span>${active ? html`<${Icon} name=${sort.dir === 1 ? 'up' : 'down'} size=${12} />` : null}
       </button>
     </th>`;
   };
-  return html`<${Card} title=${title}>
-    ${rows.length === 0 ? html`<p class="muted small">Noch keine Paarungen.</p>` : html`<div class="grid-scroll"><table class="data draft-table draft-pairs">
+  // Festes Spaltenlayout ohne Scrollleiste; die Paarung steht untereinander (Namen ungekürzt), die Tabelle füllt die Karte.
+  return html`<${Card} title=${title} cls="draft-fill">
+    ${rows.length === 0 ? html`<p class="muted small">Noch keine Paarungen.</p>` : html`<table class="data draft-table draft-pairs draft-fit">
+      <colgroup><col /><col style="width: 54px" /><col style="width: 62px" /><col style="width: 50px" /></colgroup>
       <thead><tr><th>Paarung</th>${PAIR_COLUMNS.map(headCell)}</tr></thead>
       <tbody>${shown.map((row) => html`<tr key=${`${row.first.champion}-${row.second.champion}`}>
-        <td><span class="draft-pair"><${ChampionCell} data=${data} champion=${row.first.champion} /><span class="muted">+</span><${ChampionCell} data=${data} champion=${row.second.champion} /></span></td>
-        <td>${percent(row.winRate)}</td><td class=${toneOf(impact(row.rating))}>${impactText(row.rating)}</td><td class="muted">${count(row.games)}</td>
+        <td data-tip=${advancedTips ? `${name(row.first.champion)} + ${name(row.second.champion)}` : undefined}><span class="draft-pair"><${ChampionCell} data=${data} champion=${row.first.champion} size=${20} /><span class="muted">+</span><${ChampionCell} data=${data} champion=${row.second.champion} size=${20} /></span></td>
+        <td>${percent(row.winRate)}</td><td class=${toneOf(impact(row.rating))}>${impactText(row.rating)}</td><${GamesCell} games=${row.games} />
       </tr>`)}</tbody>
-    </table></div>
-    ${rows.length > MAX_DUOS ? html`<${MoreToggle} open=${open} total=${rows.length} top=${MAX_DUOS} onToggle=${() => setOpen(!open)} />` : null}`}
+    </table>`}
   <//>`;
 }
 

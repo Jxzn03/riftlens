@@ -1,13 +1,13 @@
 // App-Rahmen: Navigation, Filterleiste, Schnellsuche, Dialoge, Statuszeile.
 import { html, useState, useEffect, useMemo, useRef } from '/vendor/htm-preact.js';
 import { store, useStore, useFetch, useStatsUrl, api, go, normalize, percent, toast, setPref, clearFavorites, TIERS, gamePatch,
-  checkUpdate, installUpdate, updateLabel, showReleaseHistory, closeReleaseNotes, clearResponseCache, loadData } from './core.js';
+  checkUpdate, installUpdate, updateLabel, showReleaseHistory, closeReleaseNotes, clearResponseCache, loadData, cancelSummonerLoad, flashStatus, useRiotWait, waitText } from './core.js';
 import { Icon, Img, Button, Select, Segmented, Switch, Spinner, Loading, ErrorNote, ConfirmHost, confirmDialog } from './ui.js';
 import { ChampionsView } from './champions.js';
 import { ItemsView, BuildRoleSync } from './items.js';
 import { RunesView } from './runes.js';
 import { AbilitiesView } from './abilities.js';
-import { SummonerView } from './summoner.js';
+import { SummonerView, summonerProgressText, rateLimited, RATE_LIMIT_TIP } from './summoner.js';
 import { DraftView } from './draft.js';
 import { PatchNotesView } from './patch.js';
 
@@ -151,9 +151,39 @@ function StatusBar() {
   return html`<footer class="statusbar">
     <span class="status-busy">${busy > 0 ? html`<${Spinner} small />` : null}</span>
     <span class="status-text">${status}</span>
+    <${SummonerStatus} />
     ${connected ? null : html`<span class="bad">Verbindung zum Programm getrennt</span>`}
     ${appVersion ? html`<${UpdateStatus} version=${appVersion} />` : null}
   </footer>`;
+}
+
+const RIOT_WAIT_TIP = 'Riot erlaubt mit einem Dev- oder Personal-Key nur 100 Anfragen in 2 Minuten. Die wartende Abfrage läuft danach von selbst weiter.';
+
+/**
+ * Laufende Summoner-Abfrage in der Statusleiste (auch aus anderen Tabs sichtbar), mit „Abbrechen“. Ohne laufende
+ * Abfrage, aber mit spürbarem Warten auf Riots Rate-Limit (z. B. Klick auf einen Spieler, Live-Spiel) steht dort der
+ * gelbe Countdown allein.
+ */
+function SummonerStatus() {
+  const loading = useStore((s) => s.summonerLoading);
+  const progress = useStore((s) => s.summonerProgress);
+  const cancelling = useStore((s) => s.summonerCancelling);
+  const riotWait = useRiotWait();
+  if (!loading) {
+    return riotWait > 0 ? html`<span class="status-summoner rate-limited" data-tip=${RIOT_WAIT_TIP}>
+      <${Icon} name="alert" size=${13} />Riot-Rate-Limit erreicht: nächste Abfrage in ca. ${waitText(riotWait)}
+      <button type="button" class="status-cancel" onClick=${cancelSummonerLoad}
+        data-tip="Wartende Riot-Anfragen abbrechen: danach wird nichts nachgeladen">
+        <${Icon} name="x" size=${12} />Abbrechen</button></span>` : null;
+  }
+  // Rate-Limit: gelb hervorgehoben, damit klar ist, woran das Warten liegt.
+  const limited = rateLimited(progress, cancelling, riotWait);
+  return html`<span class=${`status-summoner ${limited ? 'rate-limited' : ''}`} data-tip=${limited ? RATE_LIMIT_TIP : undefined}>
+    ${limited ? html`<${Icon} name="alert" size=${13} />` : html`<${Spinner} small />`}Summoner: ${summonerProgressText(progress, cancelling, riotWait)}
+    <button type="button" class="status-cancel" disabled=${cancelling} onClick=${cancelSummonerLoad}
+      data-tip="Laden neuer Matches abbrechen: angezeigt werden die bis jetzt geladenen, sie bleiben gespeichert">
+      <${Icon} name="x" size=${12} />Abbrechen</button>
+  </span>`;
 }
 
 let announcedUpdateResult = false;
@@ -397,7 +427,13 @@ function SettingsDialog() {
       if (!reloads) {
         clearResponseCache();
       }
-      store.set({ dialog: null, status: reloads ? 'Einstellungen gespeichert. Lade Spieldaten …' : 'Einstellungen gespeichert.' });
+      // Ohne Neuladen nur kurz anzeigen, danach wieder der vorherige Stand (Patch); beim Neuladen ersetzt ihn loadData.
+      if (reloads) {
+        store.set({ dialog: null, status: 'Einstellungen gespeichert. Lade Spieldaten …' });
+      } else {
+        store.set({ dialog: null });
+        flashStatus('Einstellungen gespeichert.');
+      }
     } catch (e) {
       setError(e);
     } finally {

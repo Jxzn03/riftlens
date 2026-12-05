@@ -69,6 +69,16 @@ public final class RiotApiClient implements RiotApi {
         return platform;
     }
 
+    /** Wie lange das Rate-Limit (oder eine Pause nach HTTP 429) die nächste Anfrage noch aufhält, in Nanosekunden. */
+    public long nanosUntilAvailable() {
+        return limiter.nanosUntilAvailable();
+    }
+
+    /** Wartezeit in Nanosekunden, bis {@code count} Anfragen ohne Warten möglich wären (0 = sofort). */
+    public long nanosUntilAvailable(int count) {
+        return limiter.nanosUntilAvailable(count);
+    }
+
     /** Einträge sind nach League Points absteigend sortiert. */
     @Override
     public List<LeagueEntry> apexLeague(String queue, Tier tier) throws IOException {

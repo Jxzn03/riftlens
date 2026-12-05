@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.LongConsumer;
 
 /**
  * Rate-Limiter mit mehreren gleitenden Fenstern (Sliding-Window-Log), z. B. 20 Anfragen/1 s und
@@ -55,6 +56,15 @@ public final class RateLimiter {
     private final Object lock = new Object();
     private long pausedUntil;
     private boolean paused;
+    private volatile LongConsumer waitListener = nanos -> { };
+
+    /**
+     * Wird vor jedem Warten auf ein Fenster oder eine Pause mit der Wartezeit in Nanosekunden aufgerufen (außerhalb der
+     * Sperre), z. B. um der Oberfläche zu zeigen, dass Riots Rate-Limit gerade bremst.
+     */
+    public void setWaitListener(LongConsumer listener) {
+        this.waitListener = listener == null ? nanos -> { } : listener;
+    }
 
     public RateLimiter(List<Window> windows) {
         this(TimeSource.SYSTEM, windows);
@@ -109,6 +119,7 @@ public final class RateLimiter {
                     return;
                 }
             }
+            waitListener.accept(wait);
             time.sleepNanos(wait);
         }
     }
@@ -117,6 +128,35 @@ public final class RateLimiter {
     public long nanosUntilAvailable() {
         synchronized (lock) {
             return Math.max(0, waitNanos(time.nanoTime()));
+        }
+    }
+
+    /**
+     * Wartezeit in Nanosekunden, bis {@code count} Anfragen hintereinander ohne Warten möglich wären (0 = sofort),
+     * z. B. die Profil-Aufrufe einer Summoner-Abfrage. Verbucht nichts.
+     */
+    public long nanosUntilAvailable(int count) {
+        synchronized (lock) {
+            long now = time.nanoTime();
+            long wait = Math.max(0, waitNanos(now));
+            for (int i = 0; i < windows.size(); i++) {
+                ArrayDeque<Long> log = logs.get(i);
+                int over = log.size() + count - windows.get(i).maxRequests();
+                if (over <= 0) {
+                    continue;
+                }
+                // Die ältesten {@code over} Einträge müssen erst aus dem Fenster fallen.
+                long expires = 0;
+                int index = 0;
+                for (long at : log) {
+                    expires = at;
+                    if (++index >= over) {
+                        break;
+                    }
+                }
+                wait = Math.max(wait, expires + windows.get(i).period().toNanos() - now);
+            }
+            return wait;
         }
     }
 

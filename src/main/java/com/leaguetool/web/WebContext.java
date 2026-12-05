@@ -31,8 +31,11 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
@@ -44,6 +47,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
 
 /**
@@ -71,6 +75,8 @@ public final class WebContext implements AutoCloseable {
     private final LcuSync lcu;
     private final LcuLocator lcuLocator;
     private final RateLimiter riotLimiter = RateLimiter.riotDevKey();
+    /** Ab dieser Wartezeit auf das Rate-Limit wird die Oberfläche benachrichtigt (Ereignis {@code riot-wait}). */
+    private static final long RIOT_WAIT_NOTICE_NANOS = 2_000_000_000L;
     private final Map<Platform, RiotApiClient> riotClients = new EnumMap<>(Platform.class);
     private final Map<String, CompletableFuture<Path>> downloads = new ConcurrentHashMap<>();
     /** Bild-URL → {@link System#nanoTime()}, bis zu dem ein fehlgeschlagener Abruf nicht wiederholt wird. */
@@ -119,6 +125,19 @@ public final class WebContext implements AutoCloseable {
         this.lcuLocator = new LcuLocator(settings::lcuFolder);
         this.lcu = new LcuSync(lcuLocator::find, LcuHttpTransport::new, state -> publish("lcu", ClientSyncEndpoint.json(state)));
         this.updates = UpdateService.create(settings, http, this::publish);
+        // Spürbares Warten auf Riots Rate-Limit (ab 2 s) an die Oberfläche: Statusleiste und Summoner-Tab zeigen einen
+        // gelben Countdown. Gleichzeitig wartende Anfragen melden dasselbe Ende nur einmal (Toleranz 1 s).
+        AtomicLong lastUntil = new AtomicLong();
+        riotLimiter.setWaitListener(nanos -> {
+            if (nanos < RIOT_WAIT_NOTICE_NANOS) {
+                return;
+            }
+            long until = System.currentTimeMillis() + nanos / 1_000_000L;
+            long previous = lastUntil.get();
+            if (Math.abs(until - previous) >= 1000 && lastUntil.compareAndSet(previous, until)) {
+                publish("riot-wait", Dto.obj("until", until, "seconds", (int) Math.ceil(nanos / 1e9)));
+            }
+        });
         rebuildServices();
         // Gespeicherter Stand des Schalters im Draft-Tab; Standard aus.
         lcu.setEnabled(settings.lcuSyncEnabled());
@@ -409,6 +428,48 @@ public final class WebContext implements AutoCloseable {
             lolalytics.pruneCache(Instant.now());
         } catch (IOException | RuntimeException e) {
             // beim nächsten Start erneut
+        }
+        pruneGlobal(cache, settings, Instant.now());
+    }
+
+    /**
+     * Obergrenzen der patch-unabhängigen Cache-Ordner, damit keiner unbegrenzt wächst. Zuletzt geschriebene (oder bei
+     * Historie und Teilnehmern zuletzt benutzte) Einträge bleiben; Gelöschtes wird bei Bedarf neu geladen. Die übrigen
+     * Ordner in {@link FileCache#GLOBAL} haben feste Dateien, die nur überschrieben werden; Patch-Ordner räumt
+     * {@link FileCache#prunePatches} auf.
+     */
+    static final List<FileCache.Limit> GLOBAL_LIMITS = List.of(
+            // Teilnehmer je Match (~2 KB, auf der Platte 4 KB): reicht für alle Matches einiger großer Profile.
+            new FileCache.Limit(MatchParticipants.DIR, 5000, 15L << 20, null),
+            // Historie je abgefragtem Spieler (bis 1200 Matches, ~0,3 MB); eigene Konten bleiben immer.
+            new FileCache.Limit("riot/history", 40, 40L << 20, null),
+            // Früherer Match-Cache: wird nur noch gelesen.
+            new FileCache.Limit("riot/match", 2000, 20L << 20, null),
+            // Lolalytics: zusätzlich zur Altersgrenze von 30 Tagen (LolalyticsClient.pruneCache) eine Größengrenze.
+            new FileCache.Limit("lolalytics", 3000, 150L << 20, null),
+            // Rune-Bilder und Splash-Arts.
+            new FileCache.Limit("img", 400, 60L << 20, null),
+            // Wiki-Daten, Fähigkeiten je Champion, Patch Notes.
+            new FileCache.Limit("wiki", 500, 60L << 20, null));
+
+    /** Nach einer Summoner-Abfrage: Grenzen im Hintergrund prüfen, damit auch eine lange Sitzung sie einhält. */
+    void pruneCacheLater() {
+        try {
+            background.execute(() -> pruneGlobal(cache, settings, Instant.now()));
+        } catch (RejectedExecutionException e) {
+            // beim Beenden: beim nächsten Start
+        }
+    }
+
+    static void pruneGlobal(FileCache cache, AppSettings settings, Instant now) {
+        Set<String> own = new HashSet<>();
+        settings.ownAccounts().forEach(a -> own.add(SummonerHistory.cacheKey(a.puuid())));
+        for (FileCache.Limit limit : GLOBAL_LIMITS) {
+            try {
+                cache.prune(FileCache.GLOBAL, limit, now, own::contains);
+            } catch (IOException | RuntimeException e) {
+                // beim nächsten Start erneut
+            }
         }
     }
 
