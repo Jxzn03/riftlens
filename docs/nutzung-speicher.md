@@ -8,7 +8,7 @@ Speicherorte: [`konfiguration.md`](konfiguration.md).
 |---|---|
 | `cache/<patch>/…` | aktueller Patch, neuere und ein älterer als Rückfall ohne Netz |
 | `cache/_global/riot/participants/` | 5000 Matches oder 15 MB (je Match rund 2 KB, auf der Platte 4 KB); zuletzt aufgeklappte bleiben zuerst |
-| `cache/_global/riot/history/` | 40 Spieler oder 40 MB, je Spieler höchstens 1200 Matches; zuletzt abgefragte bleiben zuerst, eigene Konten immer |
+| `cache/_global/riot/history/` | 40 Spieler oder 40 MB, je Spieler höchstens 1200 Matches; zuletzt abgefragte bleiben zuerst, eigene Konten und Summoner-Favoriten immer |
 | `cache/_global/riot/ids.json` | eine Datei, höchstens 300 Riot-IDs mit PUUID (für die Anzeige aus dem Cache im Rate-Limit); älteste fallen zuerst heraus |
 | `cache/_global/riot/match/` | 2000 Dateien oder 20 MB (früherer Cache, wird nicht mehr beschrieben) |
 | `cache/_global/lolalytics/` | höchstens 30 Tage alt, dazu 3000 Einträge oder 150 MB |

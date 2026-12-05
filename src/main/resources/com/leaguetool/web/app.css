@@ -682,6 +682,14 @@ table.data.compact td { padding: 3px 10px 3px 0; font-size: 12.5px; }
 .recent-entry .chip-link.recent { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .recent-remove { display: inline-flex; align-items: center; padding: 0 6px; border: 1px solid var(--line); border-left: 0; border-radius: 0 9px 9px 0; background: var(--surface-2); color: var(--text-3); cursor: pointer; transition: color var(--ease), background var(--ease); }
 .recent-remove:hover { color: var(--bad); background: var(--surface-3); }
+/* Summoner-Favoriten: Stern zwischen Name und ✕; bei Favoriten ersetzt er das ✕ und schließt die Gruppe ab. */
+.recent-star { display: inline-flex; align-items: center; padding: 0 6px; border: 1px solid var(--line); border-left: 0; background: var(--surface-2); color: var(--text-3); cursor: pointer; transition: color var(--ease), background var(--ease); }
+.recent-star:hover { color: var(--accent); background: var(--surface-3); }
+.recent-star.on { color: var(--accent); border-radius: 0 9px 9px 0; }
+.recent-star.on svg { fill: currentColor; }
+.chip-link.recent.fav { border-color: var(--accent); }
+.recent-entry.fav .recent-star { border-color: var(--accent); }
+.hero-actions .fav-toggle.btn { height: 34px; padding: 0 13px; font-size: inherit; }
 .notice { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
 .notice.bad { justify-content: flex-start; border-color: var(--bad); }
 .key-help { gap: 6px; font-size: 13px; }

@@ -1,6 +1,6 @@
 // Ansicht "Summoner": Abfrage eines Spielers über die Riot-API mit Rängen, Champions, Spielmodi und Match-Verlauf.
 import { html, useCallback, useEffect, useMemo, useRef, useState } from '/vendor/htm-preact.js';
-import { store, useStore, useViewState, useFetch, api, go, percent, number, toast, cancelSummonerLoad, useRiotWait, waitText } from './core.js';
+import { store, useStore, useViewState, useFetch, api, go, percent, number, toast, cancelSummonerLoad, useRiotWait, waitText, MAX_SUMMONER_FAVORITES } from './core.js';
 import { Icon, Img, Button, Select, Segmented, Card, Spinner, Empty, Tag, SortGrid, ItemIcons, RuneIcons, SpellIcons, MoreToggle, StepToggle } from './ui.js';
 import { ChampionsSection, StyleSection, MasterySection } from './summoner-stats.js';
 import { LiveSection } from './summoner-live.js';
@@ -195,6 +195,37 @@ function currentSummoner(result, accounts) {
 
 const sameAccount = (a, b) => a.platform === b.platform && a.riotId.toLowerCase() === b.riotId.toLowerCase();
 
+/**
+ * Summoner-Favoriten (Nutzerwunsch 05.12.2026): fremde Spieler, die dauerhaft in der Schnellwahl bleiben. Sie stehen
+ * in einer eigenen Liste (`summonerFavorites`, nur lokal in ui-state.json) und belegen keinen der MAX_RECENT Plätze der
+ * letzten Suche; ein Favorit fällt deshalb nie heraus. Entfernen nur über den Stern; der Eintrag rückt dann wieder
+ * vorn in die letzte Suche. Mit eigenen Konten haben Favoriten nichts zu tun (keine Draft-Bilanz, kein Live-Spiel).
+ */
+function toggleSummonerFavorite(riotId, platform) {
+  const entry = { riotId, platform };
+  const { summonerFavorites: favorites, summonerRecent: recent } = store.get();
+  const rest = recent.filter((r) => !sameAccount(r, entry));
+  if (favorites.some((f) => sameAccount(f, entry))) {
+    store.set({ summonerFavorites: favorites.filter((f) => !sameAccount(f, entry)), summonerRecent: [entry, ...rest].slice(0, MAX_RECENT) });
+  } else if (favorites.length >= MAX_SUMMONER_FAVORITES) {
+    toast(`Höchstens ${MAX_SUMMONER_FAVORITES} Favoriten. Entferne zuerst einen anderen.`);
+  } else {
+    store.set({ summonerFavorites: [...favorites, entry], summonerRecent: rest });
+  }
+}
+
+/** Nach einer Abfrage: Favoriten behalten ihren Platz (Schreibweise wie bei Riot), sonst rückt der Name vorn in die letzte Suche. */
+function rememberSearch(name, platform) {
+  const entry = { riotId: name, platform };
+  const { summonerFavorites: favorites, summonerRecent: recent } = store.get();
+  const others = recent.filter((r) => !sameAccount(r, entry));
+  if (favorites.some((f) => sameAccount(f, entry))) {
+    store.set({ summonerFavorites: favorites.map((f) => (sameAccount(f, entry) ? entry : f)), summonerRecent: others });
+  } else {
+    store.set({ summonerRecent: [entry, ...others].slice(0, MAX_RECENT) });
+  }
+}
+
 function minutes(seconds) {
   return Math.max(1, Math.ceil(seconds / 60));
 }
@@ -203,6 +234,7 @@ export function SummonerView() {
   const data = useStore((s) => s.data);
   const dialog = useStore((s) => s.dialog);
   const recent = useStore((s) => s.summonerRecent);
+  const favorites = useStore((s) => s.summonerFavorites);
   const [view, setView] = useViewState('summoner', DEFAULTS);
   const [settings, setSettings] = useState(null);
 
@@ -306,8 +338,7 @@ export function SummonerView() {
       if (result.cancelled) {
         toast(`Laden abgebrochen: ${result.matches.length} Matches angezeigt. Geladenes bleibt gespeichert, der Rest kommt bei der nächsten Abfrage.`);
       }
-      const others = store.get().summonerRecent.filter((r) => r.riotId !== name || r.platform !== region);
-      store.set({ summonerRecent: [{ riotId: name, platform: region }, ...others].slice(0, MAX_RECENT) });
+      rememberSearch(name, region);
       // `setting` = gewählte Anzahl im Menü; `count` kann davon abweichen (Klick auf einen anderen Spieler: 20).
       store.set({ summonerLast: { riotId: name, platform: region, count, setting: view.count, last: store.get().views.summoner?.last || '' } });
     } catch (error) {
@@ -376,14 +407,22 @@ export function SummonerView() {
       </div>` : Number(view.count) >= SLOW_COUNT ? html`<p class="muted small slow-hint"><${Icon} name="alert" size=${14} />
         Der erste Abruf von ${view.count} Matches dauert wegen Riots Rate-Limit (100 Anfragen in 2 Minuten) bis zu
         ca. ${minutes(Number(view.count) * SECONDS_PER_MATCH)} Min. Geladene Matches werden gespeichert, danach kommen nur neue Spiele hinzu.</p>` : null}
-      ${recent.length || accounts.length ? html`<div class="recent-chips">
+      ${recent.length || accounts.length || favorites.length ? html`<div class="recent-chips">
         ${accounts.length >= 2 ? html`<button type="button" class=${`chip-link recent own all${view.result?.combined ? ' active' : ''}`}
           disabled=${view.loading} onClick=${() => searchCombined()}><${Icon} name="user" size=${13} /> Alle meine Konten<small>${accounts.length}</small></button>` : null}
         ${accounts.map((a) => html`<button type="button" key=${`own-${a.riotId}-${a.platform}`} class="chip-link recent own" disabled=${view.loading}
           data-tip=${advancedTips ? 'Eigenes Konto abfragen' : null} onClick=${() => search(a.riotId, a.platform)}><${Icon} name="user" size=${13} /> ${a.riotId}</button>`)}
-        ${recent.filter((r) => !accounts.some((a) => sameAccount(a, r))).map((r) => html`<span key=${`${r.riotId}-${r.platform}`} class="recent-entry">
+        ${favorites.filter((f) => !accounts.some((a) => sameAccount(a, f))).map((f) => html`<span key=${`fav-${f.riotId}-${f.platform}`} class="recent-entry fav">
+          <button type="button" class="chip-link recent fav" disabled=${view.loading}
+            onClick=${() => search(f.riotId, f.platform)}>${f.riotId}</button>
+          <button type="button" class="recent-star on" aria-label=${`${f.riotId} aus den Favoriten entfernen`} title=${advancedTips ? 'Aus den Favoriten entfernen' : undefined}
+            onClick=${() => toggleSummonerFavorite(f.riotId, f.platform)}><${Icon} name="star" size=${12} /></button>
+        </span>`)}
+        ${recent.filter((r) => !accounts.some((a) => sameAccount(a, r)) && !favorites.some((f) => sameAccount(f, r))).map((r) => html`<span key=${`${r.riotId}-${r.platform}`} class="recent-entry">
           <button type="button" class="chip-link recent" disabled=${view.loading}
             onClick=${() => search(r.riotId, r.platform)}>${r.riotId}</button>
+          <button type="button" class="recent-star" aria-label=${`${r.riotId} als Favorit merken`} title=${advancedTips ? 'Als Favorit merken: bleibt in der Liste' : undefined}
+            onClick=${() => toggleSummonerFavorite(r.riotId, r.platform)}><${Icon} name="star" size=${12} /></button>
           <button type="button" class="recent-remove" aria-label=${`${r.riotId} aus der Liste entfernen`} title="Aus der Liste entfernen"
             onClick=${() => removeRecent(r)}><${Icon} name="x" size=${11} /></button>
         </span>`)}
@@ -480,6 +519,7 @@ function Progress() {
 
 function Result({ result, data, mode, last, section, accounts, onOwn, onMode, onLast, onSearch, onLoadMore = null, loading = false }) {
   const isOwn = isOwnResult(result, accounts);
+  const favorite = useStore((s) => !result.combined && s.summonerFavorites.some((f) => sameAccount(f, { riotId: `${result.gameName}#${result.tagLine}`, platform: result.platform })));
   const advanced = useStore((s) => Boolean(s.prefs.advancedTips)); // Hinweise nur bei „Show Advanced Tooltips“
   // Die gemerkten Match-Zeilen bekommen eine feste Funktion, die immer den aktuellen `onSearch` ruft: Sonst sähe ein
   // Klick auf einen Teilnehmer den Stand vom Laden des Profils (z. B. Bereich, laufendes Nachladen).
@@ -559,9 +599,13 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
         <div class="tags"><${Tag} kind="soft">${result.platform.toUpperCase()}<//>${isOwn ? html`<${Tag}>Mein Konto<//>` : null}</div>
       </div>
       <div class="hero-actions">
-        ${isOwn ? html`<${Button} icon="x" tip="Dieses Konto aus deinen Konten entfernen; seine Spiele zählen dann nicht mehr zur Bilanz im Draft"
+        ${isOwn ? null : html`<button type="button" class=${`fav-toggle btn ${favorite ? 'on' : ''}`} aria-pressed=${favorite}
+            data-tip=${!advanced ? undefined : favorite ? 'Aus den Favoriten entfernen; der Spieler steht dann wieder in der letzten Suche' : 'Als Favorit merken: bleibt unter der Suche stehen und fällt nicht aus der letzten Suche heraus'}
+            onClick=${() => toggleSummonerFavorite(`${result.gameName}#${result.tagLine}`, result.platform)}>
+            <${Icon} name="star" size=${16} /><span>${favorite ? 'Favorit' : 'Als Favorit'}</span></button>`}
+        ${isOwn ? html`<${Button} icon="x" tip=${advanced ? 'Dieses Konto aus deinen Konten entfernen; seine Spiele zählen dann nicht mehr zur Bilanz im Draft' : undefined}
             onClick=${() => onOwn(`${result.gameName}#${result.tagLine}`, result.platform, true)}>Nicht mehr mein Konto<//>`
-          : html`<${Button} icon="user" tip=${`Zu deinen Konten hinzufügen (nur lokal, z. B. Zweitkonto${accounts.length ? `; bisher ${accounts.length}` : ''}): Schnellzugriff, Live-Spiel und gemeinsame Matchup-Bilanz im Draft`}
+          : html`<${Button} icon="user" tip=${!advanced ? undefined : `Zu deinen Konten hinzufügen (nur lokal, z. B. Zweitkonto${accounts.length ? `; bisher ${accounts.length}` : ''}): Schnellzugriff, Live-Spiel und gemeinsame Matchup-Bilanz im Draft`}
             onClick=${() => onOwn(`${result.gameName}#${result.tagLine}`, result.platform)}>Als mein Konto festlegen<//>`}
       </div>
     </header>`}

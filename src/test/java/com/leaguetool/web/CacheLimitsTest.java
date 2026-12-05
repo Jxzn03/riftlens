@@ -48,4 +48,46 @@ class CacheLimitsTest {
         assertFalse(cache.contains(FileCache.GLOBAL, SummonerHistory.cacheKey("p0")));
         assertEquals(40, cache.list(FileCache.GLOBAL, "riot/history").size() - 1);
     }
+
+    @Test
+    void historiesOfSummonerFavoritesSurviveTheLimit() throws Exception {
+        AppSettings settings = AppSettings.load(home);
+        Files.createDirectories(settings.uiStateFile().getParent());
+        Files.writeString(settings.uiStateFile(), """
+                {"summonerFavorites":[{"riotId":"Freund#EUW","platform":"euw1"},{"riotId":"Unbekannt#EUW","platform":"euw1"},{"riotId":"kaputt","platform":"euw1"}]}""");
+        FileCache cache = new FileCache(home.resolve("cache"));
+        Instant base = Instant.parse("2026-12-01T00:00:00Z");
+        RiotIdIndex.put(cache, "euw1", "freund", "euw", "fav", base.toEpochMilli());
+        for (int i = 0; i < 45; i++) {
+            Path p = cache.writeBytes(FileCache.GLOBAL, SummonerHistory.cacheKey("p" + i), new byte[10]);
+            Files.setLastModifiedTime(p, FileTime.from(base.plusSeconds(100 + i)));
+        }
+        Path fav = cache.writeBytes(FileCache.GLOBAL, SummonerHistory.cacheKey("fav"), new byte[10]);
+        Files.setLastModifiedTime(fav, FileTime.from(base));
+
+        WebContext.pruneGlobal(cache, settings, base.plusSeconds(1000));
+
+        assertTrue(cache.contains(FileCache.GLOBAL, SummonerHistory.cacheKey("fav")), "Favorit bleibt, auch wenn er der älteste ist");
+        assertFalse(cache.contains(FileCache.GLOBAL, SummonerHistory.cacheKey("p0")));
+        assertEquals(40, cache.list(FileCache.GLOBAL, "riot/history").size() - 1);
+    }
+
+    @Test
+    void pinnedFavoritesStayInTheRiotIdIndex() {
+        FileCache cache = new FileCache(home.resolve("cache"));
+        RiotIdIndex.put(cache, "euw1", "Freund", "EUW", "fav", 0);
+        List<String> known = RiotIdIndex.pin(cache, List.of(new SummonerFavorites.Favorite("euw1", "freund", "euw"),
+                new SummonerFavorites.Favorite("euw1", "Neu", "EUW")));
+        assertEquals(List.of("fav"), known);
+        RiotIdIndex.put(cache, "euw1", "Freund", "EUW", "fav", 1); // erneute Abfrage behält die Markierung
+        for (int i = 0; i < RiotIdIndex.MAX_ENTRIES + 20; i++) {
+            RiotIdIndex.put(cache, "euw1", "Spieler" + i, "EUW", "p" + i, 10 + i);
+        }
+        assertEquals("fav", RiotIdIndex.puuid(cache, "euw1", "Freund", "EUW").orElseThrow());
+        assertTrue(RiotIdIndex.puuid(cache, "euw1", "Spieler0", "EUW").isEmpty());
+
+        RiotIdIndex.pin(cache, List.of()); // kein Favorit mehr: fällt wieder als ältester heraus
+        RiotIdIndex.put(cache, "euw1", "Letzter", "EUW", "last", 10_000);
+        assertTrue(RiotIdIndex.puuid(cache, "euw1", "Freund", "EUW").isEmpty());
+    }
 }

@@ -10,6 +10,11 @@ Der zuletzt gesuchte Summoner wird mit Matchanzahl und Auswertungsfenster gespei
 einem Neustart beim ersten Öffnen des Tabs einmal neu abgefragt; bereits geladene Matches kommen dabei aus dem Cache.
 Unter der Suche stehen die zuletzt gesuchten Summoner (bis zu 8) zum schnellen Neuabfragen; das ✕ neben einem Eintrag
 entfernt ihn aus der Liste (gespeicherte Matches bleiben erhalten).
+**Favoriten:** Der Stern neben einem Eintrag (oder **Als Favorit** im Profilkopf) merkt einen Spieler, ohne ihn als
+eigenes Konto festzulegen. Favoriten stehen mit gefülltem Stern vor der letzten Suche, zählen nicht zu den 8 Plätzen
+und fallen nie heraus (bis zu 30, nur lokal in `ui-state.json`). Ihre gespeicherten Matches räumt die App wie bei eigenen
+Konten nie automatisch weg. Ein Klick auf den gefüllten Stern entfernt den Favoriten;
+der Spieler steht dann wieder vorn in der letzten Suche. Zur Matchup-Bilanz im Draft zählen weiter nur eigene Konten.
 Während neue Matches laden, zeigen die Fortschrittskarte im Tab und die Statusleiste unten (auch in anderen Tabs) den
 Stand mit **Abbrechen**: Das Laden endet, angezeigt werden die bis dahin geladenen Matches. Sie bleiben gespeichert,
 die nächste Abfrage lädt nur den Rest. Bremst Riots Rate-Limit (Dev-Key: 100 Anfragen in 2 Minuten) das Laden spürbar,

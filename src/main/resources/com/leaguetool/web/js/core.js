@@ -37,6 +37,7 @@ export const store = createStore({
   dataSource: { period: '30', tier: 'emerald_plus' },
   avgWinRate: null,
   summonerRecent: [],
+  summonerFavorites: [], // gemerkte fremde Summoner {riotId, platform}: bleiben in der Schnellwahl, fallen nie heraus
   summonerLast: null, // zuletzt gesuchter Summoner mit Matchanzahl und Auswertungsfenster
   summonerProgress: null,
   summonerLoading: false, // Summoner-Abfrage läuft (Statusleiste zeigt Fortschritt und „Abbrechen“)
@@ -642,6 +643,8 @@ export function gamePatch(version) {
 }
 
 export const MAX_BUILD = 6;
+/** Höchstzahl gemerkter Summoner-Favoriten (Schnellwahl im Summoner-Tab). */
+export const MAX_SUMMONER_FAVORITES = 30;
 
 /**
  * Kennzeichnet Boots ({@code item.boots}): Kategorie „Boots“ oder aus Boots gebaut. Data Dragon lässt die Kategorie
@@ -1195,7 +1198,7 @@ export function startRouter() {
 
 // ------------------------------------------------------------------ Zustand speichern
 
-const PERSISTED = ['theme', 'filter', 'dataSource', 'build', 'buildMode', 'buildBoots', 'buildChampion', 'buildRole', 'runePage', 'split', 'prefs', 'summonerRecent', 'summonerLast', 'favorites', 'favoriteInfo', 'avoid', 'window', 'draftDetailsOpen', 'draftOverviewOpen', 'draftFearlessLocksOpen'];
+const PERSISTED = ['theme', 'filter', 'dataSource', 'build', 'buildMode', 'buildBoots', 'buildChampion', 'buildRole', 'runePage', 'split', 'prefs', 'summonerRecent', 'summonerFavorites', 'summonerLast', 'favorites', 'favoriteInfo', 'avoid', 'window', 'draftDetailsOpen', 'draftOverviewOpen', 'draftFearlessLocksOpen'];
 let saveTimer = null;
 let lastSaved = null;
 
@@ -1217,6 +1220,10 @@ export async function loadUiState() {
     }
     if (patch.avoid !== undefined) {
       patch.avoid = sanitizeFavorites(patch.avoid);
+    }
+    if (patch.summonerFavorites !== undefined) {
+      patch.summonerFavorites = (Array.isArray(patch.summonerFavorites) ? patch.summonerFavorites : [])
+        .filter((f) => f && typeof f.riotId === 'string' && typeof f.platform === 'string').slice(0, MAX_SUMMONER_FAVORITES);
     }
     if (Array.isArray(patch.build)) {
       patch.build = patch.build.filter((id) => Number.isInteger(id)).slice(0, MAX_BUILD);

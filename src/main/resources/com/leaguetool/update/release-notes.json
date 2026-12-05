@@ -1,5 +1,25 @@
 [
   {
+    "version": "2.6.1",
+    "date": "2026-12-05",
+    "title": "Summoner: Favoriten",
+    "sections": [
+      {
+        "kind": "new",
+        "items": [
+          "Summoner: Favoriten per Stern an der letzten Suche oder „Als Favorit“ im Profil: Sie bleiben unter der Suche stehen, belegen keinen der 8 Plätze und fallen nie heraus (bis zu 30)",
+          "Summoner: Gespeicherte Matches von Favoriten werden wie bei eigenen Konten nie automatisch aufgeräumt"
+        ]
+      },
+      {
+        "kind": "improved",
+        "items": [
+          "Summoner: Tooltips an Favoriten und „Als mein Konto festlegen“ nur noch bei „Show Advanced Tooltips“"
+        ]
+      }
+    ]
+  },
+  {
     "version": "2.6.0",
     "date": "2026-12-05",
     "title": "Summoner: Match-Details, Abbrechen und Rate-Limit-Anzeige",

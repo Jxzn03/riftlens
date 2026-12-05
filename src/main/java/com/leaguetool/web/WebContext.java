@@ -441,7 +441,7 @@ public final class WebContext implements AutoCloseable {
     static final List<FileCache.Limit> GLOBAL_LIMITS = List.of(
             // Teilnehmer je Match (~2 KB, auf der Platte 4 KB): reicht für alle Matches einiger großer Profile.
             new FileCache.Limit(MatchParticipants.DIR, 5000, 15L << 20, null),
-            // Historie je abgefragtem Spieler (bis 1200 Matches, ~0,3 MB); eigene Konten bleiben immer.
+            // Historie je abgefragtem Spieler (bis 1200 Matches, ~0,3 MB); eigene Konten und Summoner-Favoriten bleiben immer.
             new FileCache.Limit("riot/history", 40, 40L << 20, null),
             // Früherer Match-Cache: wird nur noch gelesen.
             new FileCache.Limit("riot/match", 2000, 20L << 20, null),
@@ -464,6 +464,8 @@ public final class WebContext implements AutoCloseable {
     static void pruneGlobal(FileCache cache, AppSettings settings, Instant now) {
         Set<String> own = new HashSet<>();
         settings.ownAccounts().forEach(a -> own.add(SummonerHistory.cacheKey(a.puuid())));
+        // Summoner-Favoriten (ui-state.json) wie eigene Konten: ihre Historie bleibt immer (Nutzerwunsch 05.12.2026).
+        own.addAll(SummonerFavorites.protectedHistoryKeys(cache, settings.uiStateFile()));
         for (FileCache.Limit limit : GLOBAL_LIMITS) {
             try {
                 cache.prune(FileCache.GLOBAL, limit, now, own::contains);
