@@ -1,5 +1,34 @@
 [
   {
+    "version": "2.6.3",
+    "date": "2026-12-09",
+    "title": "Summoner: Bilanz gegen Champions und Live-Spiel",
+    "sections": [
+      {
+        "kind": "new",
+        "items": [
+          "Draft: Neue Option „Bilanz rollenunabhängig“ (Standard aus): Die eigene Bilanz zählt Spiele gegen den Champion auf jeder Position",
+          "Summoner: Spieler im Live-Spiel sind anklickbar und öffnen das Profil"
+        ]
+      },
+      {
+        "kind": "improved",
+        "items": [
+          "Draft: Die Champion-Auswahl kommt auch bei geschlossenem Draft-Tab aufs Brett",
+          "Draft: Die eigene Rolle im geladenen Draft hat Vorrang vor dem Client-Abgleich",
+          "Summoner: Ältere Spiele werden einmalig neu geladen, damit die Gegner-Champions vorliegen",
+          "Champions: Veraltete Championdaten werden im Hintergrund erneuert"
+        ]
+      },
+      {
+        "kind": "fixed",
+        "items": [
+          "Draft: Eine neue Champion-Auswahl ersetzt jetzt auch die Rolle eines zuvor geladenen Archiv-Drafts"
+        ]
+      }
+    ]
+  },
+  {
     "version": "2.6.2",
     "date": "2026-12-09",
     "title": "Stabilität: Fehlerkorrekturen und Aufräumarbeiten",

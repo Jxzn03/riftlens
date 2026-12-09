@@ -21,6 +21,9 @@ function changedOptions(view) {
   if (view.favoritesOnly) {
     changed.push({ key: 'favorites', label: 'Nur Favoriten', reset: { favoritesOnly: false } });
   }
+  if (view.ownAnyRole) {
+    changed.push({ key: 'ownAnyRole', label: 'Bilanz rollenunabhängig', reset: { ownAnyRole: false } });
+  }
   return changed;
 }
 
@@ -199,6 +202,12 @@ export function DraftOptions({ view, setView, sourceLabel, data }) {
       <${Switch} checked=${Boolean(view.favoritesOnly)} onChange=${(favoritesOnly) => setView({ favoritesOnly })}
         tip=${advancedTips ? 'Beste Picks für dein Team zeigen nur Favoriten, auch die zum Üben, auf ihren Rollen. Die Champion-Auswahl bleibt vollständig.' : undefined}>
         <span class="menu-row-text"><span>Nur Favoriten</span><small class="muted">Vorschläge fürs eigene Team nur aus deinen Favoriten</small></span>
+      <//>
+    </div>
+    <div class="menu-row">
+      <${Switch} checked=${Boolean(view.ownAnyRole)} onChange=${(ownAnyRole) => setView({ ownAnyRole })}
+        tip=${advancedTips ? 'Deine Bilanz steht an jedem Gegner und an Vorschlägen jeder Rolle, nicht nur gegen den Lane-Gegner auf deiner Rolle. Aus: wie bisher. Die Werte stammen aus deinen gespeicherten Spielen.' : undefined}>
+        <span class="menu-row-text"><span>Bilanz rollenunabhängig</span><small class="muted">Deine Bilanz an jedem Gegner, nicht nur auf deiner Rolle</small></span>
       <//>
     </div>
     <${FavoriteList} data=${data} setView=${setView} />

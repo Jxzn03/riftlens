@@ -23,6 +23,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -40,7 +42,9 @@ import java.util.stream.Collectors;
  * geladen, bei Fehlern mit Rückfall auf den veralteten Cache. Alle Arten laufen über denselben Weg ({@link #memo}):
  * Das geparste Ergebnis bleibt im Speicher, solange die Cache-Datei frisch und unverändert ist; gleichzeitige Anfragen
  * laden und parsen eine Seite nur einmal. Weiterleitungen (z. B. "The Darkin Blade 2" → "The Darkin Blade") werden
- * von der API aufgelöst ({@code redirects=1}) und nur einmal geliefert.
+ * von der API aufgelöst ({@code redirects=1}) und nur einmal geliefert. Ausnahme sind die Championdaten
+ * ({@link #championData()}): Sie hängen an fast jeder Anfrage, deshalb wird ein veralteter Stand im Speicher sofort
+ * geliefert und im Hintergrund erneuert, statt eine Anfrage auf Netz und Parsen warten zu lassen.
  */
 public final class WikiClient {
 
@@ -84,6 +88,9 @@ public final class WikiClient {
     private final Map<String, ReentrantLock> keyLocks = new ConcurrentHashMap<>();
     /** Geparste Stände je Cache-Schlüssel, siehe {@link #memo}. */
     private final Map<String, Memo<?>> memos = new ConcurrentHashMap<>();
+    private final Executor refreshExecutor;
+    /** Höchstens eine Erneuerung der Championdaten zugleich. */
+    private final AtomicBoolean refreshing = new AtomicBoolean();
 
     /**
      * Ergebnis eines Ladevorgangs samt Veraltet-Status genau dieses Vorgangs.
@@ -116,21 +123,59 @@ public final class WikiClient {
      *                  geholt (ohne Netz bleiben sie nutzbar)
      */
     public WikiClient(HttpFetcher http, FileCache cache, String apiUrl, Supplier<Instant> notBefore) {
+        this(http, cache, apiUrl, notBefore,
+                task -> Thread.ofPlatform().daemon().name("lt-wiki-refresh").start(task));
+    }
+
+    /** @param refreshExecutor führt die Erneuerung der Championdaten aus ({@link #championData()}); Tests steuern sie */
+    WikiClient(HttpFetcher http, FileCache cache, String apiUrl, Supplier<Instant> notBefore,
+               Executor refreshExecutor) {
         this.http = http;
         this.cache = cache;
         this.apiUrl = apiUrl;
         this.notBefore = notBefore;
+        this.refreshExecutor = refreshExecutor;
     }
 
     /**
-     * Alle Champions aus dem Wiki, Schlüssel ist {@link WikiChampionData#apiName()} (= Data-Dragon-ID).
+     * Alle Champions aus dem Wiki, Schlüssel ist {@link WikiChampionData#apiName()} (= Data-Dragon-ID). Liegt schon
+     * ein geparster Stand im Speicher, kommt er sofort, auch wenn er inzwischen veraltet ist (Frist oder Patchwechsel);
+     * die Erneuerung läuft dann einmal im Hintergrund, die nächste Anfrage sieht den neuen Stand. Nur der erste
+     * Aufruf ohne Stand wartet auf Cache oder Netz.
      *
      * @throws IOException wenn weder Netz noch Cache verfügbar sind oder das Modul nicht lesbar ist
      */
     public Map<String, WikiChampionData> championData() throws IOException {
+        @SuppressWarnings("unchecked")
+        Memo<Map<String, WikiChampionData>> seen = (Memo<Map<String, WikiChampionData>>) memos.get(CHAMPION_DATA_KEY);
+        if (seen == null) {
+            return loadChampionData();
+        }
+        if (!valid(CHAMPION_DATA_KEY, seen, MAX_AGE) && refreshing.compareAndSet(false, true)) {
+            try {
+                refreshExecutor.execute(this::refreshChampionData);
+            } catch (RuntimeException e) {
+                refreshing.set(false);
+                throw e;
+            }
+        }
+        return seen.loaded().value();
+    }
+
+    private Map<String, WikiChampionData> loadChampionData() throws IOException {
         return memo(CHAMPION_DATA_KEY, MAX_AGE, page(CHAMPION_DATA_TITLE),
                 json -> nonEmptyModule(json, CHAMPION_DATA_TITLE, WikiChampionData::parseModule, "Championdaten"),
                 parsed -> true).value();
+    }
+
+    private void refreshChampionData() {
+        try {
+            loadChampionData();
+        } catch (IOException | RuntimeException e) {
+            // der alte Stand bleibt im Speicher; die nächste Anfrage versucht es erneut
+        } finally {
+            refreshing.set(false);
+        }
     }
 
     /**

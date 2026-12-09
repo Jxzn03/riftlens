@@ -202,6 +202,21 @@ class SummonerRecommendationsTest {
         assertEquals("TOP", SummonerRecommendations.compute(rows, Map.of(), Map.of(), Map.of()).mainRole());
     }
     @Test
+    void ownMatchupsAnyCountsEnemiesOnEveryPosition() {
+        MatchRow.Details team = new MatchRow.Details("", null, 0, null, 0, 0, 0, 0, 0, 0, List.of(), null, null,
+                new MatchRow.Opponent(163, "Taliyah"), List.of(163, 5, 9));
+        MatchRow won = new MatchRow("", 420, "", false, 91, "", true, 0, 0, 0, 0, 1800, 0, 0, Role.MIDDLE, List.of(), List.of(),
+                team, null, null, null);
+        OwnMatchups.Result result = OwnMatchups.of(List.of(won, stored(91, 5, false, 420)));
+        assertEquals(1, result.vs().get(163).games(), "Lane-Bilanz unverändert");
+        assertFalse(result.vs().containsKey(9));
+        assertEquals(1, result.any().get(9).games(), "Gegner auf anderer Position zählt");
+        assertEquals(1, result.any().get(9).wins());
+        assertEquals(1, result.any().get(163).games(), "Lane-Gegner nicht doppelt");
+        assertEquals(2, result.any().get(5).games(), "auch Eintrag ohne Gegnerteam zählt über den Lane-Gegner");
+    }
+
+    @Test
     void ownMatchupsCountOnlyRiftGamesWithALaneOpponent() {
         List<MatchRow> matches = List.of(stored(91, 163, false, 420), stored(91, 163, false, 400), stored(7, 163, true, 420),
                 stored(91, 0, true, 420), stored(91, 163, true, 450));

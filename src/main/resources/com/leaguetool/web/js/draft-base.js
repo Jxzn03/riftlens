@@ -55,6 +55,8 @@ export const DEFAULTS = {
   ally: Array(TEAM_SIZE).fill(null), enemy: Array(TEAM_SIZE).fill(null), bans: [],
   side: 'ally', role: '', minGames: AUTO_MIN_GAMES, minPickRate: AUTO_MIN_GAMES, ignoreChampionWinRates: false, rarePicks: false,
   tab: 'picks', picker: null, avoidPicker: false, favoritePicker: false, favoritesOnly: false,
+  // Eigene Bilanz an jedem Gegner und jeder Rolle statt nur auf der eigenen Rolle (Draft-Option, Standard aus).
+  ownAnyRole: false,
   // Sperren eines aus dem Archiv geladenen Serienspiels ({ seriesId, label, game, locked }); null = keine.
   fearlessContext: null, archiveMode: 'drafts',
   // Aus „Drafts“ geladener Eintrag ({ id, ally, enemy, ownRole }), dessen Rollen sich überschreiben lassen; null = keiner.

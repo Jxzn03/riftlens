@@ -16,7 +16,7 @@ function elapsed(startedAt) {
  * `current`: der gerade angezeigte Summoner ({@code riotId}, {@code platform}, bei eigenen Konten {@code account}). Er wird
  * beim Öffnen des Bereichs einmal abgefragt; jeder weitere Abruf nur per Knopf.
  */
-export function LiveSection({ accounts, platform, current, data }) {
+export function LiveSection({ accounts, platform, current, data, onOpen }) {
   const [riotId, setRiotId] = useState('');
   const [state, setState] = useState({ loading: false, error: null, result: null });
   const [champ, setChamp] = useState({});
@@ -92,7 +92,8 @@ export function LiveSection({ accounts, platform, current, data }) {
           return c ? html`<${Img} key=${key} src=${c.icon} size=${22} cls="round banned" tip=${c.name} />` : null;
         })}</span>` : null}>
         <div class="live-players">${team.players.map((p) => html`<${LivePlayer} key=${p.slot} player=${p} data=${data}
-          stats=${p.champion || champ[p.slot]} onLoad=${() => loadChampion(p.slot)} matches=${result.championMatches} />`)}</div>
+          stats=${p.champion || champ[p.slot]} onLoad=${() => loadChampion(p.slot)} matches=${result.championMatches}
+          onOpen=${p.name && p.tag ? () => onOpen(`${p.name}#${p.tag}`, result.platform) : null} />`)}</div>
       <//>`)}
     </div>` : null}
   </div>`;
@@ -107,7 +108,7 @@ function Rank({ rank, label }) {
     <span class=${winRateTone(rank.winRate)} data-tip=${`${label}: ${rank.wins} Siege, ${rank.losses} Niederlagen in dieser Saison`}> · ${percent(rank.winRate, 0)} (${games})</span></span>`;
 }
 
-function LivePlayer({ player: p, data, stats, onLoad, matches }) {
+function LivePlayer({ player: p, data, stats, onLoad, matches, onOpen }) {
   const champion = data.championByKey.get(p.championKey);
   let championCell;
   if (p.bot) {
@@ -129,7 +130,8 @@ function LivePlayer({ player: p, data, stats, onLoad, matches }) {
   return html`<div class=${`live-player${p.self ? ' self' : ''}`}>
     ${champion ? html`<button type="button" class="icon-link" onClick=${() => go('champions', champion.id)}><${Img} src=${champion.icon} size=${38} cls="round" tip=${champion.name} /></button>` : html`<span></span>`}
     <${SpellIcons} data=${data} keys=${p.spells} size=${18} />
-    <div class="live-name"><strong>${p.name || 'Unbekannt'}</strong>${p.tag ? html`<span class="muted">#${p.tag}</span>` : null}</div>
+    ${onOpen ? html`<button type="button" class="live-name mate-link" onClick=${onOpen} data-tip="Profil öffnen"><strong>${p.name}</strong><span class="muted">#${p.tag}</span></button>`
+      : html`<div class="live-name"><strong>${p.name || 'Unbekannt'}</strong>${p.tag ? html`<span class="muted">#${p.tag}</span>` : null}</div>`}
     <div class="live-rank"><${Rank} rank=${p.solo} label="Solo/Duo" />${p.flex ? html`<small class="muted">Flex: <span class=${`rank-text rank-${p.flex.tier.toLowerCase()}`}>${p.flex.tier} ${p.flex.division}</span></small>` : null}</div>
     <div class="live-champ">${championCell}</div>
   </div>`;

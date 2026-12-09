@@ -79,6 +79,31 @@ class SummonerHistoryTest {
     }
 
     @Test
+    void storesEnemyChampionsOnlyForFiveVsFive() throws Exception {
+        SummonerHistory history = new SummonerHistory(ME);
+        ObjectNode full = info(1, List.of("a", "b", "c", "d"), List.of("e", "f", "g", "h", "i"));
+        for (int i = 0; i < 10; i++) {
+            ((ObjectNode) full.path("participants").get(i)).put("championId", 100 + i);
+        }
+        assertTrue(history.add("M1", full));
+        var enemies = history.match("M1").orElseThrow().path("e");
+        assertEquals(List.of(105, 106, 107, 108, 109), java.util.stream.StreamSupport.stream(enemies.spliterator(), false).map(n -> n.asInt()).toList());
+        assertTrue(history.add("M2", info(2, List.of("a"), List.of("e"))));
+        assertFalse(history.match("M2").orElseThrow().has("e"), "kein 5 gegen 5: kein Gegnerteam");
+    }
+
+    @Test
+    void schema2EntriesAreReloadedForEnemyChampionsButStayReadable() throws Exception {
+        SummonerHistory history = new SummonerHistory(ME);
+        assertTrue(history.add("OLD", info(1, List.of("a"), List.of("e")), SummonerHistory.DETAILS_SCHEMA));
+        assertFalse(history.contains("OLD"), "Schema 2 kennt das Gegnerteam nicht: neu laden");
+        assertTrue(history.match("OLD").isPresent(), "bis dahin lesbar");
+        assertEquals(2, MatchRow.of("OLD", history.match("OLD").orElseThrow()).details() == null ? 0 : 2, "Details bleiben");
+        assertTrue(history.add("NEW", info(2, List.of("a"), List.of("e"))));
+        assertTrue(history.contains("NEW"));
+    }
+
+    @Test
     void laneOpponentNeedsExactlyOneEnemyOnTheSamePosition() {
         ObjectNode info = info(1, List.of("a", "b", "c", "d"), List.of("e", "f", "g", "h", "i"));
         ArrayNode p = (ArrayNode) info.path("participants");

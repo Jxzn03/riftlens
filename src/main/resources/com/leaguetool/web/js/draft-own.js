@@ -51,11 +51,16 @@ function slotRole(slots, team, slot) {
  */
 export function ownRoleOf(view, slots, localChampion) {
   const mySlot = localChampion ? view.ally.find((s) => s && s.champion === localChampion) || null : null;
-  return slotRole(slots, 'ally', mySlot) || view.loadedDraft?.ownRole || (view.side === 'ally' && view.role) || null;
+  // Von Hand gesetzt („Das bin ich“ im geladenen Draft) geht vor dem Client-Abgleich, der noch einen früheren Pick kennen kann.
+  return view.loadedDraft?.ownRole || slotRole(slots, 'ally', mySlot) || (view.side === 'ally' && view.role) || null;
 }
 
-/** Kontext für die eigene Bilanz am Brett und an den Vorschlägen, oder null ohne eigenes Konto (Rolle: `ownRoleOf`). */
-export function ownLaneOf(own, view, result, localChampion) {
+/**
+ * Kontext für die eigene Bilanz am Brett und an den Vorschlägen, oder null ohne eigenes Konto (Rolle: `ownRoleOf`).
+ * Mit `anyRole` (Draft-Option „Bilanz unabhängig der Rolle“, Standard aus) bleibt die Bilanz nicht auf die eigene Rolle
+ * beschränkt: Sie steht an jedem Gegner und an Vorschlägen jeder Rolle und zählt auch Spiele, in denen der Gegner auf einer anderen Position stand (`matchups.any`); der eigene Champion bleibt der der echten Rolle.
+ */
+export function ownLaneOf(own, view, result, localChampion, anyRole = false) {
   if (!own || !own.accounts || own.accounts.length === 0 || !own.matchups) {
     return null;
   }
@@ -68,9 +73,10 @@ export function ownLaneOf(own, view, result, localChampion) {
     }
   });
   // Eigener Champion: aus dem Client-Abgleich, sonst der Pick aus „Dein Team“ auf der eigenen Rolle (z. B. geladener Draft).
-  const mySlot = role && !localChampion ? view.ally.find((s) => s && slotRole(result?.slots, 'ally', s) === role) : null;
-  const champion = localChampion || mySlot?.champion || null;
-  return { role, champion, enemyByRole, vs: own.matchups.vs, accounts: own.accounts.map((a) => a.riotId).join(', ') };
+  const manual = Boolean(view.loadedDraft?.ownRole);
+  const mySlot = role && (manual || !localChampion) ? view.ally.find((s) => s && slotRole(result?.slots, 'ally', s) === role) : null;
+  const champion = manual ? mySlot?.champion || null : localChampion || mySlot?.champion || null;
+  return { role: anyRole ? null : role, champion, enemyByRole, vs: anyRole ? own.matchups.any || own.matchups.vs : own.matchups.vs, accounts: own.accounts.map((a) => a.riotId).join(', ') };
 }
 
 /**

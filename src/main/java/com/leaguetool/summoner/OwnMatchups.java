@@ -33,9 +33,12 @@ public final class OwnMatchups {
      * @param games  gezählte Spiele mit Lane-Gegner
      * @param newest Startzeit des neuesten gezählten Spiels
      * @param vs     Gegner-Key → Bilanz
+     * @param any    Gegner-Key → Bilanz gegen diesen Champion auf jeder Position des Gegnerteams (enthält die Lane-Spiele;
+     *               bei Einträgen ohne gespeichertes Gegnerteam zählt nur der Lane-Gegner)
      * @param own    eigener Champion → Bilanz auf allen Positionen, auch ohne Lane-Gegner
      */
-    public record Result(int games, long newest, Map<Integer, Versus> vs, Map<Integer, Tally> own) {
+    public record Result(int games, long newest, Map<Integer, Versus> vs, Map<Integer, Versus> any,
+                         Map<Integer, Tally> own) {
     }
 
     private OwnMatchups() {
@@ -43,6 +46,7 @@ public final class OwnMatchups {
 
     public static Result of(List<MatchRow> matches) {
         Map<Integer, Counter> vs = new TreeMap<>();
+        Map<Integer, Counter> any = new TreeMap<>();
         Map<Integer, Counter> own = new TreeMap<>();
         int games = 0;
         long newest = 0;
@@ -54,6 +58,20 @@ public final class OwnMatchups {
             own.computeIfAbsent(m.championKey(), k -> new Counter()).add(m);
             newest = Math.max(newest, m.startedAt());
             MatchRow.Opponent opponent = m.details().opponent();
+            Set<Integer> enemies = new java.util.LinkedHashSet<>();
+            if (m.details().enemies() != null) {
+                enemies.addAll(m.details().enemies());
+            }
+            if (opponent != null && opponent.key() > 0) {
+                enemies.add(opponent.key());
+            }
+            for (int enemy : enemies) {
+                if (enemy > 0) {
+                    Counter group = any.computeIfAbsent(enemy, k -> new Counter());
+                    group.add(m);
+                    group.champions.computeIfAbsent(m.championKey(), k -> new Counter()).add(m);
+                }
+            }
             if (opponent == null || opponent.key() <= 0) {
                 continue;
             }
@@ -62,17 +80,23 @@ public final class OwnMatchups {
             group.add(m);
             group.champions.computeIfAbsent(m.championKey(), k -> new Counter()).add(m);
         }
-        Map<Integer, Versus> outVs = new TreeMap<>();
-        vs.forEach((key, group) -> {
+        Map<Integer, Versus> outVs = versus(vs);
+        Map<Integer, Versus> outAny = versus(any);
+        Map<Integer, Tally> outOwn = new TreeMap<>();
+        own.forEach((key, c) -> outOwn.put(key, new Tally(c.games, c.wins)));
+        return new Result(games, newest, outVs, outAny, outOwn);
+    }
+
+    private static Map<Integer, Versus> versus(Map<Integer, Counter> groups) {
+        Map<Integer, Versus> out = new TreeMap<>();
+        groups.forEach((key, group) -> {
             List<Line> champions = new ArrayList<>();
             group.champions.forEach((champion, c) -> champions.add(
                     new Line(champion, c.games, c.wins, c.kills, c.deaths, c.assists)));
             champions.sort(Comparator.comparingInt(Line::games).reversed());
-            outVs.put(key, new Versus(group.games, group.wins, champions));
+            out.put(key, new Versus(group.games, group.wins, champions));
         });
-        Map<Integer, Tally> outOwn = new TreeMap<>();
-        own.forEach((key, c) -> outOwn.put(key, new Tally(c.games, c.wins)));
-        return new Result(games, newest, outVs, outOwn);
+        return out;
     }
 
     /** Zähler beim Durchlauf; je Gegner dazu die eigenen Champions. */

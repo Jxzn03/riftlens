@@ -30,10 +30,13 @@ public final class SummonerHistory {
     /** Dateiformat; Version 1 (ohne Schema je Match) bleibt lesbar. */
     static final int VERSION = 2;
     /**
-     * Inhalt je Match ({@code x}): 2 = mit Lane-Gegner, Team-Kills und erweiterten Werten. Ältere Einträge gelten als
+     * Inhalt je Match ({@code x}): 2 = mit Lane-Gegner, Team-Kills und erweiterten Werten, 3 = dazu die Champions des
+     * Gegnerteams ({@code e}, für die Bilanz gegen Champions auf jeder Position). Ältere Einträge gelten als
      * veraltet und werden bei der nächsten Abfrage neu geladen; bis dahin bleiben sie lesbar.
      */
-    static final int SCHEMA = 2;
+    static final int SCHEMA = 3;
+    /** Ab diesem Schema hat ein Eintrag Lane-Gegner, Team-Kills und erweiterte Werte ({@code MatchRow.Details}). */
+    static final int DETAILS_SCHEMA = 2;
     /** Etwas mehr als {@link SummonerLookup#MAX_MATCHES}, damit neue Spiele die größte Abfrage nicht neu laden lassen. */
     static final int MAX_STORED = 1200;
     static final String LEGACY_PREFIX = "riot/match/";
@@ -233,6 +236,17 @@ public final class SummonerHistory {
         out.put("tk", teamKills);
         laneOpponent(participants, own, ownIndex).ifPresent(o -> out.putObject("o")
                 .put("championId", o.path("championId").asInt()).put("championName", o.path("championName").asText("")));
+        // Champions des gegnerischen Teams (nur Champion-Keys, keine Spieler), ~20 Byte je Match: für die Bilanz gegen
+        // einen Champion auf jeder Position. Nur bei 5 gegen 5; Einträge ohne dieses Feld (andere Modi) bleiben gültig, ältere Schemas werden neu geladen.
+        if (participants.size() == 10 && own.path("playerSubteamId").asInt(0) == 0) {
+            ArrayNode enemies = out.putArray("e");
+            for (int i = 0; i < participants.size(); i++) {
+                int champion = participants.get(i).path("championId").asInt();
+                if (!sameTeam(own, ownIndex, participants.get(i), i, participants.size()) && champion > 0) {
+                    enemies.add(champion);
+                }
+            }
+        }
         ArrayNode refs = out.putArray("mates");
         long seen = info.path("gameCreation").asLong();
         for (int i = 0; i < participants.size(); i++) {

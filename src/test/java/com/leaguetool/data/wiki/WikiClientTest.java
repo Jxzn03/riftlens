@@ -105,6 +105,43 @@ class WikiClientTest {
     }
 
     @Test
+    void outdatedChampionDataIsServedAtOnceAndRefreshedInTheBackground() throws IOException {
+        List<Runnable> queued = new java.util.ArrayList<>();
+        WikiClient c = new WikiClient(http, cache, API, () -> Instant.EPOCH, queued::add);
+        Map<String, WikiChampionData> first = c.championData();
+        assertTrue(queued.isEmpty(), "der erste Aufruf lädt selbst");
+        assertEquals(List.of(CHAMPION_URL), http.requests());
+
+        makeOld("wiki/championdata.json");
+        assertSame(first, c.championData(), "veralteter Stand sofort, ohne Abruf");
+        assertSame(first, c.championData());
+        assertEquals(1, queued.size(), "höchstens eine Erneuerung zugleich");
+        assertEquals(List.of(CHAMPION_URL), http.requests());
+
+        queued.get(0).run();
+        assertEquals(List.of(CHAMPION_URL, CHAMPION_URL), http.requests());
+        Map<String, WikiChampionData> renewed = c.championData();
+        assertFalse(renewed == first, "nach der Erneuerung gilt der neue Stand");
+        assertEquals(1, queued.size());
+        assertEquals(List.of(CHAMPION_URL, CHAMPION_URL), http.requests());
+    }
+
+    @Test
+    void backgroundRefreshWithoutNetworkKeepsTheChampionData() throws IOException {
+        List<Runnable> queued = new java.util.ArrayList<>();
+        WikiClient c = new WikiClient(http, cache, API, () -> Instant.EPOCH, queued::add);
+        List<String> keys = List.copyOf(c.championData().keySet());
+        makeOld("wiki/championdata.json");
+        http.setOffline(true);
+
+        c.championData();
+        assertEquals(1, queued.size());
+        queued.get(0).run(); // darf nicht werfen
+        assertEquals(keys, List.copyOf(c.championData().keySet()));
+        assertEquals(590, c.champion("Ahri").orElseThrow().hpBase());
+    }
+
+    @Test
     void staleCacheIsRefreshedWhenOnline() throws IOException {
         cache.writeText(FileCache.GLOBAL, "wiki/championdata.json", """
                 {"query":{"pages":[{"title":"Module:ChampionData/data","revisions":[{"slots":{"main":{

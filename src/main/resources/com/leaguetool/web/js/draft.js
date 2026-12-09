@@ -185,22 +185,30 @@ function useDraftResult(view, dataSource, locked) {
  * Abgleich mit dem League-Client (nur lesend, im Backend). Ändert sich die Champion-Auswahl, werden Picks, Bans und die
  * eigenen Rollen übernommen. Eine von Hand geänderte Rolle eines schon übernommenen Champions bleibt erhalten.
  */
-function useClientSync(view, setView, data) {
-  const lcu = useStore((s) => s.lcu);
-  useEffect(() => {
-    // Anfangszustand einmal holen, danach kommen Änderungen als Ereignis.
-    api.get('/api/lcu').then((state) => store.set({ lcu: state })).catch(() => {});
-  }, []);
-  const applied = useRef(null);
+let appliedSelect = null;
+let lcuStateFetched = false;
+
+/**
+ * Übernimmt die Champion-Auswahl aufs Brett. Läuft auf Modulebene (nicht im Hook von `DraftView`), damit auch bei
+ * geschlossenem Draft-Tab kein Pick verloren geht und die Archiv-Aufnahme das volle Brett sieht.
+ */
+function applyChampSelect() {
+  const { lcu, data } = store.get();
   const champSelect = lcu && lcu.status === 'CHAMP_SELECT' ? lcu.champSelect : null;
-  const signature = champSelect ? JSON.stringify([champSelect.gameId, champSelect.ally.map((m) => [m.champion, m.role]),
-    champSelect.enemy.map((m) => m.champion), champSelect.bans]) : null;
-  useEffect(() => {
-    if (!champSelect || !data || signature === applied.current) {
-      return;
-    }
-    const sameGame = applied.current !== null && JSON.parse(applied.current)[0] === champSelect.gameId;
-    applied.current = signature;
+  if (!champSelect || !data?.championByKey) {
+    return;
+  }
+  const signature = JSON.stringify([champSelect.gameId, champSelect.ally.map((m) => [m.champion, m.role]),
+    champSelect.enemy.map((m) => m.champion), champSelect.bans]);
+  if (signature === appliedSelect) {
+    return;
+  }
+  {
+    const views = store.get().views;
+    const view = views.draft || DEFAULTS;
+    const setView = (patch) => store.set({ views: { ...store.get().views, draft: { ...view, ...patch } } });
+    const sameGame = appliedSelect !== null && JSON.parse(appliedSelect)[0] === champSelect.gameId;
+    appliedSelect = signature;
     const known = (key) => data.championByKey.has(key);
     const toSlots = (members, previous) => {
       const slots = Array(TEAM_SIZE).fill(null);
@@ -226,9 +234,23 @@ function useClientSync(view, setView, data) {
       ally: toSlots(champSelect.ally, view.ally), enemy: toSlots(champSelect.enemy, view.enemy),
       bans: champSelect.bans.filter(known).slice(0, MAX_BANS), picker: null,
       // Eine neue Champion-Auswahl ersetzt ein aus dem Archiv geladenes Serienspiel samt dessen Sperren.
-      ...(sameGame ? {} : { fearlessContext: null }),
+      ...(sameGame ? {} : { fearlessContext: null, loadedDraft: null }),
     });
-  }, [signature, data]);
+  }
+}
+
+store.subscribe(applyChampSelect);
+
+function useClientSync() {
+  const lcu = useStore((s) => s.lcu);
+  useEffect(() => {
+    // Anfangszustand einmal holen, danach kommen Änderungen als Ereignis.
+    if (!lcuStateFetched) {
+      lcuStateFetched = true;
+      api.get('/api/lcu').then((state) => store.set({ lcu: state })).catch(() => { lcuStateFetched = false; });
+    }
+  }, []);
+  const champSelect = lcu && lcu.status === 'CHAMP_SELECT' ? lcu.champSelect : null;
   const toggle = (enabled) => api.post('/api/lcu', { enabled }).then((state) => store.set({ lcu: state }))
     .catch((error) => store.set({ lcu: { status: 'UNREACHABLE', message: error.message, pickable: [] } }));
   return { lcu, champSelect, toggle };
@@ -293,7 +315,7 @@ export function DraftView() {
   }, [result, loading]);
   const sourceLabel = useSourceLabel();
   const ownMatchups = useOwnMatchups();
-  const client = useClientSync(view, setView, data);
+  const client = useClientSync();
   const owned = useMemo(() => new Set(client.champSelect ? client.lcu.pickable : []), [client.champSelect, client.lcu]);
   const hints = useMemo(() => {
     const cs = client.champSelect;
@@ -303,8 +325,8 @@ export function DraftView() {
   const localChampion = localChampionOf(view.ally, hints.ally);
   // Markierungen (Favoriten, Marvins-Liste) am Brett nur am eigenen Pick und am direkten Lane-Gegner.
   const own = { role: ownRoleOf(view, loading ? null : result?.slots, localChampion), champion: localChampion };
-  const ownLane = useMemo(() => ownLaneOf(ownMatchups, view, loading ? null : result, localChampion),
-    [ownMatchups, view.ally, view.enemy, view.side, view.role, view.loadedDraft, loading, result, localChampion]);
+  const ownLane = useMemo(() => ownLaneOf(ownMatchups, view, loading ? null : result, localChampion, Boolean(view.ownAnyRole)),
+    [ownMatchups, view.ally, view.enemy, view.side, view.role, view.loadedDraft, view.ownAnyRole, loading, result, localChampion]);
 
   const used = useMemo(() => new Set([...view.ally, ...view.enemy].filter(Boolean).map((s) => s.champion).concat(view.bans)),
     [view.ally, view.enemy, view.bans]);

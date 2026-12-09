@@ -36,7 +36,15 @@ public record MatchRow(String id, int queueId, String mode, boolean remake, int 
      */
     record Details(String side, Double kp, long damage, Double damageShare, long damageTaken, long gold, int vision,
                    int wardsPlaced, int wardsKilled, int controlWards, List<Integer> multi, Integer soloKills,
-                   Boolean laneLead, Opponent opponent) {
+                   Boolean laneLead, Opponent opponent,
+                   @JsonIgnore List<Integer> enemies) {
+        /** Ohne die Gegner-Champions (Einträge, die vor deren Speicherung entstanden sind). */
+        Details(String side, Double kp, long damage, Double damageShare, long damageTaken, long gold, int vision,
+                int wardsPlaced, int wardsKilled, int controlWards, List<Integer> multi, Integer soloKills,
+                Boolean laneLead, Opponent opponent) {
+            this(side, kp, damage, damageShare, damageTaken, gold, vision, wardsPlaced, wardsKilled, controlWards, multi,
+                    soloKills, laneLead, opponent, null);
+        }
     }
 
     /** Champion des Lane-Gegners. */
@@ -99,7 +107,7 @@ public record MatchRow(String id, int queueId, String mode, boolean remake, int 
                 p.path("kills").asInt(), p.path("deaths").asInt(), p.path("assists").asInt(),
                 p.path("totalMinionsKilled").asInt() + p.path("neutralMinionsKilled").asInt(),
                 duration, ended, stored.path("gameCreation").asLong(), role, items, spells,
-                stored.path("x").asInt() >= SummonerHistory.SCHEMA ? details(stored, p) : null, null, null, null);
+                stored.path("x").asInt() >= SummonerHistory.DETAILS_SCHEMA ? details(stored, p) : null, null, null, null);
     }
 
     private static Details details(JsonNode info, JsonNode p) {
@@ -127,7 +135,18 @@ public record MatchRow(String id, int queueId, String mode, boolean remake, int 
                         p.path("quadraKills").asInt(), p.path("pentaKills").asInt()),
                 soloKills, laneLead,
                 opponent.isObject() ? new Opponent(opponent.path("championId").asInt(),
-                        opponent.path("championName").asText("")) : null);
+                        opponent.path("championName").asText("")) : null,
+                enemies(info.path("e")));
+    }
+
+    /** Champions des gegnerischen Teams (Feld {@code e}) oder {@code null}, wenn der Eintrag sie nicht kennt. */
+    private static List<Integer> enemies(JsonNode stored) {
+        if (!stored.isArray()) {
+            return null;
+        }
+        List<Integer> out = new ArrayList<>();
+        stored.forEach(n -> out.add(n.asInt()));
+        return out;
     }
 
     /** Übungstool (PRACTICETOOL, Queue 3140) zählt nicht zur Wertung und erscheint weder in Spielen noch bei Mitspielern. */

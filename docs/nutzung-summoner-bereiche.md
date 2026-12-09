@@ -33,5 +33,6 @@ Auswertungsfenster gelten wie dort beschrieben.
   abgefragt, danach nur per Knopf („… neu abfragen“, je eigenem Konto oder eine andere Riot-ID). Es gibt kein
   regelmäßiges Nachladen.
   Angezeigt werden je Team Name, Champion, Beschwörerzauber, Rang (Solo/Duo mit LP und Saison-Winrate, Flex) und die
-  Banns. Die Champion-Winrate steht beim eigenen Konto sofort da (aus den gespeicherten Matches), bei anderen Spielern
+  Banns. Ein Klick auf einen Namen fragt dessen Profil ab (wie im Match-Verlauf: die letzten 20 Matches, „Zurück zu …“
+  führt zurück). Die Champion-Winrate steht beim eigenen Konto sofort da (aus den gespeicherten Matches), bei anderen Spielern
   lädt „Champion-WR laden“ deren letzte 20 Ranked-Spiele. Spiele gegen KI liefert die Riot-API nicht.

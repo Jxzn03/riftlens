@@ -12,7 +12,8 @@ oder per Klick im Archiv).
 **Aufbau:** Unter den Bans stehen zwei Kacheln für die Modi **Fearless-Serie** und **League-Client**; ein Klick schaltet
 sie ein oder aus, darunter steht ihr aktueller Stand. Darunter rechts neben „Draft leeren“ stehen die **Mindest-Pickrate** (mit „Seltene
 Picks zeigen“ stattdessen die Mindestspiele, „Games“) zum schnellen Nachstellen und **Optionen** mit den Schaltern
-„Nur Synergien und Matchups“ und „Seltene Picks zeigen“. Ist einer davon an, zeigt der Knopf ihre Anzahl, und über der
+„Nur Synergien und Matchups“, „Seltene Picks zeigen“, „Nur Favoriten“ und „Bilanz rollenunabhängig“ (deine Bilanz an
+jedem Gegner, Standard aus; siehe [`nutzung-summoner-konten.md`](nutzung-summoner-konten.md)). Ist einer davon an, zeigt der Knopf ihre Anzahl, und über der
 Vorschlagsliste steht er als Tag; ✕ schaltet ihn wieder aus. Zeitraum und Rang-Bereich stellst du wie in den anderen Tabs oben in der Kopfleiste ein.
 
 **Favoriten:** In den **Optionen** stehen alle Favoriten (Stern im Champions-Tab oder „+“ hier). Der Stern speichert die gerade angezeigte Rolle gleich als feste Rolle mit (von Hand gewählt, sonst Rollenfilter, sonst die häufigste Rolle); „+“ legt den Favoriten ohne feste Rolle an. Ein Klick auf ein Icon
@@ -28,7 +29,7 @@ fehlen weiterhin (bei Off-Meta-Picks häufig), dann hilft eine niedrigere Pickra
 
 **Hervorhebung am Brett:** In den Picks sind nur dein eigener Pick (Cyan) und dein direkter Lane-Gegner (Orange)
 hervorgehoben, auch in einem geladenen Draft. Favoriten (Stern, Üben, Off-Meta) färben das Brett nicht ein. Dein Pick
-kommt aus dem Client-Abgleich, dem geladenen Archiv-Draft oder der Rolle unter „Beste Picks“; ist keine eigene Rolle
+kommt aus dem geladenen Archiv-Draft (auch von Hand mit „Das bin ich“ gesetzt, hat Vorrang), dem Client-Abgleich oder der Rolle unter „Beste Picks“; ist keine eigene Rolle
 bekannt, bleibt das Brett ohne Hervorhebung.
 
 **Marvins-Liste (besser nicht spielen):** In den **Optionen** steht unter den Schaltern die Marvins-Liste. „+“ öffnet die
@@ -47,7 +48,8 @@ Ergebnis). **Fearless-Serien:** siehe [`nutzung-fearless.md`](nutzung-fearless.m
 **Abgleich mit dem League-Client** (Kachel „League-Client“ im Draft-Tab, Standard aus, sein Stand bleibt über Neustarts erhalten;
 ausgeschaltet wird der Client nie abgefragt): Während der Champion-Auswahl übernimmt das
 Tool gesperrte Picks, Bans und eure zugewiesenen Rollen automatisch, wie DraftGap. Ansagen von Mitspielern erscheinen
-als Hinweis. „Nur spielbare Champions“ zeigt nur Vorschläge, die dein Account in dieser Auswahl spielen darf.
+als Hinweis. Die Auswahl kommt auch aufs Brett, wenn der Draft-Tab gerade nicht offen ist. Eine neue Champion-Auswahl
+(neues Spiel) ersetzt einen geladenen Archiv-Draft samt Fearless-Kontext. „Nur spielbare Champions“ zeigt nur Vorschläge, die dein Account in dieser Auswahl spielen darf.
 Der Abgleich liest nur, und zwar ausschließlich die Champion-Auswahl. Er klickt nichts im Client, übernimmt keine
 Spielernamen und liest nichts im laufenden Spiel. Den League-Ordner findet das Tool über Riots eigene Dateien, auch auf
 anderen Laufwerken; liegt League ungewöhnlich, lässt er sich in den Optionen eintragen. Riot unterstützt die

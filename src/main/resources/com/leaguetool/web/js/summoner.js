@@ -446,7 +446,8 @@ export function SummonerView() {
         Riots Rate-Limit bremst gerade, deshalb ohne neue Matches. Ränge und Mastery Points sind vom Stand der letzten Abfrage.</span>
       <${Button} icon="refresh" disabled=${view.loading} onClick=${() => search(riotIdOf(view.result), view.result.platform || platform, view.count, 'refresh')}
         tip="Bei Riot neu abfragen; wartet, bis das Rate-Limit wieder frei ist">Neu abfragen<//></p>` : null}
-    ${section === 'live' ? html`<${LiveSection} accounts=${accounts} platform=${platform} data=${data} current=${currentSummoner(view.result, accounts)} />`
+    ${section === 'live' ? html`<${LiveSection} accounts=${accounts} platform=${platform} data=${data} current=${currentSummoner(view.result, accounts)}
+      onOpen=${(riotId, region) => search(riotId, region, OTHER_PLAYER_COUNT, 'player')} />`
       : view.result ? html`<${Result} key=${`${view.result.gameName}${view.result.tagLine}`} result=${view.result} data=${data} mode=${view.mode}
         last=${view.last || ''} section=${section} accounts=${accounts} onOwn=${saveOwn}
         onMode=${(mode) => setView({ mode })} onLast=${(last) => { setView({ last }); const s = store.get().summonerLast; if (s) store.set({ summonerLast: { ...s, last } }); }} onSearch=${(riotId, region, count, nav) => search(riotId, region || view.result.platform || platform, count || view.count, nav)}
