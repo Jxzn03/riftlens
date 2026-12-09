@@ -18,7 +18,7 @@ class SnowballItemsTest {
     void mejaisMovesBehindTheOtherEntriesInStableOrder() {
         List<StatLine<Integer>> lines = List.of(line(3041), line(6655), line(3118));
         assertEquals(List.of(6655, 3118, 3041),
-                SnowballItems.last(lines, SnowballItems::is).stream().map(StatLine::key).toList());
+                SnowballItems.lastVisible(lines, SnowballItems::is, 6).stream().map(StatLine::key).toList());
     }
 
     @Test

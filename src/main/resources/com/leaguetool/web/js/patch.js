@@ -68,7 +68,7 @@ function PatchPart({ part, lookups }) {
 }
 
 /** Änderungszeilen wie im Wiki: eingerückte Liste, Buff ▲ / Nerf ▼ statt Punkt. */
-export function PatchLines({ lines }) {
+function PatchLines({ lines }) {
   const lookups = useLookups();
   return html`<ul class="pn-lines">
     ${lines.map((l, i) => html`<li key=${i} class=${`pn-d${Math.min(l.depth, 4)}${l.trend ? ` pn-${l.trend}` : ''}`}>
@@ -106,7 +106,7 @@ function trendOf(lines) {
 const TREND_LABEL = { buff: '▲ Buff', nerf: '▼ Nerf', mixed: '▲▼ Angepasst' };
 
 /** Kennzeichen Buff/Nerf/Angepasst, aus dem Text der Zeilen geschätzt. */
-export function TrendBadge({ lines }) {
+function TrendBadge({ lines }) {
   const trend = trendOf(lines);
   return trend ? html`<span class=${`pn-trend ${trend}`}>${TREND_LABEL[trend]}</span>` : null;
 }

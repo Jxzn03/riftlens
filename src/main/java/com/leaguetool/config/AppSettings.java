@@ -7,7 +7,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -24,17 +23,28 @@ public final class AppSettings {
 
     public static final String ENV_RIOT_KEY = "RIOT_API_KEY";
     public static final String FILE_NAME = "settings.properties";
-    /** Wählbare Größen des Draft-Archivs. */
-    public static final List<Integer> DRAFT_ARCHIVE_LIMITS = List.of(10, 25, 50, 100, 250, 500, 1000);
-    /** Standardgröße des Draft-Archivs ohne gespeicherte Einstellung oder bei unbekanntem Wert. */
-    public static final int DRAFT_ARCHIVE_DEFAULT = 100;
+    /** Zahl aus fester Auswahl; fehlende und unbekannte Werte ergeben {@code fallback}. */
+    public record LimitChoice(List<Integer> allowed, int fallback) {
+        public int of(int requested) {
+            return allowed.contains(requested) ? requested : fallback;
+        }
+
+        private int parse(String stored) {
+            try {
+                return of(Integer.parseInt(stored));
+            } catch (NumberFormatException e) {
+                return fallback;
+            }
+        }
+    }
+
+    /** Größe des Draft-Archivs. */
+    public static final LimitChoice DRAFT_ARCHIVE = new LimitChoice(List.of(10, 25, 50, 100, 250, 500, 1000), 100);
     /**
-     * Wählbare Zahl beendeter Fearless-Serien. Eigene Grenze, weil jede Fearless-Aktion den ganzen Serienstand überträgt
+     * Zahl beendeter Fearless-Serien. Eigene Grenze, weil jede Fearless-Aktion den ganzen Serienstand überträgt
      * (eine Serie wiegt 3 bis 11 KB); die Games bleiben zusätzlich als Drafts im Archiv.
      */
-    public static final List<Integer> FEARLESS_SERIES_LIMITS = List.of(10, 25, 50, 100);
-    /** Standardzahl beendeter Fearless-Serien. */
-    public static final int FEARLESS_SERIES_DEFAULT = 50;
+    public static final LimitChoice FEARLESS_SERIES = new LimitChoice(List.of(10, 25, 50, 100), 50);
 
     private static final String KEY_LOCALE = "ddragon.locale";
     private static final String KEY_OFFLINE = "offline";
@@ -104,7 +114,7 @@ public final class AppSettings {
     /** Legt die kaputte Einstellungsdatei als {@code .bad} beiseite, damit das nächste Speichern sie nicht überschreibt. */
     private void setAsideBroken(Path file) {
         try {
-            Files.move(file, file.resolveSibling(file.getFileName() + ".bad"), StandardCopyOption.REPLACE_EXISTING);
+            AtomicFiles.setAside(file);
             System.err.println("RiftLens: " + file + " war nicht lesbar und liegt jetzt als " + file.getFileName()
                     + ".bad daneben; es gelten die Standardwerte.");
         } catch (IOException e) {
@@ -245,40 +255,22 @@ public final class AppSettings {
         put(KEY_UPDATE_PRERELEASE, enabled);
     }
 
-    /** Wie viele vollständige Drafts das Archiv behält (10, 25, 50, 100, 250, 500 oder 1000; Standard 100). */
+    /** Wie viele vollständige Drafts das Archiv behält ({@link #DRAFT_ARCHIVE}). */
     public synchronized int draftArchiveLimit() {
-        try {
-            return draftArchiveLimit(Integer.parseInt(props.getProperty(KEY_ARCHIVE_LIMIT, "")));
-        } catch (NumberFormatException e) {
-            return DRAFT_ARCHIVE_DEFAULT;
-        }
+        return DRAFT_ARCHIVE.parse(props.getProperty(KEY_ARCHIVE_LIMIT, ""));
     }
 
     public synchronized void setDraftArchiveLimit(int limit) {
-        props.setProperty(KEY_ARCHIVE_LIMIT, Integer.toString(draftArchiveLimit(limit)));
+        props.setProperty(KEY_ARCHIVE_LIMIT, Integer.toString(DRAFT_ARCHIVE.of(limit)));
     }
 
-    /** Erlaubte Archivgröße; unbekannte Werte ergeben den Standard ({@link #DRAFT_ARCHIVE_DEFAULT}). */
-    public static int draftArchiveLimit(int requested) {
-        return DRAFT_ARCHIVE_LIMITS.contains(requested) ? requested : DRAFT_ARCHIVE_DEFAULT;
-    }
-
-    /** Wie viele beendete Fearless-Serien behalten werden (10, 25, 50 oder 100; Standard 50). */
+    /** Wie viele beendete Fearless-Serien behalten werden ({@link #FEARLESS_SERIES}). */
     public synchronized int fearlessSeriesLimit() {
-        try {
-            return fearlessSeriesLimit(Integer.parseInt(props.getProperty(KEY_FEARLESS_LIMIT, "")));
-        } catch (NumberFormatException e) {
-            return FEARLESS_SERIES_DEFAULT;
-        }
+        return FEARLESS_SERIES.parse(props.getProperty(KEY_FEARLESS_LIMIT, ""));
     }
 
     public synchronized void setFearlessSeriesLimit(int limit) {
-        props.setProperty(KEY_FEARLESS_LIMIT, Integer.toString(fearlessSeriesLimit(limit)));
-    }
-
-    /** Erlaubte Zahl beendeter Serien; unbekannte Werte ergeben den Standard ({@link #FEARLESS_SERIES_DEFAULT}). */
-    public static int fearlessSeriesLimit(int requested) {
-        return FEARLESS_SERIES_LIMITS.contains(requested) ? requested : FEARLESS_SERIES_DEFAULT;
+        props.setProperty(KEY_FEARLESS_LIMIT, Integer.toString(FEARLESS_SERIES.of(limit)));
     }
 
     /** Von Hand gewählter League-Ordner für den Client-Abgleich; leer = automatisch suchen. */

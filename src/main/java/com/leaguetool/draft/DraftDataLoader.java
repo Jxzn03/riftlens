@@ -2,6 +2,7 @@ package com.leaguetool.draft;
 
 import com.leaguetool.data.lolalytics.LolalyticsBuild;
 import com.leaguetool.data.lolalytics.LolalyticsClient;
+import com.leaguetool.data.lolalytics.LolalyticsClient.Read;
 import com.leaguetool.data.lolalytics.LolalyticsFullTierList;
 import com.leaguetool.data.lolalytics.LolalyticsPairs;
 import com.leaguetool.data.lolalytics.LolalyticsPeriod;
@@ -41,9 +42,10 @@ public final class DraftDataLoader {
     /**
      * 30-Tage-Daten (Tierlisten, Matchups, Synergien) dürfen veraltet sein: Ein vorhandener Eintrag wird sofort genutzt
      * und im Hintergrund erneuert. Ein paar Stunden mehr verschieben ein 30-Tage-Fenster kaum. Die Tierlisten des
-     * aktuellen Patches werden nach einem Patchwechsel dagegen immer frisch geholt.
+     * aktuellen Patches werden nach einem Patchwechsel dagegen immer frisch geholt. Zurückgestellte Abrufe lesen nur den
+     * Cache ({@link Read#CACHED_THEN_REFRESH}).
      */
-    private static final boolean STALE_OK = true;
+    private static final Read THIRTY_DAYS = Read.STALE_THEN_REFRESH;
 
     /**
      * @param forEnemy Vorschläge gelten dem Gegner (sonst dem eigenen Team)
@@ -53,10 +55,6 @@ public final class DraftDataLoader {
      */
     public record Request(List<Slot> ally, List<Slot> enemy, String tier, LolalyticsPeriod period, boolean forEnemy,
                           boolean quick) {
-
-        public Request(List<Slot> ally, List<Slot> enemy, String tier, LolalyticsPeriod period) {
-            this(ally, enemy, tier, period, false, false);
-        }
     }
 
     /**
@@ -99,6 +97,32 @@ public final class DraftDataLoader {
         int listSteps = Role.values().length * (patchOnly ? 2 : 1);
         Progress steps = new Progress(progress, listSteps + requests(request.ally()) + requests(request.enemy()));
 
+        TierLists lists = tierLists(client, request.tier(), patchOnly, steps, superseded);
+        Map<Pick, Stat> full = lists.full();
+        Prediction allyRoles = RolePredictor.predict(request.ally(), p -> full.getOrDefault(p, Stat.NONE).games());
+        Prediction enemyRoles = RolePredictor.predict(request.enemy(), p -> full.getOrDefault(p, Stat.NONE).games());
+
+        TeamLoad load = new TeamLoad(client, request.tier(), full, lists.slugs(), names, steps, superseded);
+        // Erst jetzt steht fest, welche Picks wirklich Abrufe brauchen.
+        List<Planned> plan = new ArrayList<>(load.plan(request.ally(), allyRoles, request.quick(), !request.forEnemy()));
+        plan.addAll(load.plan(request.enemy(), enemyRoles, request.quick(), request.forEnemy()));
+        steps.setTotal(listSteps + plan.stream().mapToInt(Planned::steps).sum());
+        for (Planned planned : plan) {
+            load.pick(planned);
+        }
+        DraftDataset dataset = new DraftDataset(lists.selectedAverage(), lists.fullAverage(), lists.selected(), full,
+                load.matchups, load.synergies);
+        return new Loaded(dataset, lists.patch(), lists.analysedPicks(), allyRoles, enemyRoles, load.builds, load.warnings,
+                load.deferred);
+    }
+
+    /** Werte aller Rollen: 30 Tage ({@code full}) und gewählter Zeitraum; bei 30 Tagen ist beides dasselbe. */
+    private record TierLists(Map<Pick, Stat> full, Map<Pick, Stat> selected, Map<Integer, String> slugs, double fullAverage,
+                             double selectedAverage, long analysedPicks, String patch) {
+    }
+
+    private static TierLists tierLists(LolalyticsClient client, String tier, boolean patchOnly, Progress steps,
+                                       BooleanSupplier superseded) throws IOException {
         Map<Pick, Stat> full = new HashMap<>();
         Map<Pick, Stat> selected = new HashMap<>();
         Map<Integer, String> slugs = new HashMap<>();
@@ -109,7 +133,7 @@ public final class DraftDataLoader {
         for (Role role : Role.values()) {
             String lane = LolalyticsClient.lane(role);
             requireCurrent(superseded);
-            LolalyticsFullTierList list = client.fullTierList(request.tier(), lane, LolalyticsPeriod.LAST_30_DAYS, STALE_OK);
+            LolalyticsFullTierList list = client.fullTierList(tier, lane, LolalyticsPeriod.LAST_30_DAYS, THIRTY_DAYS);
             steps.advance();
             addRows(list, role, full);
             slugs.putAll(list.slugs());
@@ -118,29 +142,14 @@ public final class DraftDataLoader {
             patch = list.patch();
             if (patchOnly) {
                 requireCurrent(superseded);
-                LolalyticsFullTierList current = client.fullTierList(request.tier(), lane, LolalyticsPeriod.CURRENT_PATCH);
+                LolalyticsFullTierList current = client.fullTierList(tier, lane, LolalyticsPeriod.CURRENT_PATCH, Read.FETCH);
                 steps.advance();
                 addRows(current, role, selected);
                 selectedAverage = current.avgWinRate();
             }
         }
-        if (!patchOnly) {
-            selected = full;
-            selectedAverage = fullAverage;
-        }
-
-        Map<Pick, Stat> games = full;
-        Prediction allyRoles = RolePredictor.predict(request.ally(), p -> games.getOrDefault(p, Stat.NONE).games());
-        Prediction enemyRoles = RolePredictor.predict(request.enemy(), p -> games.getOrDefault(p, Stat.NONE).games());
-
-        TeamLoad load = new TeamLoad(client, request.tier(), request.quick(), full, slugs, names, steps, superseded);
-        // Erst jetzt steht fest, welche Picks wirklich Abrufe brauchen.
-        steps.setTotal(listSteps + load.plannedSteps(request.ally(), allyRoles, !request.forEnemy())
-                + load.plannedSteps(request.enemy(), enemyRoles, request.forEnemy()));
-        load.team(request.ally(), allyRoles, !request.forEnemy());
-        load.team(request.enemy(), enemyRoles, request.forEnemy());
-        DraftDataset dataset = new DraftDataset(selectedAverage, fullAverage, selected, full, load.matchups, load.synergies);
-        return new Loaded(dataset, patch, analysedPicks, allyRoles, enemyRoles, load.builds, load.warnings, load.deferred);
+        return new TierLists(full, patchOnly ? selected : full, slugs, fullAverage,
+                patchOnly ? selectedAverage : fullAverage, analysedPicks, patch);
     }
 
     private static int requests(List<Slot> team) {
@@ -169,6 +178,25 @@ public final class DraftDataLoader {
                     stats.put(new Pick(champion, role), new Stat(stat.winRate() * stat.games(), stat.games())));
         }
         return stats;
+    }
+
+    /**
+     * Was für einen Pick zu laden ist.
+     *
+     * @param available      es gibt eine brauchbare Seite
+     * @param teammates      auch die Team-Werte (höchstens {@link #MAX_TEAMMATE_REQUESTS_PER_TEAM} je Team)
+     * @param deferBuild     Seite nur aus dem Cache
+     * @param deferTeammates Team-Werte nur aus dem Cache
+     */
+    private record Planned(Pick pick, boolean available, boolean teammates, boolean deferBuild, boolean deferTeammates) {
+
+        /** Schritte mit Abruf oder Hinweis; zurückgestellte Abrufe zählen nicht. */
+        int steps() {
+            if (!available) {
+                return 1;
+            }
+            return (deferBuild ? 0 : 1) + (teammates && !deferTeammates ? 1 : 0);
+        }
     }
 
     private static final class Progress {
@@ -200,18 +228,16 @@ public final class DraftDataLoader {
         int deferred;
         private final LolalyticsClient client;
         private final String tier;
-        private final boolean quick;
         private final Map<Pick, Stat> full;
         private final Map<Integer, String> slugs;
         private final IntFunction<String> names;
         private final Progress steps;
         private final BooleanSupplier superseded;
 
-        TeamLoad(LolalyticsClient client, String tier, boolean quick, Map<Pick, Stat> full, Map<Integer, String> slugs,
+        TeamLoad(LolalyticsClient client, String tier, Map<Pick, Stat> full, Map<Integer, String> slugs,
                  IntFunction<String> names, Progress steps, BooleanSupplier superseded) {
             this.client = client;
             this.tier = tier;
-            this.quick = quick;
             this.full = full;
             this.slugs = slugs;
             this.names = names;
@@ -221,59 +247,34 @@ public final class DraftDataLoader {
 
         /**
          * Für die Vorschläge zählen nur die Team-Werte des vorschlagenden Teams (Synergien mit dem Kandidaten) und die
-         * Seiten der Gegner (Matchups gegen ihn). Alles andere ist im schnellen Modus zurückgestellt.
+         * Seiten der Gegner (Matchups gegen ihn); alles andere ist im schnellen Modus zurückgestellt. Das Limit der
+         * Team-Abrufe zählt nur verfügbare Picks: Ein übersprungener darf dem fünften nicht die Synergien nehmen.
+         *
+         * @param suggesting die Vorschläge gelten diesem Team
          */
-        private boolean deferBuild(boolean suggesting) {
-            return quick && suggesting;
-        }
-
-        private boolean deferTeammates(boolean suggesting) {
-            return quick && !suggesting;
-        }
-
-        /** Schritte mit Abruf oder Hinweis; zurückgestellte Abrufe zählen nicht. */
-        int plannedSteps(List<Slot> team, Prediction prediction, boolean suggesting) {
-            int planned = 0;
+        List<Planned> plan(List<Slot> team, Prediction prediction, boolean quick, boolean suggesting) {
+            List<Planned> plan = new ArrayList<>();
             int teammateRequests = 0;
             for (Slot slot : team) {
-                Pick pick = pickOf(slot, prediction);
-                if (!available(pick)) {
-                    planned++;
-                    continue;
-                }
-                planned += deferBuild(suggesting) ? 0 : 1;
-                if (teammateRequests < MAX_TEAMMATE_REQUESTS_PER_TEAM) {
-                    teammateRequests++;
-                    planned += deferTeammates(suggesting) ? 0 : 1;
-                }
-            }
-            return planned;
-        }
-
-        /** Das Limit zählt nur echte Abrufe: Ein übersprungener Pick darf dem fünften nicht die Synergien nehmen. */
-        void team(List<Slot> team, Prediction prediction, boolean suggesting) throws IOException {
-            int teammateRequests = 0;
-            for (Slot slot : team) {
-                Pick pick = pickOf(slot, prediction);
-                boolean withTeammates = available(pick) && teammateRequests < MAX_TEAMMATE_REQUESTS_PER_TEAM;
-                if (withTeammates) {
+                Pick pick = new Pick(slot.champion(), prediction.roles().get(slot.champion()));
+                boolean available = available(pick);
+                boolean teammates = available && teammateRequests < MAX_TEAMMATE_REQUESTS_PER_TEAM;
+                if (teammates) {
                     teammateRequests++;
                 }
-                pick(pick, withTeammates, suggesting);
+                plan.add(new Planned(pick, available, teammates, quick && suggesting, quick && !suggesting));
             }
-        }
-
-        private static Pick pickOf(Slot slot, Prediction prediction) {
-            return new Pick(slot.champion(), prediction.roles().get(slot.champion()));
+            return plan;
         }
 
         private boolean available(Pick pick) {
             return slugs.containsKey(pick.champion()) && full.getOrDefault(pick, Stat.NONE).games() >= MIN_GAMES_FOR_REQUEST;
         }
 
-        private void pick(Pick pick, boolean withTeammates, boolean suggesting) throws IOException {
+        void pick(Planned planned) throws IOException {
+            Pick pick = planned.pick();
             String label = names.apply(pick.champion()) + " (" + pick.role().label() + ")";
-            if (!available(pick)) {
+            if (!planned.available()) {
                 warnings.add(label + ": zu wenige Spiele in diesem Rang-Bereich, Matchups und Synergien fehlen.");
                 steps.advance();
                 return;
@@ -281,17 +282,17 @@ public final class DraftDataLoader {
             String slug = slugs.get(pick.champion());
             String lane = LolalyticsClient.lane(pick.role());
             String id = slug + ":" + tier + ":" + lane;
-            LolalyticsBuild build = attempt("build:" + id, "Matchups für " + label, deferBuild(suggesting),
-                    () -> client.build(slug, tier, lane, LolalyticsPeriod.LAST_30_DAYS, STALE_OK),
-                    () -> client.buildIfCached(slug, tier, lane, LolalyticsPeriod.LAST_30_DAYS, STALE_OK));
+            LolalyticsBuild build = attempt("build:" + id, "Matchups für " + label, planned.deferBuild(),
+                    () -> client.build(slug, tier, lane, LolalyticsPeriod.LAST_30_DAYS, THIRTY_DAYS),
+                    () -> client.build(slug, tier, lane, LolalyticsPeriod.LAST_30_DAYS, Read.CACHED_THEN_REFRESH));
             if (build != null) {
                 builds.put(pick, build);
                 matchups.put(pick, stats(build.matchups()));
             }
-            if (withTeammates) {
-                LolalyticsPairs teammates = attempt("team:" + id, "Synergien für " + label, deferTeammates(suggesting),
-                        () -> client.teammates(slug, tier, lane, STALE_OK),
-                        () -> client.teammatesIfCached(slug, tier, lane, STALE_OK));
+            if (planned.teammates()) {
+                LolalyticsPairs teammates = attempt("team:" + id, "Synergien für " + label, planned.deferTeammates(),
+                        () -> client.teammates(slug, tier, lane, THIRTY_DAYS),
+                        () -> client.teammates(slug, tier, lane, Read.CACHED_THEN_REFRESH));
                 if (teammates != null) {
                     synergies.put(pick, stats(teammates));
                 }

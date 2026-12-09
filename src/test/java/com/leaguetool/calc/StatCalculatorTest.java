@@ -56,7 +56,7 @@ class StatCalculatorTest {
     @Test
     void atLevelOneReturnsBaseValues() {
         ChampionLevelStats s = StatCalculator.atLevel(AHRI, 1);
-        assertEquals(new ChampionLevelStats(1, 590, 2.5, 418, 8, 21, 30, 53, 0.668, 550, 330, 0), s);
+        assertEquals(new ChampionLevelStats(1, 590, 2.5, 418, 8, 21, 30, 53, 550, 0), s);
     }
 
     @Test
@@ -70,9 +70,7 @@ class StatCalculatorTest {
         assertEquals(21 + 4.2 * 17, s.armor(), EPS);
         assertEquals(30 + 1.3 * 17, s.magicResist(), EPS);
         assertEquals(53 + 3 * 17, s.attackDamage(), EPS);
-        assertEquals(0.668 * (1 + 0.022 * 17), s.attackSpeed(), EPS);
         assertEquals(550, s.attackRange(), EPS);
-        assertEquals(330, s.moveSpeed(), EPS);
         assertEquals(0, s.critChance(), EPS);
     }
 

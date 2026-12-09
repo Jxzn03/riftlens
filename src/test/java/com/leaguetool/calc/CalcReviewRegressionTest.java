@@ -49,8 +49,8 @@ class CalcReviewRegressionTest {
         BaseStats ahri = new BaseStats(590, 104, 418, 25, 330, 21, 4.2, 30, 1.3, 550, 2.5, 0.6, 8, 0.8, 0, 0,
                 53, 3, 0.668, 2.2);
         for (int level = 1; level <= 18; level++) {
-            double viaLevel = StatCalculator.atLevel(ahri, level).attackSpeed();
-            double viaBuild = ChampionBuildCalculator.compute(ahri, level, StatBlock.EMPTY).attackSpeedRaw();
+            double viaLevel = StatCalculator.attackSpeedAtLevel(ahri.attackSpeed(), ahri.attackSpeedPerLevel(), level);
+            double viaBuild = TestBuilds.compute(ahri, level, StatBlock.EMPTY).attackSpeedRaw();
             assertEquals(viaLevel, viaBuild, 1e-12, "Level " + level);
         }
     }

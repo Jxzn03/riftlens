@@ -1,5 +1,7 @@
 package com.leaguetool.data.lolalytics;
 
+import java.util.Collections;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
@@ -9,54 +11,70 @@ import java.util.Map;
  * @param starters    Schlüssel wie {@code 1056_2003_2003}
  * @param coreBuilds  meistgebaute drei Items inklusive Boots, Schlüssel wie {@code 3118_3020_4645}
  * @param boots       Schlüssel ist die Item-ID
- * @param runes       Runen-ID → Eintrag als Rune im Hauptbaum
- * @param subRunes    Runen-ID → Eintrag als Rune im Sekundärbaum (ohne Keystones)
- * @param shardRows   je Shard-Reihe (0 Offensive, 1 Flex, 2 Defensive) Shard-ID → Eintrag
- * @param runePages   die meistgespielte und die erfolgreichste Runenseite; Winrate und Spiele sind die des Keystones
- * @param skillOrders Max-Reihenfolge, Schlüssel wie {@code QWE}
- * @param skillStarts erste sechs Skill-Punkte, Schlüssel wie {@code 213114} (1 = Q … 4 = R)
  * @param spells      Schlüssel wie {@code 4_14}
  * @param matchups    Winrates gegen jeden Gegner auf jeder Lane
  * @param damage      durchschnittlicher Schaden pro Spiel
  * @param gameLength  Spiele und Siege je Spieldauer-Abschnitt, von kurz nach lang; leer, wenn die Seite keine liefert
  * @param itemSlots   Items je Itemplatz 1–5 (ohne Boots); Schlüssel ist die Item-ID, leer, wenn die Seite (oder ein älterer
  *                    Cache-Eintrag) keine liefert
- * @param skillPaths  komplette Skillung der ersten 15 Level, Schlüssel wie {@code 132114131343322} (1 = Q … 4 = R);
- *                    leer bei älteren Cache-Einträgen
  */
 public record LolalyticsBuild(int games, double winRate, double pickRate, double banRate,
                               List<Entry> starters, List<Entry> coreBuilds, List<Entry> boots,
-                              Map<Integer, Entry> runes, Map<Integer, Entry> subRunes,
-                              List<Map<Integer, Entry>> shardRows, List<RunePage> runePages,
-                              List<Entry> skillOrders, List<Entry> skillStarts, List<Entry> spells,
-                              LolalyticsPairs matchups, Damage damage, List<LengthBucket> gameLength, List<ItemSlot> itemSlots,
-                              List<Entry> skillPaths) {
+                              Runes runes, Skills skills, List<Entry> spells,
+                              LolalyticsPairs matchups, Damage damage, List<LengthBucket> gameLength, List<ItemSlot> itemSlots) {
 
     public LolalyticsBuild {
         starters = List.copyOf(starters);
         coreBuilds = List.copyOf(coreBuilds);
         boots = List.copyOf(boots);
-        runes = Map.copyOf(runes);
-        subRunes = Map.copyOf(subRunes);
-        shardRows = shardRows.stream().<Map<Integer, Entry>>map(Map::copyOf).toList();
-        runePages = List.copyOf(runePages);
-        skillOrders = List.copyOf(skillOrders);
-        skillStarts = List.copyOf(skillStarts);
         spells = List.copyOf(spells);
         gameLength = List.copyOf(gameLength);
         itemSlots = List.copyOf(itemSlots);
-        skillPaths = List.copyOf(skillPaths);
+    }
+
+    /** Shard-Reihe einer Runenseite, in der Reihenfolge von {@link RunePage#shards()}. */
+    public enum ShardRow { OFFENSE, FLEX, DEFENSE }
+
+    /**
+     * @param primary   Runen-ID → Eintrag als Rune im Hauptbaum
+     * @param secondary Runen-ID → Eintrag als Rune im Sekundärbaum (ohne Keystones)
+     * @param shards    je Shard-Reihe Shard-ID → Eintrag; eine fehlende Reihe ist leer
+     * @param pages     die meistgespielte und die erfolgreichste Runenseite; Winrate und Spiele sind die des Keystones
+     */
+    public record Runes(Map<Integer, Entry> primary, Map<Integer, Entry> secondary,
+                        Map<ShardRow, Map<Integer, Entry>> shards, List<RunePage> pages) {
+
+        public Runes {
+            primary = Map.copyOf(primary);
+            secondary = Map.copyOf(secondary);
+            Map<ShardRow, Map<Integer, Entry>> copy = new EnumMap<>(ShardRow.class);
+            shards.forEach((row, entries) -> copy.put(row, Map.copyOf(entries)));
+            shards = Collections.unmodifiableMap(copy);
+            pages = List.copyOf(pages);
+        }
+
+        /** Shard-ID → Eintrag in {@code row}; leer, wenn die Reihe fehlt. */
+        public Map<Integer, Entry> shards(ShardRow row) {
+            return shards.getOrDefault(row, Map.of());
+        }
+    }
+
+    /**
+     * @param orders Max-Reihenfolge, Schlüssel wie {@code QWE}
+     * @param starts erste sechs Skill-Punkte, Schlüssel wie {@code 213114} (1 = Q … 4 = R)
+     * @param paths  komplette Skillung der ersten 15 Level, Schlüssel wie {@code 132114131343322} (1 = Q … 4 = R);
+     *               leer bei älteren Cache-Einträgen
+     */
+    public record Skills(List<Entry> orders, List<Entry> starts, List<Entry> paths) {
+
+        public Skills {
+            orders = List.copyOf(orders);
+            starts = List.copyOf(starts);
+            paths = List.copyOf(paths);
+        }
     }
 
     /** @param slot Itemplatz laut Lolalytics (Boots zählen dort nicht mit) */
-    /** Anzahl der Shard-Reihen (Offensive, Flex, Defensive). */
-    public static final int SHARD_ROWS = 3;
-
-    /** Shard-ID → Eintrag in Reihe {@code row}; leer, wenn die Reihe fehlt. */
-    public Map<Integer, Entry> shardRow(int row) {
-        return row < shardRows.size() ? shardRows.get(row) : Map.of();
-    }
-
     public record ItemSlot(int slot, List<Entry> entries) {
 
         public ItemSlot {

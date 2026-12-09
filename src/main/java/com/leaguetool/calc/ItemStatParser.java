@@ -82,46 +82,50 @@ public final class ItemStatParser {
             }
         }
 
-        List<String> unparsed = new ArrayList<>();
-        EnumMap<StatType, Double> fromDdragon = new EnumMap<>(StatType.class);
-        boolean useFallback = lines.isEmpty() || !unknown.isEmpty();
-        if (useFallback) {
-            List<String> unknownKeys = new ArrayList<>();
-            EnumMap<StatType, Double> candidates = new EnumMap<>(StatType.class);
-            for (Map.Entry<String, Double> e : new TreeMap<>(item.stats()).entrySet()) {
-                double raw = e.getValue();
-                if (raw == 0.0) {
-                    continue;
-                }
-                DdKey key = DDRAGON_KEYS.get(e.getKey());
-                if (key == null) {
-                    unknownKeys.add(e.getKey() + " = " + Text.num(raw));
-                } else if (!fromDescription.containsKey(key.type())) {
-                    candidates.merge(key.type(), round(raw * key.factor()), Double::sum);
-                }
-            }
-            if (lines.isEmpty()) {
-                // Kein stats-Block: die Data-Dragon-Map ist die einzige Quelle.
-                fromDdragon.putAll(candidates);
-            } else {
-                // Nur Werte übernehmen, die eine unbekannte Zeile belegen; übrige Map-Werte sind meist
-                // passive Effekte (z. B. Lebensregeneration von Doran's Shield) und zählen nicht.
-                List<StatType> unmatched = new ArrayList<>(candidates.keySet());
-                for (UnknownLine u : unknown) {
-                    StatType covered = findCovering(u, unmatched, candidates);
-                    if (covered != null) {
-                        unmatched.remove(covered);
-                        fromDdragon.put(covered, candidates.get(covered));
-                    } else {
-                        unparsed.add(u.text());
-                    }
-                }
-            }
-            unparsed.addAll(unknownKeys);
+        StatBlock described = StatBlock.of(fromDescription);
+        if (!lines.isEmpty() && unknown.isEmpty()) {
+            return new ParsedItemStats(described, List.of());
         }
 
-        StatBlock stats = StatBlock.of(fromDescription).plus(StatBlock.of(fromDdragon));
-        return new ParsedItemStats(stats, unparsed);
+        // Rückfall auf die Data-Dragon-Map für alles, was die Beschreibung nicht schon nennt.
+        List<String> unknownKeys = new ArrayList<>();
+        EnumMap<StatType, Double> candidates = new EnumMap<>(StatType.class);
+        for (Map.Entry<String, Double> e : new TreeMap<>(item.stats()).entrySet()) {
+            double raw = e.getValue();
+            if (raw == 0.0) {
+                continue;
+            }
+            DdKey key = DDRAGON_KEYS.get(e.getKey());
+            if (key == null) {
+                unknownKeys.add(e.getKey() + " = " + Text.num(raw));
+            } else if (!fromDescription.containsKey(key.type())) {
+                candidates.merge(key.type(), round(raw * key.factor()), Double::sum);
+            }
+        }
+        List<String> unparsed = new ArrayList<>();
+        // Ohne stats-Block ist die Data-Dragon-Map die einzige Quelle.
+        Map<StatType, Double> fromDdragon = lines.isEmpty() ? candidates : covered(unknown, candidates, unparsed);
+        unparsed.addAll(unknownKeys);
+        return new ParsedItemStats(described.plus(StatBlock.of(fromDdragon)), unparsed);
+    }
+
+    /**
+     * Nur Map-Werte, die eine unbekannte Zeile belegen; übrige sind meist passive Effekte (z. B. Lebensregeneration von
+     * Doran's Shield) und zählen nicht. Zeilen ohne Beleg landen in {@code unparsed}.
+     */
+    private static Map<StatType, Double> covered(List<UnknownLine> unknown, Map<StatType, Double> candidates,
+                                                 List<String> unparsed) {
+        Map<StatType, Double> unmatched = new EnumMap<>(candidates);
+        Map<StatType, Double> covered = new EnumMap<>(StatType.class);
+        for (UnknownLine line : unknown) {
+            StatType type = findCovering(line, unmatched);
+            if (type == null) {
+                unparsed.add(line.text());
+            } else {
+                covered.put(type, unmatched.remove(type));
+            }
+        }
+        return covered;
     }
 
     /**
@@ -156,14 +160,11 @@ public final class ItemStatParser {
         return lines;
     }
 
-    private static StatType findCovering(UnknownLine line, List<StatType> candidates,
-                                         Map<StatType, Double> values) {
-        if (Double.isNaN(line.value())) {
-            return null;
-        }
-        for (StatType t : candidates) {
-            if (t.percent() == line.percent() && Math.abs(values.get(t) - line.value()) < 1e-6) {
-                return t;
+    /** Ein Wert, den die Zeile nennt; Zeilen ohne Zahl ({@code NaN}) passen zu keinem. */
+    private static StatType findCovering(UnknownLine line, Map<StatType, Double> candidates) {
+        for (Map.Entry<StatType, Double> e : candidates.entrySet()) {
+            if (e.getKey().percent() == line.percent() && Math.abs(e.getValue() - line.value()) < 1e-6) {
+                return e.getKey();
             }
         }
         return null;

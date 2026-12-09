@@ -102,10 +102,6 @@ public final class StatBlock {
         return values.isEmpty();
     }
 
-    public int size() {
-        return values.size();
-    }
-
     private static double checked(Double value) {
         Objects.requireNonNull(value, "value");
         if (value.isNaN() || value.isInfinite()) {

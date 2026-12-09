@@ -1,0 +1,709 @@
+{
+  "games" : 100000,
+  "wins" : 51500,
+  "winRate" : 0.515,
+  "lower" : 0.5119018459976444,
+  "upper" : 0.5180970015666276,
+  "pickRate" : 0.09,
+  "banRate" : 0.03,
+  "coreBuilds" : {
+    "best" : true,
+    "minGames" : 1000,
+    "lines" : [ {
+      "games" : 7000,
+      "wins" : 3850,
+      "winRate" : 0.55,
+      "lower" : 0.5383212124434658,
+      "upper" : 0.5616239376581587,
+      "pickRate" : 0.07,
+      "key" : [ 6655, 3020, 4645 ]
+    }, {
+      "games" : 20000,
+      "wins" : 10720,
+      "winRate" : 0.536,
+      "lower" : 0.5290820852170676,
+      "upper" : 0.5429040876788427,
+      "pickRate" : 0.2,
+      "key" : [ 3118, 3020, 4645 ]
+    }, {
+      "games" : 5000,
+      "wins" : 2600,
+      "winRate" : 0.52,
+      "lower" : 0.5061417527044632,
+      "upper" : 0.5338275380900336,
+      "pickRate" : 0.05,
+      "key" : [ 3118, 4645, 3089 ]
+    }, {
+      "games" : 9000,
+      "wins" : 5940,
+      "winRate" : 0.66,
+      "lower" : 0.6501466593629451,
+      "upper" : 0.6697168086927346,
+      "pickRate" : 0.09,
+      "key" : [ 3041, 3020, 3118 ],
+      "snowball" : true
+    } ],
+    "mostPlayed" : {
+      "games" : 20000,
+      "wins" : 10720,
+      "winRate" : 0.536,
+      "lower" : 0.5290820852170676,
+      "upper" : 0.5429040876788427,
+      "pickRate" : 0.2,
+      "key" : [ 3118, 3020, 4645 ]
+    }
+  },
+  "boots" : {
+    "best" : true,
+    "minGames" : 1000,
+    "lines" : [ {
+      "games" : 57000,
+      "wins" : 30723,
+      "winRate" : 0.539,
+      "lower" : 0.5349052462192185,
+      "upper" : 0.5430894972087402,
+      "pickRate" : 0.57,
+      "key" : [ 3020 ]
+    } ],
+    "mostPlayed" : {
+      "games" : 57000,
+      "wins" : 30723,
+      "winRate" : 0.539,
+      "lower" : 0.5349052462192185,
+      "upper" : 0.5430894972087402,
+      "pickRate" : 0.57,
+      "key" : [ 3020 ]
+    }
+  },
+  "starters" : {
+    "best" : true,
+    "minGames" : 1000,
+    "lines" : [ {
+      "games" : 90000,
+      "wins" : 47700,
+      "winRate" : 0.53,
+      "lower" : 0.5267380074948749,
+      "upper" : 0.5332594315477716,
+      "pickRate" : 0.9,
+      "key" : [ 1056, 2003, 2003 ]
+    }, {
+      "games" : 400,
+      "wins" : 220,
+      "winRate" : 0.55,
+      "lower" : 0.5010000980193108,
+      "upper" : 0.5980486379207213,
+      "pickRate" : 0.004,
+      "key" : [ 1056, 2003 ],
+      "belowMin" : true
+    } ],
+    "mostPlayed" : {
+      "games" : 90000,
+      "wins" : 47700,
+      "winRate" : 0.53,
+      "lower" : 0.5267380074948749,
+      "upper" : 0.5332594315477716,
+      "pickRate" : 0.9,
+      "key" : [ 1056, 2003, 2003 ]
+    }
+  },
+  "runePages" : {
+    "best" : true,
+    "minGames" : 1000,
+    "lines" : [ {
+      "games" : 9000,
+      "wins" : 4841,
+      "winRate" : 0.5378888888888889,
+      "lower" : 0.527574502888365,
+      "upper" : 0.5481709433664869,
+      "pickRate" : 0.09,
+      "key" : {
+        "primary" : [ 8128, 8143, 8140, 8105 ],
+        "sub" : [ 8226, 8234 ],
+        "shardIds" : [ 5008, 5008, 5001 ],
+        "shards" : "Adaptive / Adaptive / HP-Scaling",
+        "estimated" : true,
+        "runeStats" : [ {
+          "id" : 8128,
+          "winRate" : 0.54,
+          "games" : 9000
+        }, {
+          "id" : 8143,
+          "winRate" : 0.56,
+          "games" : 30000
+        }, {
+          "id" : 8140,
+          "winRate" : 0.52,
+          "games" : 70000
+        }, {
+          "id" : 8105,
+          "winRate" : 0.52,
+          "games" : 70000
+        }, {
+          "id" : 8226,
+          "winRate" : 0.52,
+          "games" : 40000
+        }, {
+          "id" : 8234,
+          "winRate" : 0.57,
+          "games" : 20000
+        }, {
+          "id" : 5008,
+          "winRate" : 0.55,
+          "games" : 34000
+        }, {
+          "id" : 5008,
+          "winRate" : 0.53,
+          "games" : 60000
+        }, {
+          "id" : 5001,
+          "winRate" : 0.52,
+          "games" : 22000
+        } ]
+      }
+    }, {
+      "games" : 22000,
+      "wins" : 11328,
+      "winRate" : 0.5149090909090909,
+      "lower" : 0.5083028432778793,
+      "upper" : 0.5215101326526508,
+      "pickRate" : 0.22,
+      "key" : {
+        "primary" : [ 8112, 8139, 8140, 8105 ],
+        "sub" : [ 8226, 8210 ],
+        "shardIds" : [ 5005, 5008, 5001 ],
+        "shards" : "Attack Speed / Adaptive / HP-Scaling",
+        "estimated" : true,
+        "runeStats" : [ {
+          "id" : 8112,
+          "winRate" : 0.53,
+          "games" : 86000
+        }, {
+          "id" : 8139,
+          "winRate" : 0.5,
+          "games" : 50000
+        }, {
+          "id" : 8140,
+          "winRate" : 0.52,
+          "games" : 70000
+        }, {
+          "id" : 8105,
+          "winRate" : 0.52,
+          "games" : 70000
+        }, {
+          "id" : 8226,
+          "winRate" : 0.52,
+          "games" : 40000
+        }, {
+          "id" : 8210,
+          "winRate" : 0.49,
+          "games" : 30000
+        }, {
+          "id" : 5005,
+          "winRate" : 0.5,
+          "games" : 41000
+        }, {
+          "id" : 5008,
+          "winRate" : 0.53,
+          "games" : 60000
+        }, {
+          "id" : 5001,
+          "winRate" : 0.52,
+          "games" : 22000
+        } ]
+      }
+    } ],
+    "mostPlayed" : {
+      "games" : 22000,
+      "wins" : 11328,
+      "winRate" : 0.5149090909090909,
+      "lower" : 0.5083028432778793,
+      "upper" : 0.5215101326526508,
+      "pickRate" : 0.22,
+      "key" : {
+        "primary" : [ 8112, 8139, 8140, 8105 ],
+        "sub" : [ 8226, 8210 ],
+        "shardIds" : [ 5005, 5008, 5001 ],
+        "shards" : "Attack Speed / Adaptive / HP-Scaling",
+        "estimated" : true,
+        "runeStats" : [ {
+          "id" : 8112,
+          "winRate" : 0.53,
+          "games" : 86000
+        }, {
+          "id" : 8139,
+          "winRate" : 0.5,
+          "games" : 50000
+        }, {
+          "id" : 8140,
+          "winRate" : 0.52,
+          "games" : 70000
+        }, {
+          "id" : 8105,
+          "winRate" : 0.52,
+          "games" : 70000
+        }, {
+          "id" : 8226,
+          "winRate" : 0.52,
+          "games" : 40000
+        }, {
+          "id" : 8210,
+          "winRate" : 0.49,
+          "games" : 30000
+        }, {
+          "id" : 5005,
+          "winRate" : 0.5,
+          "games" : 41000
+        }, {
+          "id" : 5008,
+          "winRate" : 0.53,
+          "games" : 60000
+        }, {
+          "id" : 5001,
+          "winRate" : 0.52,
+          "games" : 22000
+        } ]
+      }
+    },
+    "recommended" : {
+      "primary" : [ 8112, 8143, 8140, 8105 ],
+      "sub" : [ 8226, 8234 ],
+      "shardIds" : [ 5008, 5008, 5001 ],
+      "shards" : "Adaptive / Adaptive / HP-Scaling",
+      "estimated" : true,
+      "runeStats" : [ {
+        "id" : 8112,
+        "winRate" : 0.53,
+        "games" : 86000
+      }, {
+        "id" : 8143,
+        "winRate" : 0.56,
+        "games" : 30000
+      }, {
+        "id" : 8140,
+        "winRate" : 0.52,
+        "games" : 70000
+      }, {
+        "id" : 8105,
+        "winRate" : 0.52,
+        "games" : 70000
+      }, {
+        "id" : 8226,
+        "winRate" : 0.52,
+        "games" : 40000
+      }, {
+        "id" : 8234,
+        "winRate" : 0.57,
+        "games" : 20000
+      }, {
+        "id" : 5008,
+        "winRate" : 0.55,
+        "games" : 34000
+      }, {
+        "id" : 5008,
+        "winRate" : 0.53,
+        "games" : 60000
+      }, {
+        "id" : 5001,
+        "winRate" : 0.52,
+        "games" : 22000
+      } ],
+      "winRate" : 0.5358376744437366,
+      "replaced" : [ {
+        "id" : 8143,
+        "replaces" : 8139,
+        "winRate" : 0.56,
+        "replacedWinRate" : 0.5,
+        "shardSlot" : null
+      }, {
+        "id" : 8234,
+        "replaces" : 8210,
+        "winRate" : 0.57,
+        "replacedWinRate" : 0.49,
+        "shardSlot" : null
+      }, {
+        "id" : 5008,
+        "replaces" : 5005,
+        "winRate" : 0.55,
+        "replacedWinRate" : 0.5,
+        "shardSlot" : 0
+      } ],
+      "delta" : 0.020939810073522858
+    }
+  },
+  "skillOrders" : {
+    "best" : true,
+    "minGames" : 1000,
+    "lines" : [ {
+      "games" : 80000,
+      "wins" : 42720,
+      "winRate" : 0.534,
+      "lower" : 0.5305416467330146,
+      "upper" : 0.5374550880637805,
+      "pickRate" : 0.8,
+      "key" : [ "Q", "W", "E" ]
+    }, {
+      "games" : 9000,
+      "wins" : 4590,
+      "winRate" : 0.51,
+      "lower" : 0.49966989522810973,
+      "upper" : 0.5203215715253703,
+      "pickRate" : 0.09,
+      "key" : [ "E", "Q", "W" ]
+    } ],
+    "mostPlayed" : {
+      "games" : 80000,
+      "wins" : 42720,
+      "winRate" : 0.534,
+      "lower" : 0.5305416467330146,
+      "upper" : 0.5374550880637805,
+      "pickRate" : 0.8,
+      "key" : [ "Q", "W", "E" ]
+    }
+  },
+  "spellCombos" : {
+    "best" : true,
+    "minGames" : 1000,
+    "lines" : [ {
+      "games" : 70000,
+      "wins" : 37450,
+      "winRate" : 0.535,
+      "lower" : 0.5313032144274916,
+      "upper" : 0.5386929441833238,
+      "pickRate" : 0.7,
+      "key" : [ 4, 14 ]
+    }, {
+      "games" : 500,
+      "wins" : 250,
+      "winRate" : 0.5,
+      "lower" : 0.45634046916507415,
+      "upper" : 0.5436595308349259,
+      "pickRate" : 0.005,
+      "key" : [ 4, 12 ],
+      "belowMin" : true
+    } ],
+    "mostPlayed" : {
+      "games" : 70000,
+      "wins" : 37450,
+      "winRate" : 0.535,
+      "lower" : 0.5313032144274916,
+      "upper" : 0.5386929441833238,
+      "pickRate" : 0.7,
+      "key" : [ 4, 14 ]
+    }
+  },
+  "counters" : {
+    "lane" : "Mid",
+    "minGames" : 500,
+    "damping" : 2000.0,
+    "best" : [ {
+      "champion" : 1,
+      "winRate" : 0.512,
+      "games" : 1100,
+      "delta1" : 0.027000000000000024,
+      "delta2" : 0.032,
+      "rating" : 0.01135483870967742,
+      "pick" : 0.4733548387096774
+    }, {
+      "champion" : 2,
+      "winRate" : 0.502,
+      "games" : 1200,
+      "delta1" : 0.017000000000000015,
+      "delta2" : 0.024,
+      "rating" : 0.009000000000000001,
+      "pick" : 0.4729999999999999
+    }, {
+      "champion" : 3,
+      "winRate" : 0.492,
+      "games" : 1300,
+      "delta1" : 0.007000000000000006,
+      "delta2" : 0.016,
+      "rating" : 0.006303030303030303,
+      "pick" : 0.4723030303030303
+    }, {
+      "champion" : 4,
+      "winRate" : 0.482,
+      "games" : 1400,
+      "delta1" : -0.0030000000000000027,
+      "delta2" : 0.008,
+      "rating" : 0.0032941176470588237,
+      "pick" : 0.4712941176470588
+    }, {
+      "champion" : 5,
+      "winRate" : 0.472,
+      "games" : 1500,
+      "delta1" : -0.013000000000000012,
+      "delta2" : -0.0,
+      "rating" : -0.0,
+      "pick" : 0.47
+    } ],
+    "worst" : [ {
+      "champion" : 10,
+      "winRate" : 0.42199999999999993,
+      "games" : 2000,
+      "delta1" : -0.06300000000000006,
+      "delta2" : -0.04,
+      "rating" : -0.02,
+      "pick" : 0.45999999999999996
+    }, {
+      "champion" : 9,
+      "winRate" : 0.43199999999999994,
+      "games" : 1900,
+      "delta1" : -0.05300000000000005,
+      "delta2" : -0.032,
+      "rating" : -0.01558974358974359,
+      "pick" : 0.46241025641025635
+    }, {
+      "champion" : 8,
+      "winRate" : 0.44199999999999995,
+      "games" : 1800,
+      "delta1" : -0.04300000000000004,
+      "delta2" : -0.024,
+      "rating" : -0.01136842105263158,
+      "pick" : 0.4646315789473684
+    }, {
+      "champion" : 7,
+      "winRate" : 0.45199999999999996,
+      "games" : 1700,
+      "delta1" : -0.03300000000000003,
+      "delta2" : -0.016,
+      "rating" : -0.0073513513513513516,
+      "pick" : 0.46664864864864863
+    }, {
+      "champion" : 6,
+      "winRate" : 0.46199999999999997,
+      "games" : 1600,
+      "delta1" : -0.02300000000000002,
+      "delta2" : -0.008,
+      "rating" : -0.0035555555555555557,
+      "pick" : 0.46844444444444444
+    } ],
+    "delta" : [ {
+      "champion" : 1,
+      "winRate" : 0.512,
+      "games" : 1100,
+      "delta1" : 0.027000000000000024,
+      "delta2" : 0.032,
+      "rating" : 0.01135483870967742,
+      "pick" : 0.4733548387096774
+    }, {
+      "champion" : 2,
+      "winRate" : 0.502,
+      "games" : 1200,
+      "delta1" : 0.017000000000000015,
+      "delta2" : 0.024,
+      "rating" : 0.009000000000000001,
+      "pick" : 0.4729999999999999
+    }, {
+      "champion" : 3,
+      "winRate" : 0.492,
+      "games" : 1300,
+      "delta1" : 0.007000000000000006,
+      "delta2" : 0.016,
+      "rating" : 0.006303030303030303,
+      "pick" : 0.4723030303030303
+    }, {
+      "champion" : 4,
+      "winRate" : 0.482,
+      "games" : 1400,
+      "delta1" : -0.0030000000000000027,
+      "delta2" : 0.008,
+      "rating" : 0.0032941176470588237,
+      "pick" : 0.4712941176470588
+    }, {
+      "champion" : 5,
+      "winRate" : 0.472,
+      "games" : 1500,
+      "delta1" : -0.013000000000000012,
+      "delta2" : -0.0,
+      "rating" : -0.0,
+      "pick" : 0.47
+    }, {
+      "champion" : 6,
+      "winRate" : 0.46199999999999997,
+      "games" : 1600,
+      "delta1" : -0.02300000000000002,
+      "delta2" : -0.008,
+      "rating" : -0.0035555555555555557,
+      "pick" : 0.46844444444444444
+    }, {
+      "champion" : 7,
+      "winRate" : 0.45199999999999996,
+      "games" : 1700,
+      "delta1" : -0.03300000000000003,
+      "delta2" : -0.016,
+      "rating" : -0.0073513513513513516,
+      "pick" : 0.46664864864864863
+    }, {
+      "champion" : 8,
+      "winRate" : 0.44199999999999995,
+      "games" : 1800,
+      "delta1" : -0.04300000000000004,
+      "delta2" : -0.024,
+      "rating" : -0.01136842105263158,
+      "pick" : 0.4646315789473684
+    }, {
+      "champion" : 9,
+      "winRate" : 0.43199999999999994,
+      "games" : 1900,
+      "delta1" : -0.05300000000000005,
+      "delta2" : -0.032,
+      "rating" : -0.01558974358974359,
+      "pick" : 0.46241025641025635
+    }, {
+      "champion" : 10,
+      "winRate" : 0.42199999999999993,
+      "games" : 2000,
+      "delta1" : -0.06300000000000006,
+      "delta2" : -0.04,
+      "rating" : -0.02,
+      "pick" : 0.45999999999999996
+    } ],
+    "blind" : {
+      "matchups" : 10,
+      "spread" : 0.018684939151429207,
+      "level" : "MEDIUM",
+      "counterEffect" : -0.008885956337569242,
+      "counterWinRate" : 0.5061140436624307,
+      "counters" : [ {
+        "champion" : 1,
+        "games" : 1100,
+        "effect" : -0.01135483870967742
+      }, {
+        "champion" : 2,
+        "games" : 1200,
+        "effect" : -0.009000000000000001
+      }, {
+        "champion" : 3,
+        "games" : 1300,
+        "effect" : -0.006303030303030303
+      } ]
+    }
+  },
+  "skillPath" : [ "W", "Q", "E", "Q", "Q", "R", "Q", "E", "Q", "E", "R", "E", "E", "W", "W", "R", "W", "W" ],
+  "skillPathMeasured" : 15,
+  "lateItems" : [ {
+    "item" : 3157,
+    "winRate" : 0.566,
+    "pickRate" : 0.2,
+    "games" : 20000,
+    "snowball" : false,
+    "slots" : [ {
+      "slot" : 3,
+      "games" : 20000
+    } ]
+  }, {
+    "item" : 3089,
+    "winRate" : 0.6022784810126582,
+    "pickRate" : 0.079,
+    "games" : 7900,
+    "snowball" : false,
+    "slots" : [ {
+      "slot" : 4,
+      "games" : 7000
+    }, {
+      "slot" : 5,
+      "games" : 900
+    } ]
+  }, {
+    "item" : 3041,
+    "winRate" : 0.7,
+    "pickRate" : 0.02,
+    "games" : 2000,
+    "snowball" : true,
+    "slots" : [ {
+      "slot" : 4,
+      "games" : 2000
+    } ]
+  } ],
+  "firstItems" : {
+    "best" : true,
+    "minGames" : 1000,
+    "lines" : [ {
+      "games" : 60000,
+      "wins" : 32340,
+      "winRate" : 0.539,
+      "lower" : 0.5350089858780853,
+      "upper" : 0.5429860203616486,
+      "pickRate" : 0.6,
+      "key" : [ 3118 ]
+    }, {
+      "games" : 30000,
+      "wins" : 15630,
+      "winRate" : 0.521,
+      "lower" : 0.5153446324448147,
+      "upper" : 0.5266499900037988,
+      "pickRate" : 0.3,
+      "key" : [ 6655 ]
+    }, {
+      "games" : 10000,
+      "wins" : 6000,
+      "winRate" : 0.6,
+      "lower" : 0.5903613659779724,
+      "upper" : 0.6095618315264741,
+      "pickRate" : 0.1,
+      "key" : [ 3041 ],
+      "snowball" : true
+    }, {
+      "games" : 200,
+      "wins" : 100,
+      "winRate" : 0.5,
+      "lower" : 0.4313596220903452,
+      "upper" : 0.5686403779096548,
+      "pickRate" : 0.002,
+      "key" : [ 3165 ],
+      "belowMin" : true
+    } ],
+    "mostPlayed" : {
+      "games" : 60000,
+      "wins" : 32340,
+      "winRate" : 0.539,
+      "lower" : 0.5350089858780853,
+      "upper" : 0.5429860203616486,
+      "pickRate" : 0.6,
+      "key" : [ 3118 ]
+    },
+    "derived" : false
+  },
+  "secondItems" : {
+    "best" : true,
+    "minGames" : 1000,
+    "lines" : [ {
+      "games" : 9000,
+      "wins" : 5940,
+      "winRate" : 0.66,
+      "lower" : 0.6501466593629451,
+      "upper" : 0.6697168086927346,
+      "pickRate" : 0.09,
+      "key" : [ 3118 ]
+    }, {
+      "games" : 32000,
+      "wins" : 17170,
+      "winRate" : 0.5365625,
+      "lower" : 0.5310947375937554,
+      "upper" : 0.5420214848037459,
+      "pickRate" : 0.32,
+      "key" : [ 4645 ]
+    }, {
+      "games" : 300,
+      "wins" : 150,
+      "winRate" : 0.5,
+      "lower" : 0.44377849611195097,
+      "upper" : 0.556221503888049,
+      "pickRate" : 0.003,
+      "key" : [ 3089 ],
+      "belowMin" : true
+    } ],
+    "mostPlayed" : {
+      "games" : 32000,
+      "wins" : 17170,
+      "winRate" : 0.5365625,
+      "lower" : 0.5310947375937554,
+      "upper" : 0.5420214848037459,
+      "pickRate" : 0.32,
+      "key" : [ 4645 ]
+    },
+    "derived" : true
+  },
+  "lateItemsMinute" : 28,
+  "minGames" : 1000
+}

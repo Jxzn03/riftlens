@@ -7,12 +7,11 @@ import com.leaguetool.data.http.HttpResult;
 import com.leaguetool.data.http.OfflineAwareFetcher;
 import com.leaguetool.model.Tier;
 import com.leaguetool.util.Json;
+import com.leaguetool.util.Text;
 
 import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.net.SocketTimeoutException;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -23,7 +22,8 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 /**
- * {@link RiotApi} über HTTP. Vor jeder Anfrage wird der {@link RateLimiter} befragt.
+ * Zugriff auf die benötigten Riot-API-Endpunkte über HTTP. Vor jeder Anfrage wird der {@link RateLimiter}
+ * befragt (Dev-Key: 20 req/s, 100 req/2 min). Fehlerstatus wird als {@link RiotApiException} gemeldet.
  *
  * <ul>
  *   <li>HTTP 429: {@code Retry-After} (Sekunden, Standard 1) wird beachtet, der Limiter global pausiert,
@@ -36,7 +36,12 @@ import java.util.function.Supplier;
  * Der API-Key wird bei jeder Anfrage neu vom Supplier gelesen (Änderungen in den Einstellungen wirken sofort)
  * und nur im Header {@code X-Riot-Token} gesendet, nie in URLs oder Meldungen.
  */
-public final class RiotApiClient implements RiotApi {
+public final class RiotApiClient {
+
+    /** league-v4 Queue-Name für Ranked Solo/Duo. */
+    public static final String RANKED_SOLO_QUEUE = "RANKED_SOLO_5x5";
+    /** match-v5 Queue-ID für Ranked Solo/Duo. */
+    public static final int RANKED_SOLO_QUEUE_ID = 420;
 
     static final int MAX_RATE_LIMIT_RETRIES = 5;
     static final int MAX_SERVER_RETRIES = 3;
@@ -64,23 +69,16 @@ public final class RiotApiClient implements RiotApi {
         this.time = time;
     }
 
-    @Override
     public Platform platform() {
         return platform;
     }
 
-    /** Wie lange das Rate-Limit (oder eine Pause nach HTTP 429) die nächste Anfrage noch aufhält, in Nanosekunden. */
-    public long nanosUntilAvailable() {
-        return limiter.nanosUntilAvailable();
-    }
-
-    /** Wartezeit in Nanosekunden, bis {@code count} Anfragen ohne Warten möglich wären (0 = sofort). */
+    /** Wartezeit in Nanosekunden (auch nach HTTP 429), bis {@code count} Anfragen ohne Warten möglich wären (0 = sofort). */
     public long nanosUntilAvailable(int count) {
         return limiter.nanosUntilAvailable(count);
     }
 
-    /** Einträge sind nach League Points absteigend sortiert. */
-    @Override
+    /** league-v4 Apex-Liga ({@code challengerleagues} usw.); Einträge nach League Points absteigend. */
     public List<LeagueEntry> apexLeague(String queue, Tier tier) throws IOException {
         String path = switch (tier) {
             case CHALLENGER -> "challengerleagues";
@@ -100,17 +98,7 @@ public final class RiotApiClient implements RiotApi {
         return result;
     }
 
-    @Override
-    public String puuidBySummonerId(String summonerId) throws IOException {
-        JsonNode root = getJson(platform.platformBaseUrl() + "/lol/summoner/v4/summoners/" + segment(summonerId));
-        String puuid = text(root, "puuid");
-        if (puuid == null) {
-            throw new IOException("Antwort von summoner-v4 enthält keine puuid");
-        }
-        return puuid;
-    }
-
-    @Override
+    /** account-v1 {@code /riot/account/v1/accounts/by-riot-id/{gameName}/{tagLine}}. */
     public RiotAccount accountByRiotId(String gameName, String tagLine) throws IOException {
         JsonNode root = getJson(platform.accountBaseUrl() + "/riot/account/v1/accounts/by-riot-id/"
                 + segment(gameName) + "/" + segment(tagLine));
@@ -121,19 +109,21 @@ public final class RiotApiClient implements RiotApi {
         return new RiotAccount(puuid, root.path("gameName").asText(gameName), root.path("tagLine").asText(tagLine));
     }
 
-    @Override
-    public List<String> matchIdsByPuuid(String puuid, int queueId, int start, int count, Long startTimeEpochSec)
-            throws IOException {
-        return matchIds(puuid, "?queue=" + queueId + "&start=" + start + "&count=" + count
-                + (startTimeEpochSec != null ? "&startTime=" + startTimeEpochSec : ""), start, count);
+    /**
+     * match-v5 {@code /lol/match/v5/matches/by-puuid/{puuid}/ids} einer Queue, neueste zuerst.
+     *
+     * @param count 1..100
+     */
+    public List<String> matchIdsByPuuid(String puuid, int queueId, int start, int count) throws IOException {
+        return matchIds(puuid, "?queue=" + queueId + "&start=" + start + "&count=" + count, start, count);
     }
 
-    @Override
+    /** match-v5 {@code /lol/match/v5/matches/{matchId}} (rohes MatchDto). */
     public JsonNode match(String matchId) throws IOException {
         return getJson(platform.matchBaseUrl() + "/lol/match/v5/matches/" + segment(matchId));
     }
 
-    @Override
+    /** lol-status-v4 {@code /lol/status/v4/platform-data}: günstiger Aufruf zur Key-Prüfung. */
     public JsonNode platformStatus() throws IOException {
         return getJson(platform.platformBaseUrl() + "/lol/status/v4/platform-data");
     }
@@ -321,7 +311,6 @@ public final class RiotApiClient implements RiotApi {
     private static LeagueEntry parseEntry(JsonNode e, String defaultQueue, Tier defaultTier) {
         return new LeagueEntry(
                 text(e, "puuid"),
-                text(e, "summonerId"),
                 e.path("queueType").asText(defaultQueue),
                 parseTier(e.path("tier").asText(""), defaultTier),
                 e.path("rank").asText(defaultTier != null && defaultTier.isApex() ? "I" : ""),
@@ -356,7 +345,7 @@ public final class RiotApiClient implements RiotApi {
         if (value == null || value.isEmpty()) {
             throw new IllegalArgumentException("Leeres Pfadsegment");
         }
-        return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
+        return Text.urlEncode(value);
     }
 
     /** Pfad ohne Host für Meldungen. */

@@ -9,13 +9,11 @@ import com.leaguetool.draft.FearlessSeries.Game;
 import com.leaguetool.draft.FearlessSeries.Result;
 import com.leaguetool.draft.RolePredictor.Slot;
 import com.leaguetool.model.Role;
-import com.leaguetool.util.AtomicFiles;
+import com.leaguetool.util.JsonFile;
 import com.leaguetool.util.Json;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -25,7 +23,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
-import java.util.stream.Collectors;
 
 /**
  * Laufende und beendete Fearless-Serien, nur lokal in einer Datei im Nutzerordner ({@code version}, {@code active},
@@ -43,21 +40,13 @@ public final class FearlessStore {
      * ({@link #takeArchiveBackfill()}).
      */
     private static final int FORMAT_VERSION = 2;
+    private static final int KEEP_ALL = Integer.MAX_VALUE;
 
-    /** Eine gelöschte Serie im Papierkorb; nach {@link DraftArchive#TRASH_RETENTION} wird sie endgültig entfernt. */
-    public record TrashedSeries(FearlessSeries series, Instant deletedAt) {
-
-        public Instant expiresAt() {
-            return deletedAt.plus(DraftArchive.TRASH_RETENTION);
-        }
-    }
-
-    private final Path file;
+    private final JsonFile file;
     private final Clock clock;
     private FearlessSeries active;
     private List<FearlessSeries> finished;
-    private List<TrashedSeries> trash;
-    private boolean unreadable;
+    private Trash<FearlessSeries> trash;
     /** Datei aus Version 1: Spiele fehlen im Draft-Archiv, einmal nachtragen. */
     private boolean archiveBackfill;
 
@@ -66,7 +55,7 @@ public final class FearlessStore {
     }
 
     public FearlessStore(Path file, Clock clock) {
-        this.file = file;
+        this.file = new JsonFile(file);
         this.clock = clock;
     }
 
@@ -79,16 +68,6 @@ public final class FearlessStore {
     public synchronized List<FearlessSeries> finished(int limit) throws IOException {
         load();
         return List.copyOf(finished.subList(0, Math.min(Math.max(1, limit), finished.size())));
-    }
-
-    /**
-     * Startet eine neue Serie.
-     *
-     * @throws IllegalStateException    wenn schon eine läuft
-     * @throws IllegalArgumentException bei zu langer Bezeichnung
-     */
-    public synchronized FearlessSeries start(Format format, String label, int limit) throws IOException {
-        return start(format, 0, label, limit);
     }
 
     /**
@@ -105,22 +84,18 @@ public final class FearlessStore {
         }
         FearlessSeries series = new FearlessSeries(UUID.randomUUID().toString(), FearlessSeries.cleanLabel(label), format,
                 maxGames, clock.instant(), null, List.of());
-        write(series, finished, limit);
+        put(series, limit);
         return series;
     }
 
     /**
      * Schließt ein Spiel der laufenden Serie ab. Ist die Serie danach nach Format entschieden, endet sie.
      *
+     * @param shownRoles angezeigte Auto-Rollen beim Abschließen (nur zum Ordnen, siehe {@link FearlessSeries.Game})
      * @return die Serie mit dem neuen Spiel (beendet, falls entschieden)
      * @throws IllegalStateException    wenn keine Serie läuft
      * @throws IllegalArgumentException bei unvollständigem Draft oder gesperrten Champions
      */
-    public synchronized FearlessSeries addGame(Draft draft, Result result, String patch, int limit) throws IOException {
-        return addGame(draft, result, patch, Map.of(), limit);
-    }
-
-    /** @param shownRoles angezeigte Auto-Rollen beim Abschließen (nur zum Ordnen, siehe {@link FearlessSeries.Game}) */
     public synchronized FearlessSeries addGame(Draft draft, Result result, String patch, Map<Integer, Role> shownRoles, int limit)
             throws IOException {
         load();
@@ -131,10 +106,8 @@ public final class FearlessStore {
         FearlessSeries updated = active.withGame(draft, result, patch, now, shownRoles);
         if (updated.decided()) {
             updated = updated.endedAt(now);
-            write(null, prepend(updated, finished), limit);
-        } else {
-            write(updated, finished, limit);
         }
+        put(updated, limit);
         return updated;
     }
 
@@ -147,20 +120,15 @@ public final class FearlessStore {
      */
     public synchronized Game undoLastGame(int limit) throws IOException {
         load();
-        FearlessSeries target = active;
-        List<FearlessSeries> rest = finished;
-        if (target == null) {
-            if (finished.isEmpty()) {
-                throw new IllegalStateException("Es gibt kein Game zum Zurücknehmen.");
-            }
-            target = finished.get(0);
-            rest = finished.subList(1, finished.size());
+        if (active == null && finished.isEmpty()) {
+            throw new IllegalStateException("Es gibt kein Game zum Zurücknehmen.");
         }
+        FearlessSeries target = active != null ? active : finished.get(0);
         if (target.games().isEmpty()) {
             throw new IllegalStateException("Die Serie hat noch kein Game.");
         }
         Game last = target.games().get(target.games().size() - 1);
-        write(target.withoutLastGame(), rest, limit);
+        put(target.withoutLastGame(), limit);
         return last;
     }
 
@@ -170,43 +138,38 @@ public final class FearlessStore {
         if (active == null) {
             return false;
         }
-        List<FearlessSeries> updated = active.games().isEmpty() ? finished : prepend(active.endedAt(clock.instant()), finished);
-        write(null, updated, limit);
+        if (active.games().isEmpty()) {
+            write(null, finished, limit);
+        } else {
+            put(active.endedAt(clock.instant()), limit);
+        }
         return true;
     }
 
-    /** Ändert die Bezeichnung einer laufenden oder beendeten Serie. @return ob es die Serie gab */
-    public synchronized boolean rename(String id, String label) throws IOException {
-        String cleaned = FearlessSeries.cleanLabel(label);
-        return update(id, series -> series.withLabel(cleaned));
-    }
-
     /**
-     * Ändert die Spielzahl einer offenen Serie, mit denselben Folgen wie eine Ergebnis-Änderung: Hat eine laufende Serie
-     * damit alle Spiele, endet sie; eine beendete, die voll war, läuft mit mehr Platz wieder (nicht, wenn schon eine andere
-     * läuft). Eine von Hand vorzeitig beendete bleibt beendet.
+     * Ändert eine laufende oder beendete Serie in einem Schritt: Bezeichnung und Reihenfolge über {@code change},
+     * dazu wahlweise die Spielzahl einer offenen Serie. Alles wird erst berechnet und dann einmal geschrieben; eine
+     * ungültige Angabe ändert nichts. Die Spielzahl hat dieselben Folgen wie eine Ergebnis-Änderung: Hat eine laufende
+     * Serie damit alle Spiele, endet sie; eine beendete, die voll war, läuft mit mehr Platz wieder (nicht, wenn schon
+     * eine andere läuft). Eine von Hand vorzeitig beendete bleibt beendet.
      *
+     * @param maxGames neue Spielzahl oder {@code null} (unverändert)
      * @return die Änderung oder {@code null}, wenn es die Serie nicht gibt
-     * @throws IllegalArgumentException bei Bo3/Bo5, ungültiger Zahl oder weniger als schon gespielt
+     * @throws IllegalArgumentException siehe {@link FearlessSeries#withLabel}, {@link FearlessSeries#withOrder} und
+     *                                  {@link FearlessSeries#withMaxGames}
      */
-    public synchronized ResultChange setMaxGames(String id, int maxGames) throws IOException {
+    public synchronized ResultChange edit(String id, Integer maxGames, UnaryOperator<FearlessSeries> change) throws IOException {
         load();
         FearlessSeries series = find(id);
         if (series == null) {
             return null;
         }
-        return applyDecision(series, series.withMaxGames(maxGames));
-    }
-
-    /**
-     * Ordnet die Spiele einer laufenden oder beendeten Serie neu, z. B. nach einer Verwechslung.
-     *
-     * @param order bisherige Spielnummern in der neuen Reihenfolge
-     * @return ob es die Serie gab
-     * @throws IllegalArgumentException wenn {@code order} keine Umordnung aller Spiele ist
-     */
-    public synchronized boolean reorder(String id, List<Integer> order) throws IOException {
-        return update(id, series -> series.withOrder(order));
+        FearlessSeries updated = change.apply(series);
+        if (maxGames != null) {
+            return applyDecision(series, updated.withMaxGames(maxGames));
+        }
+        put(updated);
+        return new ResultChange(updated, false, false);
     }
 
     /**
@@ -222,9 +185,8 @@ public final class FearlessStore {
         if (series == null) {
             return null;
         }
-        FearlessSeries updated = series.withGameDraft(number, draft, shownRoles);
-        replace(updated);
-        return series.games().get(number - 1);
+        put(series.withGameDraft(number, draft, shownRoles));
+        return series.game(number);
     }
 
     /**
@@ -234,10 +196,14 @@ public final class FearlessStore {
      * @throws IllegalArgumentException wenn es das Spiel nicht gibt oder sich Champions unterscheiden
      */
     public synchronized Game updateGameRoles(String id, int number, List<Slot> ally, List<Slot> enemy) throws IOException {
-        if (!update(id, series -> series.withGameRoles(number, ally, enemy))) {
+        load();
+        FearlessSeries series = find(id);
+        if (series == null) {
             return null;
         }
-        return find(id).games().get(number - 1);
+        FearlessSeries updated = series.withGameRoles(number, ally, enemy);
+        put(updated);
+        return updated.game(number);
     }
 
     /**
@@ -272,26 +238,20 @@ public final class FearlessStore {
      * Von Hand beendete, nicht entschiedene Serien bleiben beendet.
      */
     private ResultChange applyDecision(FearlessSeries series, FearlessSeries updated) throws IOException {
-        String id = series.id();
         if (series.active()) {
             if (updated.decided()) {
                 updated = updated.endedAt(clock.instant());
-                write(null, prepend(updated, finished), Integer.MAX_VALUE);
-            } else {
-                write(updated, finished, Integer.MAX_VALUE);
             }
+            put(updated);
             return new ResultChange(updated, false, false);
         }
         boolean undecided = series.decided() && !updated.decided();
-        if (undecided && active == null) {
-            FearlessSeries reopened = updated.endedAt(null);
-            List<FearlessSeries> rest = new ArrayList<>(finished);
-            rest.removeIf(s -> s.id().equals(id));
-            write(reopened, rest, Integer.MAX_VALUE);
-            return new ResultChange(reopened, true, false);
+        boolean reopen = undecided && active == null;
+        if (reopen) {
+            updated = updated.endedAt(null);
         }
-        replace(updated);
-        return new ResultChange(updated, false, undecided);
+        put(updated);
+        return new ResultChange(updated, reopen, undecided && !reopen);
     }
 
     /**
@@ -310,11 +270,9 @@ public final class FearlessStore {
                 if (DraftArchive.changes(game.draft(), changed) != 0) {
                     continue;
                 }
-                boolean sameSides = game.draft().ally().stream().map(Slot::champion).collect(Collectors.toSet())
-                        .equals(changed.ally().stream().map(Slot::champion).collect(Collectors.toSet()));
-                FearlessSeries updated = sameSides ? result.withGameRoles(game.number(), changed.ally(), changed.enemy())
-                        : result.withGameRoles(game.number(), changed.enemy(), changed.ally());
-                if (!updated.games().get(game.number() - 1).draft().equals(game.draft())) {
+                Draft aligned = DraftArchive.aligned(game.draft(), changed);
+                FearlessSeries updated = result.withGameRoles(game.number(), aligned.ally(), aligned.enemy());
+                if (!updated.game(game.number()).draft().equals(game.draft())) {
                     result = updated;
                     count[0]++;
                 }
@@ -324,63 +282,37 @@ public final class FearlessStore {
         FearlessSeries newActive = active == null ? null : sync.apply(active);
         List<FearlessSeries> newFinished = finished.stream().map(sync).toList();
         if (count[0] > 0) {
-            write(newActive, newFinished, Integer.MAX_VALUE);
+            write(newActive, newFinished, KEEP_ALL);
         }
         return count[0];
     }
 
-    private boolean update(String id, UnaryOperator<FearlessSeries> change) throws IOException {
-        load();
-        if (active != null && active.id().equals(id)) {
-            write(change.apply(active), finished, Integer.MAX_VALUE);
-            return true;
-        }
-        List<FearlessSeries> updated = new ArrayList<>(finished);
-        for (int i = 0; i < updated.size(); i++) {
-            if (updated.get(i).id().equals(id)) {
-                updated.set(i, change.apply(updated.get(i)));
-                write(active, updated, Integer.MAX_VALUE);
-                return true;
-            }
-        }
-        return false;
-    }
-
     /**
-     * Legt eine Serie in den Papierkorb; dort bleibt sie {@link DraftArchive#TRASH_RETENTION} wiederherstellbar. Die laufende
+     * Legt eine Serie in den Papierkorb; dort bleibt sie {@link Trash#RETENTION} wiederherstellbar. Die laufende
      * Serie endet dabei (z. B. versehentlich gestartet); hat sie noch kein Spiel, wird sie ohne Papierkorb verworfen.
      *
      * @return ob es sie gab
      */
     public synchronized boolean delete(String id, int limit) throws IOException {
         load();
-        if (active != null && active.id().equals(id)) {
-            Instant now = clock.instant();
-            List<TrashedSeries> updatedTrash = new ArrayList<>();
-            if (!active.games().isEmpty()) {
-                updatedTrash.add(new TrashedSeries(active.endedAt(now), now));
-            }
-            updatedTrash.addAll(trash);
-            write(null, finished, updatedTrash, limit);
-            return true;
-        }
-        FearlessSeries removed = finished.stream().filter(s -> s.id().equals(id)).findFirst().orElse(null);
-        if (removed == null) {
+        FearlessSeries series = find(id);
+        if (series == null) {
             return false;
         }
-        List<FearlessSeries> updated = new ArrayList<>(finished);
-        updated.remove(removed);
-        List<TrashedSeries> updatedTrash = new ArrayList<>();
-        updatedTrash.add(new TrashedSeries(removed, clock.instant()));
-        updatedTrash.addAll(trash);
-        write(active, updated, updatedTrash, limit);
+        Trash<FearlessSeries> updatedTrash = trash;
+        // Eine versehentlich gestartete Serie ohne Spiel wird verworfen.
+        if (!series.active() || !series.games().isEmpty()) {
+            Instant now = clock.instant();
+            updatedTrash = trash.add(List.of(series.active() ? series.endedAt(now) : series), now);
+        }
+        write(series.active() ? null : active, without(finished, id), updatedTrash, limit);
         return true;
     }
 
     /** Der Papierkorb, zuletzt gelöschte zuerst; abgelaufene Serien sind schon entfernt. */
-    public synchronized List<TrashedSeries> trash() throws IOException {
+    public synchronized List<Trash.Item<FearlessSeries>> trash() throws IOException {
         load();
-        return trash;
+        return trash.items();
     }
 
     /**
@@ -402,8 +334,8 @@ public final class FearlessStore {
         if (!series.active() && updated.games().isEmpty()) {
             throw new IllegalStateException("Das ist das einzige Game der Serie; lösche stattdessen die Serie.");
         }
-        replace(updated);
-        return series.games().get(number - 1);
+        put(updated);
+        return series.game(number);
     }
 
     /**
@@ -427,7 +359,7 @@ public final class FearlessStore {
         if (updated.active() && updated.decided()) {
             updated = updated.endedAt(clock.instant());
         }
-        replace(updated);
+        put(updated);
         return updated;
     }
 
@@ -445,19 +377,34 @@ public final class FearlessStore {
         return finished.stream().filter(s -> s.id().equals(id)).findFirst().orElse(null);
     }
 
-    /** Ersetzt eine vorhandene Serie (gleiche ID); endet eine laufende dabei, kommt sie vorn unter die beendeten. */
-    private void replace(FearlessSeries series) throws IOException {
-        if (active != null && active.id().equals(series.id())) {
-            if (series.active()) {
-                write(series, finished, Integer.MAX_VALUE);
-            } else {
-                write(null, prepend(series, finished), Integer.MAX_VALUE);
-            }
-            return;
+    /**
+     * Speichert {@code series} dort, wo sie nach {@link FearlessSeries#active()} hingehört: Eine laufende wird die laufende
+     * Serie, eine neu beendete kommt vorn unter die beendeten, eine schon beendete behält ihren Platz.
+     *
+     * @param limit höchste Zahl beendeter Serien
+     */
+    private void put(FearlessSeries series, int limit) throws IOException {
+        String id = series.id();
+        FearlessSeries newActive = active != null && active.id().equals(id) ? null : active;
+        List<FearlessSeries> newFinished = new ArrayList<>(finished);
+        if (series.active()) {
+            newActive = series;
+            newFinished.removeIf(s -> s.id().equals(id));
+        } else if (finished.stream().anyMatch(s -> s.id().equals(id))) {
+            newFinished.replaceAll(s -> s.id().equals(id) ? series : s);
+        } else {
+            newFinished.add(0, series);
         }
-        List<FearlessSeries> updated = new ArrayList<>(finished);
-        updated.replaceAll(s -> s.id().equals(series.id()) ? series : s);
-        write(active, updated, Integer.MAX_VALUE);
+        write(newActive, newFinished, limit);
+    }
+
+    /** Wie {@link #put(FearlessSeries, int)} ohne Kürzung der beendeten Serien. */
+    private void put(FearlessSeries series) throws IOException {
+        put(series, KEEP_ALL);
+    }
+
+    private static List<FearlessSeries> without(List<FearlessSeries> list, String id) {
+        return list.stream().filter(s -> !s.id().equals(id)).toList();
     }
 
     /**
@@ -468,16 +415,14 @@ public final class FearlessStore {
      */
     public synchronized boolean restore(String id) throws IOException {
         load();
-        TrashedSeries restored = trash.stream().filter(t -> t.series().id().equals(id)).findFirst().orElse(null);
+        FearlessSeries restored = trash.find(s -> s.id().equals(id)).orElse(null);
         if (restored == null) {
             return false;
         }
         List<FearlessSeries> updated = new ArrayList<>(finished);
-        updated.add(restored.series());
+        updated.add(restored);
         updated.sort(Comparator.comparing(FearlessSeries::endedAt, Comparator.<Instant>reverseOrder()));
-        List<TrashedSeries> updatedTrash = new ArrayList<>(trash);
-        updatedTrash.remove(restored);
-        write(active, updated, updatedTrash, Integer.MAX_VALUE);
+        write(active, updated, trash.without(s -> s.id().equals(id)), KEEP_ALL);
         return true;
     }
 
@@ -488,11 +433,10 @@ public final class FearlessStore {
      */
     public synchronized boolean purge(String id) throws IOException {
         load();
-        List<TrashedSeries> updatedTrash = new ArrayList<>(trash);
-        if (!updatedTrash.removeIf(t -> t.series().id().equals(id))) {
+        if (trash.find(s -> s.id().equals(id)).isEmpty()) {
             return false;
         }
-        write(active, finished, updatedTrash, Integer.MAX_VALUE);
+        write(active, finished, trash.without(s -> s.id().equals(id)), KEEP_ALL);
         return true;
     }
 
@@ -501,16 +445,9 @@ public final class FearlessStore {
         load();
         int count = trash.size();
         if (count > 0) {
-            write(active, finished, List.of(), Integer.MAX_VALUE);
+            write(active, finished, Trash.empty(), KEEP_ALL);
         }
         return count;
-    }
-
-    private static List<FearlessSeries> prepend(FearlessSeries series, List<FearlessSeries> list) {
-        List<FearlessSeries> updated = new ArrayList<>();
-        updated.add(series);
-        updated.addAll(list);
-        return updated;
     }
 
     /**
@@ -529,7 +466,7 @@ public final class FearlessStore {
             games.addAll(active.games());
         }
         finished.forEach(series -> games.addAll(series.games()));
-        write(active, finished, Integer.MAX_VALUE);
+        write(active, finished, KEEP_ALL);
         return games;
     }
 
@@ -541,63 +478,46 @@ public final class FearlessStore {
             readFile();
         }
         Instant now = clock.instant();
-        if (trash.stream().anyMatch(t -> !t.expiresAt().isAfter(now))) {
-            write(active, finished, trash.stream().filter(t -> t.expiresAt().isAfter(now)).toList(), Integer.MAX_VALUE);
+        if (trash.hasExpired(now)) {
+            write(active, finished, trash.withoutExpired(now), KEEP_ALL);
         }
     }
 
     /** Liest die Datei. Einzeln gelöschte Spiele früherer Versionen ({@code trashedGames}) werden verworfen. */
     private void readFile() {
         finished = List.of();
-        trash = List.of();
-        if (!Files.isRegularFile(file)) {
+        trash = Trash.empty();
+        Optional<JsonNode> read = file.read();
+        if (read.isEmpty()) {
             return;
         }
-        try {
-            JsonNode root = Json.MAPPER.readTree(Files.readAllBytes(file));
-            if (!root.isObject()) {
-                unreadable = true;
-                return;
+        JsonNode root = read.get();
+        archiveBackfill = root.path("version").asInt(1) < 2;
+        FearlessSeries running = series(root.path("active"));
+        active = running != null && running.active() ? running : null;
+        List<FearlessSeries> loaded = new ArrayList<>();
+        for (JsonNode node : root.path("finished")) {
+            FearlessSeries series = series(node);
+            if (series != null && !series.active() && !series.games().isEmpty()) {
+                loaded.add(series);
             }
-            archiveBackfill = root.path("version").asInt(1) < 2;
-            FearlessSeries running = series(root.path("active"));
-            active = running != null && running.active() ? running : null;
-            List<FearlessSeries> loaded = new ArrayList<>();
-            for (JsonNode node : root.path("finished")) {
-                FearlessSeries series = series(node);
-                if (series != null && !series.active() && !series.games().isEmpty()) {
-                    loaded.add(series);
-                }
-            }
-            List<TrashedSeries> deleted = new ArrayList<>();
-            for (JsonNode node : root.path("trash")) {
-                FearlessSeries series = series(node);
-                if (series != null && !series.active() && node.path("deletedAt").isTextual()) {
-                    try {
-                        deleted.add(new TrashedSeries(series, Instant.parse(node.path("deletedAt").asText())));
-                    } catch (RuntimeException e) {
-                        // beschädigter Zeitpunkt: Serie überspringen
-                    }
-                }
-            }
-            finished = List.copyOf(loaded);
-            trash = List.copyOf(deleted);
-        } catch (IOException e) {
-            // Unlesbar: Beim nächsten Schreiben wird sie beiseitegelegt statt überschrieben.
-            unreadable = true;
         }
+        finished = List.copyOf(loaded);
+        trash = Trash.read(root.path("trash"), FearlessStore::endedSeries);
+    }
+
+    /** Eine beendete Serie aus der Datei, sonst {@code null}. */
+    private static FearlessSeries endedSeries(JsonNode node) {
+        FearlessSeries series = series(node);
+        return series != null && !series.active() ? series : null;
     }
 
     private void write(FearlessSeries newActive, List<FearlessSeries> newFinished, int limit) throws IOException {
         write(newActive, newFinished, trash, limit);
     }
 
-    private void write(FearlessSeries newActive, List<FearlessSeries> newFinished, List<TrashedSeries> newTrash, int limit)
+    private void write(FearlessSeries newActive, List<FearlessSeries> newFinished, Trash<FearlessSeries> newTrash, int limit)
             throws IOException {
-        if (unreadable && Files.isRegularFile(file)) {
-            Files.move(file, file.resolveSibling(file.getFileName() + ".bad"), StandardCopyOption.REPLACE_EXISTING);
-            unreadable = false;
-        }
         List<FearlessSeries> kept = List.copyOf(newFinished.subList(0, Math.min(Math.max(1, limit), newFinished.size())));
         ObjectNode root = Json.MAPPER.createObjectNode();
         root.put("version", FORMAT_VERSION);
@@ -608,16 +528,11 @@ public final class FearlessStore {
         }
         ArrayNode list = root.putArray("finished");
         kept.forEach(series -> writeSeries(list.addObject(), series));
-        ArrayNode deleted = root.putArray("trash");
-        for (TrashedSeries t : newTrash) {
-            ObjectNode node = deleted.addObject();
-            writeSeries(node, t.series());
-            node.put("deletedAt", t.deletedAt().toString());
-        }
-        AtomicFiles.write(file, Json.prettyBytes(root));
+        newTrash.write(root.putArray("trash"), FearlessStore::writeSeries);
+        file.write(root);
         active = newActive;
         finished = kept;
-        trash = List.copyOf(newTrash);
+        trash = newTrash;
     }
 
     private static void writeSeries(ObjectNode node, FearlessSeries series) {

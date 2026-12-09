@@ -5,6 +5,9 @@ public enum AdaptiveType {
     PHYSICAL,
     MAGIC;
 
+    /** Bonus-AD je Punkt adaptiver Kraft; als AP zählt ein Punkt voll. */
+    public static final double AD_PER_POINT = 0.6;
+
     /**
      * Typ laut Wiki ("Physical" oder "Magic"). Ohne Wiki-Angabe entscheiden die Data-Dragon-Werte.
      *

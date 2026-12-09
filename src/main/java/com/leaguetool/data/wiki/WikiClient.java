@@ -6,11 +6,11 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.leaguetool.cache.FileCache;
 import com.leaguetool.data.http.HttpFetcher;
 import com.leaguetool.model.AbilitySlot;
+import com.leaguetool.model.Champion;
 import com.leaguetool.util.Json;
+import com.leaguetool.util.Text;
 
 import java.io.IOException;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -24,6 +24,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
@@ -31,14 +32,15 @@ import java.util.stream.Collectors;
 
 /**
  * Client für das League-Wiki (MediaWiki-API) für Zusatzdaten: Champion-Basiswerte aus
- * {@code Module:ChampionData/data} und Fähigkeitsdetails aus {@code Template:Data_<Champion>/<Fähigkeit>}.
+ * {@code Module:ChampionData/data}, Item-Passiven, Shards, Fähigkeitsdetails aus
+ * {@code Template:Data_<Champion>/<Fähigkeit>} sowie Patch-Seiten und Champion-Historien.
  *
- * <p>Antworten werden im {@link FileCache#GLOBAL}-Scope gespeichert und sind 3 Tage frisch (Itemdaten 1 Tag, siehe
- * {@code ITEM_DATA_MAX_AGE}), höchstens aber bis zum
- * nächsten Patchwechsel (Fähigkeiten und Werte ändern sich mit dem Patch); danach wird
- * netz-first geladen, bei Fehlern mit Rückfall auf den veralteten Cache. Ergebnisse werden zusätzlich im
- * Speicher gehalten. Weiterleitungen (z. B. "The Darkin Blade 2" → "The Darkin Blade") werden von der API
- * aufgelöst ({@code redirects=1}) und nur einmal geliefert.
+ * <p>Antworten werden im {@link FileCache#GLOBAL}-Scope gespeichert und sind je Art eine Frist lang frisch (meist 3
+ * Tage, Itemdaten 1 Tag), höchstens aber bis zum nächsten Patchwechsel ({@code notBefore}); danach wird netz-first
+ * geladen, bei Fehlern mit Rückfall auf den veralteten Cache. Alle Arten laufen über denselben Weg ({@link #memo}):
+ * Das geparste Ergebnis bleibt im Speicher, solange die Cache-Datei frisch und unverändert ist; gleichzeitige Anfragen
+ * laden und parsen eine Seite nur einmal. Weiterleitungen (z. B. "The Darkin Blade 2" → "The Darkin Blade") werden
+ * von der API aufgelöst ({@code redirects=1}) und nur einmal geliefert.
  */
 public final class WikiClient {
 
@@ -64,7 +66,11 @@ public final class WikiClient {
      * des Wikis.
      */
     private static final Duration PATCH_NOTES_MAX_AGE = Duration.ofHours(24);
-    private static final Pattern SAFE_ID = Pattern.compile("[A-Za-z0-9_]+");
+    /**
+     * Ein mangels Netz veralteter Stand bleibt so lange im Speicher, bevor das Netz erneut versucht wird; sonst würde
+     * ohne Netz jede Anfrage das Modul neu lesen und parsen.
+     */
+    private static final Duration STALE_RETRY = Duration.ofMinutes(1);
     private static final Pattern PATCH_TITLE = Pattern.compile("V\\d{1,2}\\.\\d{1,2}");
     private static final String QUERY = "?action=query&prop=revisions&rvprop=content&rvslots=main"
             + "&format=json&formatversion=2&redirects=1&titles=";
@@ -74,14 +80,9 @@ public final class WikiClient {
     private final String apiUrl;
     private final Supplier<Instant> notBefore;
 
-    private final Object championLock = new Object();
-    private volatile Map<String, WikiChampionData> championData;
-    private final Map<String, List<WikiAbility>> abilityCache = new ConcurrentHashMap<>();
-    /** Nur für {@link #isStale()}; je Aufruf zuverlässig ist {@link Loaded#stale()}. */
-    private volatile boolean lastLoadStale;
     /** Eine Sperre je Cache-Schlüssel: gleichzeitige Anfragen holen und parsen dieselbe Seite nur einmal. */
     private final Map<String, ReentrantLock> keyLocks = new ConcurrentHashMap<>();
-    /** Geparste Patch-Seiten und -Historien, gültig solange die Cache-Datei dieselbe Änderungszeit hat. */
+    /** Geparste Stände je Cache-Schlüssel, siehe {@link #memo}. */
     private final Map<String, Memo<?>> memos = new ConcurrentHashMap<>();
 
     /**
@@ -92,7 +93,13 @@ public final class WikiClient {
     public record Loaded<T>(T value, boolean stale) {
     }
 
-    private record Memo<T>(Instant modified, T value) {
+    /**
+     * Geparster Stand im Speicher.
+     *
+     * @param modified Änderungszeit der Cache-Datei beim Parsen
+     * @param loadedAt Zeitpunkt des Ladens (für {@link #STALE_RETRY})
+     */
+    private record Memo<T>(Loaded<T> loaded, Instant modified, Instant loadedAt) {
     }
 
     public WikiClient(HttpFetcher http, FileCache cache) {
@@ -121,54 +128,21 @@ public final class WikiClient {
      * @throws IOException wenn weder Netz noch Cache verfügbar sind oder das Modul nicht lesbar ist
      */
     public Map<String, WikiChampionData> championData() throws IOException {
-        Map<String, WikiChampionData> data = championData;
-        if (data != null) {
-            return data;
-        }
-        synchronized (championLock) {
-            if (championData == null) {
-                championData = Collections.unmodifiableMap(load(CHAMPION_DATA_KEY,
-                        () -> http.getTextCompressed(queryUrl(List.of(CHAMPION_DATA_TITLE))), this::parseChampionModule,
-                        parsed -> true));
-            }
-            return championData;
-        }
+        return memo(CHAMPION_DATA_KEY, MAX_AGE, page(CHAMPION_DATA_TITLE),
+                json -> nonEmptyModule(json, CHAMPION_DATA_TITLE, WikiChampionData::parseModule, "Championdaten"),
+                parsed -> true).value();
     }
 
     /**
      * Item-Passiven aus {@code Module:ItemData/data}, höchstens einen Tag alt.
      *
-     * @param refresh {@code true} lädt neu (z. B. bei einem neuen Patch), ohne Netz bleibt der Cache-Stand
+     * @param refresh {@code true} lädt neu (z. B. bei einem neuen Patch), ohne Netz bleibt der Cache-Stand; hat ein
+     *                anderer Aufrufer während des Wartens schon geladen, gilt dessen Stand
      * @throws IOException wenn weder Netz noch Cache verfügbar sind oder das Modul nicht lesbar ist
      */
     public Map<Integer, WikiItems.Entry> itemData(boolean refresh) throws IOException {
-        // Das Modul ist groß (über 400 KB Lua): einmal geparst im Speicher halten, solange es nicht veraltet ist.
-        Instant requested = Instant.now();
-        ItemDataMemo memo = itemDataMemo;
-        long seenLoads = itemDataLoads;
-        if (!refresh && memo != null && memo.loadedAt().plus(ITEM_DATA_MAX_AGE).isAfter(requested)) {
-            return memo.items();
-        }
-        ReentrantLock lock = lockFor(ITEM_DATA_KEY + "#memo");
-        lock.lock();
-        try {
-            // Hat ein anderer Aufrufer während des Wartens geladen, dessen Stand verwenden (kein zweiter Abruf/Parse).
-            memo = itemDataMemo;
-            if (memo != null && (itemDataLoads != seenLoads
-                    || !refresh && memo.loadedAt().plus(ITEM_DATA_MAX_AGE).isAfter(Instant.now()))) {
-                return memo.items();
-            }
-            Map<Integer, WikiItems.Entry> items = loadItemData(refresh);
-            itemDataMemo = new ItemDataMemo(items, Instant.now());
-            itemDataLoads++;
-            return items;
-        } finally {
-            lock.unlock();
-        }
-    }
-
-    private ReentrantLock lockFor(String key) {
-        return keyLocks.computeIfAbsent(key, k -> new ReentrantLock());
+        return memo(ITEM_DATA_KEY, refresh ? Duration.ZERO : ITEM_DATA_MAX_AGE, page(ITEM_DATA_TITLE),
+                this::parseItemModule, parsed -> true).value();
     }
 
     /**
@@ -178,9 +152,7 @@ public final class WikiClient {
      * {@code itemData(false)} holt den neuen Stand (ein Abruf wie bisher).
      */
     public Optional<Map<Integer, WikiItems.Entry>> staleItemData() throws IOException {
-        ItemDataMemo memo = itemDataMemo;
-        if (memo != null && memo.loadedAt().plus(ITEM_DATA_MAX_AGE).isAfter(Instant.now())
-                || cache.isFresh(FileCache.GLOBAL, ITEM_DATA_KEY, ITEM_DATA_MAX_AGE, notBefore.get())) {
+        if (cache.isFresh(FileCache.GLOBAL, ITEM_DATA_KEY, ITEM_DATA_MAX_AGE, notBefore.get())) {
             return Optional.empty();
         }
         Optional<String> cached = cache.readText(FileCache.GLOBAL, ITEM_DATA_KEY);
@@ -194,26 +166,14 @@ public final class WikiClient {
         }
     }
 
-    private record ItemDataMemo(Map<Integer, WikiItems.Entry> items, Instant loadedAt) {
-    }
-
-    private volatile ItemDataMemo itemDataMemo;
-    /** Zählt abgeschlossene Ladevorgänge (unter der Sperre geschrieben), erkennt Laden während des Wartens auch im selben Uhr-Tick. */
-    private volatile long itemDataLoads;
-
-    private Map<Integer, WikiItems.Entry> loadItemData(boolean refresh) throws IOException {
-        return load(ITEM_DATA_KEY, refresh ? Duration.ZERO : ITEM_DATA_MAX_AGE,
-                () -> http.getTextCompressed(queryUrl(List.of(ITEM_DATA_TITLE))), this::parseItemModule, parsed -> true);
-    }
-
     /**
      * Shards der Wiki-Seite „Rune“ (Werte und Reihen).
      *
      * @throws IOException wenn weder Netz noch Cache verfügbar sind oder die Tabelle nicht lesbar ist
      */
     public WikiRuneShards.Shards runeShards() throws IOException {
-        return load(RUNE_PAGE_KEY, () -> http.getTextCompressed(queryUrl(List.of(RUNE_PAGE_TITLE))),
-                json -> WikiRuneShards.parse(moduleContent(json, RUNE_PAGE_TITLE)), parsed -> true);
+        return memo(RUNE_PAGE_KEY, MAX_AGE, page(RUNE_PAGE_TITLE),
+                json -> WikiRuneShards.parse(moduleContent(json, RUNE_PAGE_TITLE)), parsed -> true).value();
     }
 
     /** Wiki-Daten zu einer Data-Dragon-ID (z. B. "MonkeyKing"). */
@@ -229,13 +189,7 @@ public final class WikiClient {
      * @throws IOException wenn weder Netz noch Cache verfügbar sind
      */
     public List<WikiAbility> abilities(String ddragonId) throws IOException {
-        if (ddragonId == null || !SAFE_ID.matcher(ddragonId).matches()) {
-            throw new IllegalArgumentException("Ungültige Champion-ID: " + ddragonId);
-        }
-        List<WikiAbility> cached = abilityCache.get(ddragonId);
-        if (cached != null) {
-            return cached;
-        }
+        Champion.requireValidId(ddragonId);
         Optional<WikiChampionData> champion = champion(ddragonId);
         if (champion.isEmpty()) {
             return List.of();
@@ -245,22 +199,8 @@ public final class WikiClient {
             return List.of();
         }
         List<String> titles = requests.stream().map(Request::title).toList();
-        WikiChampionData data = champion.get();
-        ReentrantLock lock = lockFor("wiki/abilities/" + ddragonId + "#memo");
-        lock.lock();
-        try {
-            cached = abilityCache.get(ddragonId); // ein anderer Aufrufer war schneller: nicht noch einmal laden
-            if (cached != null) {
-                return cached;
-            }
-            ParsedAbilities parsed = load("wiki/abilities/" + ddragonId + ".json", () -> fetchPages(titles),
-                    json -> parseAbilities(data, requests, json), ParsedAbilities::complete);
-            List<WikiAbility> result = List.copyOf(parsed.abilities());
-            abilityCache.put(ddragonId, result);
-            return result;
-        } finally {
-            lock.unlock();
-        }
+        return memo("wiki/abilities/" + ddragonId + ".json", MAX_AGE, () -> fetchPages(titles),
+                json -> parseAbilities(champion.get(), requests, json), ParsedAbilities::complete).value().abilities();
     }
 
     /**
@@ -272,19 +212,12 @@ public final class WikiClient {
      *                ändern sich nicht mehr und werden einmal je Patch geladen
      * @throws IOException wenn weder Netz noch Cache verfügbar sind
      */
-    public List<WikiPatchNotes.Section> patchNotes(String patchTitle, boolean current) throws IOException {
-        return patchNotesLoaded(patchTitle, current).value();
-    }
-
-    /** Wie {@link #patchNotes}, mit dem Veraltet-Status genau dieses Ladevorgangs. */
-    public Loaded<List<WikiPatchNotes.Section>> patchNotesLoaded(String patchTitle, boolean current)
-            throws IOException {
+    public Loaded<List<WikiPatchNotes.Section>> patchNotes(String patchTitle, boolean current) throws IOException {
         if (patchTitle == null || !PATCH_TITLE.matcher(patchTitle).matches()) {
             throw new IllegalArgumentException("Ungültiger Patch-Titel: " + patchTitle);
         }
-        return loadMemoized("wiki/patch/" + patchTitle + ".json", current ? PATCH_NOTES_MAX_AGE : ONCE_PER_PATCH,
-                () -> http.getTextCompressed(queryUrl(List.of(patchTitle))),
-                json -> WikiPatchNotes.parsePatchPage(pageContent(json)), parsed -> !parsed.isEmpty());
+        return memo("wiki/patch/" + patchTitle + ".json", current ? PATCH_NOTES_MAX_AGE : ONCE_PER_PATCH,
+                page(patchTitle), json -> WikiPatchNotes.parsePatchPage(pageContent(json)), parsed -> !parsed.isEmpty());
     }
 
     /**
@@ -293,36 +226,20 @@ public final class WikiClient {
      *
      * @throws IOException wenn weder Netz noch Cache verfügbar sind
      */
-    public List<WikiPatchNotes.Entry> championPatchHistory(String ddragonId) throws IOException {
-        return championPatchHistoryLoaded(ddragonId).value();
-    }
-
-    /** Wie {@link #championPatchHistory}, mit dem Veraltet-Status genau dieses Ladevorgangs. */
-    public Loaded<List<WikiPatchNotes.Entry>> championPatchHistoryLoaded(String ddragonId) throws IOException {
-        if (ddragonId == null || !SAFE_ID.matcher(ddragonId).matches()) {
-            throw new IllegalArgumentException("Ungültige Champion-ID: " + ddragonId);
-        }
+    public Loaded<List<WikiPatchNotes.Entry>> championPatchHistory(String ddragonId) throws IOException {
+        Champion.requireValidId(ddragonId);
         Optional<WikiChampionData> champion = champion(ddragonId);
         if (champion.isEmpty()) {
             return new Loaded<>(List.of(), false);
         }
-        String title = champion.get().wikiName() + "/Patch history";
-        return loadMemoized("wiki/patchhistory/" + ddragonId + ".json", ONCE_PER_PATCH,
-                () -> http.getTextCompressed(queryUrl(List.of(title))),
+        return memo("wiki/patchhistory/" + ddragonId + ".json", ONCE_PER_PATCH,
+                page(champion.get().wikiName() + "/Patch history"),
                 json -> WikiPatchNotes.parseChampionHistory(pageContent(json)), parsed -> true);
-    }
-
-    /**
-     * {@code true}, wenn die zuletzt beendete Abfrage mangels Netz aus einem veralteten Cache-Eintrag kam. Bei
-     * gleichzeitigen Anfragen nicht zuzuordnen: dann {@link Loaded#stale()} der jeweiligen Methode verwenden.
-     */
-    public boolean isStale() {
-        return lastLoadStale;
     }
 
     /** URL einer gebündelten Seitenabfrage (Titel URL-kodiert, getrennt durch {@code %7C}). */
     public String queryUrl(List<String> titles) {
-        return apiUrl + QUERY + titles.stream().map(WikiClient::encode).collect(Collectors.joining("%7C"));
+        return apiUrl + QUERY + titles.stream().map(Text::urlEncode).collect(Collectors.joining("%7C"));
     }
 
     /** Seitentitel {@code Template:Data_<Wiki-Name>/<Fähigkeit>}. */
@@ -330,7 +247,7 @@ public final class WikiClient {
         return "Template:Data_" + wikiName + "/" + skillName;
     }
 
-    // ---------------------------------------------------------------- intern
+    // ---------------------------------------------------------------- Laden
 
     private record Request(AbilitySlot slot, String skillName, String title) {
     }
@@ -349,47 +266,36 @@ public final class WikiClient {
         R apply(T value) throws IOException;
     }
 
-    /**
-     * Lädt einen Eintrag aus dem Cache (3 Tage frisch, Itemdaten 1 Tag, danach netz-first mit Rückfall auf den veralteten
-     * Eintrag) und parst ihn. Netzantworten werden vor dem Speichern geparst, damit eine unlesbare Antwort den
-     * Cache nicht überschreibt. Ein frischer, aber unlesbarer Eintrag wird verworfen und neu geladen; ein frischer
-     * Eintrag, der laut {@code complete} nicht mehr zur Anfrage passt, ebenfalls (ohne Netz bleibt er nutzbar).
-     */
-    private <T> T load(String key, FileCache.IoSupplier<String> fetch, IoFunction<String, T> parser,
-                       Predicate<T> complete) throws IOException {
-        return load(key, MAX_AGE, fetch, parser, complete);
-    }
-
-    private <T> T load(String key, Duration maxAge, FileCache.IoSupplier<String> fetch, IoFunction<String, T> parser,
-                       Predicate<T> complete) throws IOException {
-        Loaded<T> loaded = loadState(key, maxAge, fetch, parser, complete);
-        lastLoadStale = loaded.stale();
-        return loaded.value();
+    /** Abruf einer einzelnen Seite (gzip). */
+    private FileCache.IoSupplier<String> page(String title) {
+        return () -> http.getTextCompressed(queryUrl(List.of(title)));
     }
 
     /**
-     * Wie {@link #load}, hält das geparste Ergebnis aber im Speicher, solange die Cache-Datei frisch ist und dieselbe
-     * Änderungszeit hat wie beim Parsen: kein erneutes Lesen und Parsen je Anfrage. Nur vollständige, frische Stände
-     * werden gemerkt (ein veralteter oder unvollständiger wird weiter bei jedem Aufruf neu versucht).
+     * Lädt einen Eintrag über {@link #load} und hält das Ergebnis im Speicher. Ein vollständiger Stand gilt dort,
+     * solange die Cache-Datei frisch ist und dieselbe Änderungszeit hat wie beim Parsen; ein mangels Netz veralteter
+     * Stand {@link #STALE_RETRY} lang. Unvollständige Stände (laut {@code complete}) werden nicht gemerkt und beim
+     * nächsten Aufruf erneut versucht. Wer auf die Sperre wartet, während ein anderer lädt, übernimmt dessen Stand,
+     * statt selbst abzurufen (auch bei {@code maxAge} 0).
      */
     @SuppressWarnings("unchecked")
-    private <T> Loaded<T> loadMemoized(String key, Duration maxAge, FileCache.IoSupplier<String> fetch,
-                                       IoFunction<String, T> parser, Predicate<T> complete) throws IOException {
-        ReentrantLock lock = lockFor(key);
+    private <T> Loaded<T> memo(String key, Duration maxAge, FileCache.IoSupplier<String> fetch,
+                               IoFunction<String, T> parser, Predicate<T> complete) throws IOException {
+        Memo<T> seen = (Memo<T>) memos.get(key);
+        if (seen != null && valid(key, seen, maxAge)) {
+            return seen.loaded();
+        }
+        ReentrantLock lock = keyLocks.computeIfAbsent(key, k -> new ReentrantLock());
         lock.lock();
         try {
-            Memo<T> memo = (Memo<T>) memos.get(key);
-            Optional<Instant> modified = cache.lastModified(FileCache.GLOBAL, key);
-            if (memo != null && modified.isPresent() && modified.get().equals(memo.modified())
-                    && cache.isFresh(FileCache.GLOBAL, key, maxAge, notBefore.get())) {
-                lastLoadStale = false;
-                return new Loaded<>(memo.value(), false);
+            Memo<T> current = (Memo<T>) memos.get(key);
+            if (current != null && (current != seen || valid(key, current, maxAge))) {
+                return current.loaded();
             }
-            Loaded<T> loaded = loadState(key, maxAge, fetch, parser, complete);
-            lastLoadStale = loaded.stale();
-            Optional<Instant> after = cache.lastModified(FileCache.GLOBAL, key);
-            if (!loaded.stale() && after.isPresent() && complete.test(loaded.value())) {
-                memos.put(key, new Memo<>(after.get(), loaded.value()));
+            Loaded<T> loaded = load(key, maxAge, fetch, parser, complete);
+            Optional<Instant> modified = cache.lastModified(FileCache.GLOBAL, key);
+            if (modified.isPresent() && complete.test(loaded.value())) {
+                memos.put(key, new Memo<>(loaded, modified.get(), Instant.now()));
             } else {
                 memos.remove(key);
             }
@@ -399,40 +305,50 @@ public final class WikiClient {
         }
     }
 
-    private <T> Loaded<T> loadState(String key, Duration maxAge, FileCache.IoSupplier<String> fetch,
-                                    IoFunction<String, T> parser, Predicate<T> complete) throws IOException {
-        ReentrantLock lock = lockFor(key);
-        lock.lock();
-        try {
-            List<T> fromNetwork = new ArrayList<>(1);
-            FileCache.CacheResult r = cache.getFreshOrStale(FileCache.GLOBAL, key, maxAge, notBefore.get(), () -> {
-                String content = fetch.get();
-                fromNetwork.add(parser.apply(content));
-                return content;
-            });
-            if (!r.fromCache() && !fromNetwork.isEmpty()) {
-                return new Loaded<>(fromNetwork.get(0), false);
-            }
-            T cached;
-            try {
-                cached = parser.apply(r.content());
-            } catch (IOException e) {
-                if (r.stale()) {
-                    throw e;
-                }
-                return new Loaded<>(refresh(key, fetch, parser), false);
-            }
-            if (!r.stale() && !complete.test(cached)) {
-                try {
-                    return new Loaded<>(refresh(key, fetch, parser), false);
-                } catch (IOException e) {
-                    return new Loaded<>(cached, true);
-                }
-            }
-            return new Loaded<>(cached, r.stale());
-        } finally {
-            lock.unlock();
+    private boolean valid(String key, Memo<?> memo, Duration maxAge) throws IOException {
+        if (!cache.lastModified(FileCache.GLOBAL, key).equals(Optional.of(memo.modified()))) {
+            return false;
         }
+        if (memo.loaded().stale()) {
+            return !maxAge.isZero() && memo.loadedAt().plus(STALE_RETRY).isAfter(Instant.now());
+        }
+        return cache.isFresh(FileCache.GLOBAL, key, maxAge, notBefore.get());
+    }
+
+    /**
+     * Lädt einen Eintrag aus dem Cache (frisch bis {@code maxAge}, danach netz-first mit Rückfall auf den veralteten
+     * Eintrag) und parst ihn. Netzantworten werden vor dem Speichern geparst, damit eine unlesbare Antwort den
+     * Cache nicht überschreibt. Ein frischer, aber unlesbarer Eintrag wird verworfen und neu geladen; ein frischer
+     * Eintrag, der laut {@code complete} nicht mehr zur Anfrage passt, ebenfalls (ohne Netz bleibt er nutzbar).
+     */
+    private <T> Loaded<T> load(String key, Duration maxAge, FileCache.IoSupplier<String> fetch,
+                               IoFunction<String, T> parser, Predicate<T> complete) throws IOException {
+        List<T> fromNetwork = new ArrayList<>(1);
+        FileCache.CacheResult r = cache.getFreshOrStale(FileCache.GLOBAL, key, maxAge, notBefore.get(), () -> {
+            String content = fetch.get();
+            fromNetwork.add(parser.apply(content));
+            return content;
+        });
+        if (!r.fromCache() && !fromNetwork.isEmpty()) {
+            return new Loaded<>(fromNetwork.get(0), false);
+        }
+        T cached;
+        try {
+            cached = parser.apply(r.content());
+        } catch (IOException e) {
+            if (r.stale()) {
+                throw e;
+            }
+            return new Loaded<>(refresh(key, fetch, parser), false);
+        }
+        if (!r.stale() && !complete.test(cached)) {
+            try {
+                return new Loaded<>(refresh(key, fetch, parser), false);
+            } catch (IOException e) {
+                return new Loaded<>(cached, true);
+            }
+        }
+        return new Loaded<>(cached, r.stale());
     }
 
     /** Lädt einen Eintrag ohne Cache neu und speichert ihn, wenn er lesbar ist. */
@@ -443,6 +359,8 @@ public final class WikiClient {
         cache.writeText(FileCache.GLOBAL, key, content);
         return value;
     }
+
+    // ---------------------------------------------------------------- Fähigkeiten
 
     private static List<Request> requests(WikiChampionData champion) {
         List<Request> out = new ArrayList<>();
@@ -501,7 +419,7 @@ public final class WikiClient {
             if (page.path("missing").asBoolean(false) || page.path("invalid").asBoolean(false)) {
                 continue;
             }
-            String content = page.path("revisions").path(0).path("slots").path("main").path("content").asText("");
+            String content = revisionContent(page).asText("");
             if (content.isBlank() || content.stripLeading().regionMatches(true, 0, "#REDIRECT", 0, 9)) {
                 continue;
             }
@@ -515,7 +433,7 @@ public final class WikiClient {
         List<WikiAbility> result = new ArrayList<>(byFinalTitle.values());
         // stabil nach Slot sortieren (Formen innerhalb eines Slots bleiben in Modul-Reihenfolge)
         result.sort((a, b) -> Integer.compare(a.slot().ordinal(), b.slot().ordinal()));
-        return new ParsedAbilities(result, complete);
+        return new ParsedAbilities(List.copyOf(result), complete);
     }
 
     private static Map<String, String> titleMap(JsonNode array) {
@@ -525,6 +443,8 @@ public final class WikiClient {
         }
         return out;
     }
+
+    // ---------------------------------------------------------------- Antworten lesen
 
     /** {@code query}-Knoten einer API-Antwort; IOException bei Fehlerantworten. */
     private JsonNode queryNode(String json) throws IOException {
@@ -545,55 +465,51 @@ public final class WikiClient {
         return query;
     }
 
+    private static JsonNode revisionContent(JsonNode page) {
+        return page.path("revisions").path(0).path("slots").path("main").path("content");
+    }
+
     private Map<Integer, WikiItems.Entry> parseItemModule(String json) throws IOException {
-        String lua = moduleContent(json, ITEM_DATA_TITLE);
-        try {
-            Map<Integer, WikiItems.Entry> parsed = WikiItems.parseModule(lua);
-            if (parsed.isEmpty()) {
-                throw new IOException("Wiki-Itemdaten enthalten keine Items");
-            }
-            return parsed;
-        } catch (IllegalArgumentException e) {
-            throw new IOException("Wiki-Itemdaten sind nicht lesbar: " + e.getMessage(), e);
-        }
+        return nonEmptyModule(json, ITEM_DATA_TITLE, WikiItems::parseModule, "Itemdaten");
     }
 
-    private Map<String, WikiChampionData> parseChampionModule(String json) throws IOException {
-        String lua = moduleContent(json, CHAMPION_DATA_TITLE);
+    /**
+     * Liest ein Lua-Datenmodul; ein leeres oder nicht lesbares Modul ist ein Fehler, damit es den Cache nicht ersetzt.
+     *
+     * @param label z. B. „Itemdaten“ für die Meldung
+     */
+    private <K, V> Map<K, V> nonEmptyModule(String json, String title, Function<String, Map<K, V>> parse, String label)
+            throws IOException {
+        String lua = moduleContent(json, title);
+        Map<K, V> parsed;
         try {
-            Map<String, WikiChampionData> parsed = WikiChampionData.parseModule(lua);
-            if (parsed.isEmpty()) {
-                throw new IOException("Wiki-Championdaten enthalten keine Champions");
-            }
-            return parsed;
+            parsed = parse.apply(lua);
         } catch (IllegalArgumentException e) {
-            throw new IOException("Wiki-Championdaten sind nicht lesbar: " + e.getMessage(), e);
+            throw new IOException("Wiki-" + label + " sind nicht lesbar: " + e.getMessage(), e);
         }
+        if (parsed.isEmpty()) {
+            throw new IOException("Wiki-" + label + " enthalten keine Einträge");
+        }
+        return Collections.unmodifiableMap(parsed);
     }
 
+    /** Inhalt der (einzigen) Seite einer Antwort; IOException, wenn sie fehlt oder leer ist. */
     private String moduleContent(String json, String title) throws IOException {
-        JsonNode query = queryNode(json);
-        for (JsonNode page : query.path("pages")) {
-            JsonNode content = page.path("revisions").path(0).path("slots").path("main").path("content");
-            if (content.isTextual() && !content.asText().isBlank()) {
-                return content.asText();
-            }
+        String content = pageContent(json);
+        if (content.isBlank()) {
+            throw new IOException("Wiki-Seite " + title + " fehlt oder ist leer");
         }
-        throw new IOException("Wiki-Seite " + title + " fehlt oder ist leer");
+        return content;
     }
 
     /** Inhalt der (einzigen) Seite einer Antwort; leer, wenn die Seite fehlt. */
     private String pageContent(String json) throws IOException {
         for (JsonNode page : queryNode(json).path("pages")) {
-            JsonNode content = page.path("revisions").path(0).path("slots").path("main").path("content");
+            JsonNode content = revisionContent(page);
             if (content.isTextual()) {
                 return content.asText();
             }
         }
         return "";
-    }
-
-    private static String encode(String title) {
-        return URLEncoder.encode(title, StandardCharsets.UTF_8).replace("+", "%20");
     }
 }

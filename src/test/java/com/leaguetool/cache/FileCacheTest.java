@@ -190,7 +190,7 @@ class FileCacheTest {
     }
 
     @Test
-    void pruneKeepsNewestWithinCountSizeAndAge() throws IOException {
+    void pruneKeepsNewestWithinCountAndSize() throws IOException {
         FileCache cache = new FileCache(tmp);
         java.time.Instant base = java.time.Instant.parse("2026-12-01T00:00:00Z");
         write(cache, "riot/participants/A.json.gz", 10, base, 1);
@@ -200,7 +200,7 @@ class FileCacheTest {
         write(cache, "riot/history/X.json.gz", 10, base, 0);
         Files.writeString(cache.pathFor(FileCache.GLOBAL, "riot/participants/E.json.gz123.tmp"), "laufend");
 
-        int removed = cache.prune(FileCache.GLOBAL, new FileCache.Limit("riot/participants", 2, 1000, null), base, k -> false);
+        int removed = cache.prune(FileCache.GLOBAL, new FileCache.Limit("riot/participants", 2, 1000), k -> false);
 
         assertEquals(2, removed);
         assertTrue(cache.contains(FileCache.GLOBAL, "riot/participants/D.json.gz"));
@@ -209,13 +209,9 @@ class FileCacheTest {
         assertTrue(cache.contains(FileCache.GLOBAL, "riot/participants/E.json.gz123.tmp"), "laufendes Schreiben bleibt");
         assertTrue(cache.contains(FileCache.GLOBAL, "riot/history/X.json.gz"), "andere Ordner bleiben");
 
-        cache.prune(FileCache.GLOBAL, new FileCache.Limit("riot/participants", 10, 15, null), base, k -> false);
+        cache.prune(FileCache.GLOBAL, new FileCache.Limit("riot/participants", 10, 15), k -> false);
         assertTrue(cache.contains(FileCache.GLOBAL, "riot/participants/D.json.gz"));
         assertFalse(cache.contains(FileCache.GLOBAL, "riot/participants/sub/C.json.gz"), "Größengrenze");
-
-        cache.prune(FileCache.GLOBAL, new FileCache.Limit("riot", 10, 1000, Duration.ofSeconds(2)), base.plusSeconds(3), k -> false);
-        assertTrue(cache.contains(FileCache.GLOBAL, "riot/participants/D.json.gz"));
-        assertFalse(cache.contains(FileCache.GLOBAL, "riot/history/X.json.gz"), "Altersgrenze");
     }
 
     @Test
@@ -227,12 +223,12 @@ class FileCacheTest {
         write(cache, "riot/history/new.json.gz", 10, base, 3);
         cache.touch(FileCache.GLOBAL, "riot/history/old.json.gz");
 
-        cache.prune(FileCache.GLOBAL, new FileCache.Limit("riot/history", 1, 1000, null), base,
+        cache.prune(FileCache.GLOBAL, new FileCache.Limit("riot/history", 1, 1000),
                 "riot/history/own.json.gz"::equals);
 
         assertTrue(cache.contains(FileCache.GLOBAL, "riot/history/own.json.gz"), "geschützt (eigenes Konto)");
         assertTrue(cache.contains(FileCache.GLOBAL, "riot/history/old.json.gz"), "zuletzt benutzt");
         assertFalse(cache.contains(FileCache.GLOBAL, "riot/history/new.json.gz"));
-        assertEquals(0, cache.prune(FileCache.GLOBAL, new FileCache.Limit("fehlt", 1, 1, null), base, k -> false));
+        assertEquals(0, cache.prune(FileCache.GLOBAL, new FileCache.Limit("fehlt", 1, 1), k -> false));
     }
 }

@@ -1,8 +1,10 @@
 // Start der Oberfläche.
 import { html, render } from '/vendor/htm-preact.js';
-import { store, loadData, loadUiState, startRouter, setUpdate, loadUpdate, showNewReleaseNotes } from './core.js';
+import { store, startRouter } from './core.js';
 import { installTooltips } from './ui.js';
 import { App } from './shell.js';
+import { loadData, loadUiState } from './startup.js';
+import { setUpdate, loadUpdate, showNewReleaseNotes } from './update.js';
 
 function connectEvents() {
   const events = new EventSource('/api/events');

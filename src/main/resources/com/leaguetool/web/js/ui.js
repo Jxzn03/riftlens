@@ -1,6 +1,7 @@
 // Wiederverwendbare Bausteine: Icons, Bilder, Karten, Regler, virtualisierte Tabelle, Geteilte Ansicht.
 import { html, useState, useEffect, useLayoutEffect, useRef } from '/vendor/htm-preact.js';
-import { store, useStore, useWinRateClass, go, toggleFavorite, shownRole, nextSort } from './core.js';
+import { store, useStore, useWinRateClass, go, nextSort, sortRows } from './core.js';
+import { toggleFavorite, shownRole } from './favorites.js';
 
 // ------------------------------------------------------------------ Icons
 
@@ -123,27 +124,14 @@ export function Button({ icon, children, onClick, kind = '', disabled, tip, titl
   </button>`;
 }
 
-/**
- * Knopf mit aufklappendem Menü (z. B. Optionen einer Ansicht). Schließt bei Klick daneben und mit Escape.
- * Mit `label`: beschrifteter Knopf mit Pfeil (Draft-Optionen); ohne: nur das Icon (z. B. drei Punkte im
- * Build-Rechner). `badge` als Zahl zählt Einstellungen abseits des Standards, `true` zeigt nur einen Punkt.
- */
-/**
- * Knopf mit aufklappendem Menü; schließt bei Klick außerhalb oder Escape. `keepOpen`: solange wahr (z. B. eine aus dem
- * Menü geöffnete Auswahl), bleibt es offen, damit man danach ohne erneuten Klick weitermachen kann.
- */
-export function MenuButton({ icon, label, badge = 0, title, tip, children, cls = '', keepOpen = false }) {
-  const [open, setOpen] = useState(false);
-  const box = useRef();
-  // Als Ref, weil die Listener nur beim Öffnen angelegt werden und sonst den alten Wert sähen.
-  const keep = useRef(keepOpen);
-  keep.current = keepOpen;
+/** Schließt etwas Aufgeklapptes bei Klick außerhalb von `box` oder mit Escape; `keep.current` hält es offen. */
+export function useDismiss(open, box, close, keep = null) {
   useEffect(() => {
     if (!open) {
       return undefined;
     }
-    const outside = (e) => !keep.current && !box.current?.contains(e.target) && setOpen(false);
-    const escape = (e) => e.key === 'Escape' && !keep.current && setOpen(false);
+    const outside = (e) => !keep?.current && !box.current?.contains(e.target) && close();
+    const escape = (e) => e.key === 'Escape' && !keep?.current && close();
     document.addEventListener('pointerdown', outside);
     document.addEventListener('keydown', escape);
     return () => {
@@ -151,6 +139,21 @@ export function MenuButton({ icon, label, badge = 0, title, tip, children, cls =
       document.removeEventListener('keydown', escape);
     };
   }, [open]);
+}
+
+/**
+ * Knopf mit aufklappendem Menü (z. B. Optionen einer Ansicht); schließt bei Klick außerhalb oder Escape.
+ * Mit `label`: beschrifteter Knopf mit Pfeil (Draft-Optionen); ohne: nur das Icon. `badge` als Zahl zählt Einstellungen
+ * abseits des Standards, `true` zeigt nur einen Punkt. `keepOpen`: solange wahr (z. B. eine aus dem Menü geöffnete
+ * Auswahl), bleibt es offen, damit man danach ohne erneuten Klick weitermachen kann.
+ */
+export function MenuButton({ icon, label, badge = 0, title, tip, children, cls = '', keepOpen = false }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef();
+  // Als Ref, weil die Listener nur beim Öffnen angelegt werden und sonst den alten Wert sähen.
+  const keep = useRef(keepOpen);
+  keep.current = keepOpen;
+  useDismiss(open, box, () => setOpen(false), keep);
   return html`<div class=${`menu ${cls}`} ref=${box}>
     <button type="button" class=${`btn menu-trigger ${label ? '' : 'ghost icon-only'} ${open ? 'open' : ''}`} aria-haspopup="dialog"
       aria-expanded=${open} aria-label=${title} data-tip=${open ? undefined : tip} onClick=${() => setOpen(!open)}>
@@ -229,27 +232,11 @@ export function DataGrid({ head, rows, cls = '' }) {
  * ein zweiter Klick auf dieselbe Spalte dreht die Richtung, ein dritter hebt die Sortierung auf.
  */
 export function useSort(items, values) {
-  const [sort, setSort] = useState(null);
-  let sorted = items;
-  if (sort && values[sort.col]) {
-    const value = values[sort.col];
-    sorted = [...items].sort((a, b) => {
-      const x = value(a);
-      const y = value(b);
-      if (x === null || x === undefined) return y === null || y === undefined ? 0 : 1;
-      if (y === null || y === undefined) return -1;
-      const c = typeof x === 'string' ? x.localeCompare(y, 'de') : x - y;
-      return sort.desc ? -c : c;
-    });
-  }
+  const [sort, setSort] = useState({}); // ohne `key`: die gelieferte Reihenfolge
+  const sorted = sortRows(items, values.map((value, key) => ({ key, value })), sort);
   const toggle = (col) => {
-    if (sort && sort.col === col) {
-      // Zweiter Klick dreht die Richtung, dritter stellt die gelieferte Reihenfolge wieder her.
-      setSort(sort.flipped ? null : { col, desc: !sort.desc, flipped: true });
-      return;
-    }
     const sample = items.map(values[col]).find((v) => v !== null && v !== undefined);
-    setSort({ col, desc: typeof sample !== 'string' });
+    setSort(nextSort(sort, col, typeof sample === 'string' ? 1 : -1, {}));
   };
   return { sorted, sort, toggle };
 }
@@ -259,9 +246,30 @@ export function SortTh({ label, tip, col, state, sortable = true }) {
   if (!sortable) {
     return html`<th data-tip=${tip || null}>${label}</th>`;
   }
-  const active = state.sort && state.sort.col === col;
-  return html`<th data-tip=${tip || null} aria-sort=${active ? (state.sort.desc ? 'descending' : 'ascending') : 'none'}>
-    <button type="button" class=${`sort-head${active ? ' active' : ''}`} onClick=${() => state.toggle(col)}>${label}${active ? (state.sort.desc ? ' ▼' : ' ▲') : ''}</button></th>`;
+  const active = state.sort.key === col;
+  const down = state.sort.dir === -1;
+  return html`<th data-tip=${tip || null} aria-sort=${active ? (down ? 'descending' : 'ascending') : 'none'}>
+    <button type="button" class=${`sort-head${active ? ' active' : ''}`} onClick=${() => state.toggle(col)}>${label}${active ? (down ? ' ▼' : ' ▲') : ''}</button></th>`;
+}
+
+/**
+ * Sortierknopf eines Spaltenkopfs mit Richtungspfeil für Tabellen, die ihre Sortierung `{ key, dir }` selbst speichern.
+ * `onSort` bekommt die Sortierung nach dem Klick ({@link nextSort}; der dritte Klick liefert `initial`).
+ */
+export function SortButton({ sort, colKey, title, tip, firstDir = -1, initial, onSort }) {
+  const active = sort.key === colKey;
+  return html`<button type="button" class=${`sort-head ${active ? 'active' : ''}`} data-tip=${tip}
+    onClick=${() => onSort(nextSort(sort, colKey, firstDir, initial))}>
+    <span>${title}</span>${active ? html`<${Icon} name=${sort.dir === 1 ? 'up' : 'down'} size=${12} />` : null}
+  </button>`;
+}
+
+/** {@link SortButton} als ganze Kopfzelle einer eigenen Tabelle. */
+export function SortColumnTh(props) {
+  const { sort, colKey } = props;
+  return html`<th aria-sort=${sort.key === colKey ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
+    <${SortButton} ...${props} />
+  </th>`;
 }
 
 /**
@@ -496,6 +504,17 @@ export function MasterDetail({ name, master, detail, detailKey, initial = 0.5, m
 
 // ------------------------------------------------------------------ Verweise auf Spieldaten
 
+/** Champion mit Icon als Link in den Champions-Tab; unbekannte Keys nur als Text. */
+export function ChampionLink({ data, championKey, name, size = 28 }) {
+  const champion = data.championByKey.get(championKey);
+  if (!champion) {
+    return html`<span>${name || `Champion ${championKey}`}</span>`;
+  }
+  return html`<button type="button" class="champion-link" onClick=${() => go('champions', champion.id)}>
+    <${Img} src=${champion.icon} size=${size} cls="round" /><span>${champion.name}</span>
+  </button>`;
+}
+
 /** Ein mehrfach vorhandenes Item (z. B. zwei Control Wards) erscheint nur einmal, die Anzahl steht klein rechts unten. */
 export function ItemIcons({ data, ids, size = 30 }) {
   const shown = [...new Set(ids)];
@@ -534,6 +553,42 @@ export function SpellIcons({ data, keys, size = 30 }) {
       ? html`<${Img} key=${i} src=${spell.icon} size=${size} tip=${spell.name} />`
       : html`<span key=${i} class="muted">Spell ${key}</span>`;
   })}</span>`;
+}
+
+// ------------------------------------------------------------------ Dialoge
+
+/** Abdunkelung mit Fenster und Kopfzeile; ein Klick daneben schließt. */
+export function Dialog({ title, cls = '', onClose, onKeyDown, children }) {
+  return html`<div class="overlay" onMouseDown=${(e) => e.target === e.currentTarget && onClose()}>
+    <div class=${`modal ${cls}`} role="dialog" aria-modal="true" aria-label=${title} onKeyDown=${onKeyDown}>
+      <header class="modal-head"><h2>${title}</h2><${Button} icon="x" kind="icon" title="Schließen" onClick=${onClose} /></header>
+      ${children}
+    </div>
+  </div>`;
+}
+
+/**
+ * Auswahl-Dialog mit Suchfeld und Kacheln (`children`): Das Feld hat den Fokus, Escape schließt, Enter ruft `onEnter`
+ * (die aufrufende Auswahl nimmt dann den ersten passenden Eintrag).
+ */
+export function PickerDialog({ title, query, onQuery, placeholder, onEnter, onClose, children }) {
+  const input = useRef();
+  useEffect(() => input.current.focus(), []);
+  const onKeyDown = (e) => {
+    if (e.key === 'Escape') {
+      onClose();
+    } else if (e.key === 'Enter') {
+      onEnter();
+    }
+  };
+  return html`<${Dialog} title=${title} cls="draft-picker" onClose=${onClose} onKeyDown=${onKeyDown}>
+    <label class="search">
+      <${Icon} name="search" size=${16} />
+      <input ref=${input} type="search" value=${query} spellcheck="false" placeholder=${placeholder}
+        onInput=${(e) => onQuery(e.currentTarget.value)} />
+    </label>
+    <div class="draft-picker-grid">${children}</div>
+  <//>`;
 }
 
 // ------------------------------------------------------------------ Bestätigung

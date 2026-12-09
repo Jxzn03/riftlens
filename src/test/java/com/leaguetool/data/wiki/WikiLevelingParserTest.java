@@ -13,9 +13,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class WikiLevelingParserTest {
 
+    /** Benannte Top-Level-Parameter der Seite. */
+    private static Map<String, String> params(String wikitext) {
+        return WikiTemplateParser.parseCall(wikitext).params();
+    }
+
     @Test
     void ahriOrbOfDeception() {
-        Map<String, String> p = WikiTemplateParser.parse(
+        Map<String, String> p = params(
                 WikiTestPages.page(WikiTestPages.AHRI, "Template:Data Ahri/Orb of Deception"));
         List<WikiLeveling> l = WikiLevelingParser.parse(p.get("leveling"), 5);
         assertEquals(2, l.size());
@@ -35,7 +40,7 @@ class WikiLevelingParserTest {
 
     @Test
     void ahriCharmWithTwoStatTables() {
-        Map<String, String> p = WikiTemplateParser.parse(WikiTestPages.page(WikiTestPages.AHRI, "Template:Data Ahri/Charm"));
+        Map<String, String> p = params(WikiTestPages.page(WikiTestPages.AHRI, "Template:Data Ahri/Charm"));
         List<WikiLeveling> l = WikiLevelingParser.parse(p.get("leveling"), 5);
         assertEquals(List.of("Magic Damage", "Disable Duration"), l.stream().map(WikiLeveling::label).toList());
         assertEquals(List.of(80.0, 120.0, 160.0, 200.0, 240.0), l.get(0).valuesPerRank());
@@ -47,7 +52,7 @@ class WikiLevelingParserTest {
 
     @Test
     void foxFireExpressions() {
-        Map<String, String> p = WikiTemplateParser.parse(WikiTestPages.page(WikiTestPages.AHRI, "Template:Data Ahri/Fox-Fire"));
+        Map<String, String> p = params(WikiTestPages.page(WikiTestPages.AHRI, "Template:Data Ahri/Fox-Fire"));
         List<WikiLeveling> l = WikiLevelingParser.parse(p.get("leveling2"), 5);
         assertEquals(3, l.size());
         assertEquals(List.of(16.0, 24.0, 32.0, 40.0, 48.0), l.get(1).valuesPerRank());

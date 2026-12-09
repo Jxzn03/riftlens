@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.List;
 
 import static com.leaguetool.draft.FearlessSeriesTest.draft;
@@ -42,8 +43,8 @@ class FearlessStoreTest {
     @Test
     void runningSeriesSurvivesARestartWithLabelGamesAndResults() throws IOException {
         FearlessStore store = store();
-        store.start(Format.BO5, "Scrim Dienstag", LIMIT);
-        store.addGame(draft(0, 90), Result.WIN, "16.22.1", LIMIT);
+        store.start(Format.BO5, 0, "Scrim Dienstag", LIMIT);
+        store.addGame(draft(0, 90), Result.WIN, "16.22.1", Map.of(), LIMIT);
 
         FearlessSeries reloaded = store().active().orElseThrow();
         assertEquals("Scrim Dienstag", reloaded.label());
@@ -62,7 +63,7 @@ class FearlessStoreTest {
     void emojiLabelSurvivesARestartAndIsCutByCodepoints() throws IOException {
         String emoji = "🔥"; // 🔥: ein Codepoint, zwei UTF-16-Einheiten
         String forty = emoji.repeat(40);
-        store().start(Format.BO3, forty, LIMIT);
+        store().start(Format.BO3, 0, forty, LIMIT);
         assertEquals(forty, store().active().orElseThrow().label(), "40 Emoji sind gültig und bleiben nach Neustart");
 
         // Von Hand verlängert: gekürzt auf 60 Codepoints, ohne halbes Surrogat-Paar.
@@ -95,22 +96,22 @@ class FearlessStoreTest {
     @Test
     void onlyOneSeriesRunsAtATime() throws IOException {
         FearlessStore store = store();
-        store.start(Format.BO3, null, LIMIT);
-        assertThrows(IllegalStateException.class, () -> store.start(Format.BO5, null, LIMIT));
+        store.start(Format.BO3, 0, null, LIMIT);
+        assertThrows(IllegalStateException.class, () -> store.start(Format.BO5, 0, null, LIMIT));
     }
 
     @Test
     void addingAGameNeedsARunningSeries() {
-        assertThrows(IllegalStateException.class, () -> store().addGame(draft(0), null, "", LIMIT));
+        assertThrows(IllegalStateException.class, () -> store().addGame(draft(0), null, "", Map.of(), LIMIT));
         assertFalse(Files.exists(file()));
     }
 
     @Test
     void decidedSeriesEndsAutomaticallyAndUndoReopensIt() throws IOException {
         FearlessStore store = store();
-        store.start(Format.BO3, null, LIMIT);
-        store.addGame(draft(0), Result.WIN, "", LIMIT);
-        FearlessSeries done = store.addGame(draft(10), Result.WIN, "", LIMIT);
+        store.start(Format.BO3, 0, null, LIMIT);
+        store.addGame(draft(0), Result.WIN, "", Map.of(), LIMIT);
+        FearlessSeries done = store.addGame(draft(10), Result.WIN, "", Map.of(), LIMIT);
 
         assertFalse(done.active());
         assertTrue(store.active().isEmpty());
@@ -127,7 +128,7 @@ class FearlessStoreTest {
     @Test
     void endingWithoutGamesDiscardsTheSeries() throws IOException {
         FearlessStore store = store();
-        store.start(Format.OPEN, "leer", LIMIT);
+        store.start(Format.OPEN, 0, "leer", LIMIT);
         assertTrue(store.end(LIMIT));
         assertTrue(store.active().isEmpty());
         assertTrue(store.finished(LIMIT).isEmpty());
@@ -137,16 +138,16 @@ class FearlessStoreTest {
     @Test
     void finishedSeriesCanBeRenamedAndDeleted() throws IOException {
         FearlessStore store = store();
-        FearlessSeries series = store.start(Format.OPEN, null, LIMIT);
-        store.addGame(draft(0), null, "", LIMIT);
+        FearlessSeries series = store.start(Format.OPEN, 0, null, LIMIT);
+        store.addGame(draft(0), null, "", Map.of(), LIMIT);
         store.end(LIMIT);
 
-        assertTrue(store.rename(series.id(), "  Pro: Spiel nachgestellt "));
+        assertTrue(rename(store, series.id(), "  Pro: Spiel nachgestellt "));
         assertEquals("Pro: Spiel nachgestellt", store().finished(LIMIT).get(0).label());
-        assertTrue(store.rename(series.id(), ""));
+        assertTrue(rename(store, series.id(), ""));
         assertNull(store.finished(LIMIT).get(0).label(), "Leere Bezeichnung entfernt sie");
-        assertThrows(IllegalArgumentException.class, () -> store.rename(series.id(), "x".repeat(61)));
-        assertFalse(store.rename("unbekannt", "x"));
+        assertThrows(IllegalArgumentException.class, () -> rename(store, series.id(), "x".repeat(61)));
+        assertFalse(rename(store, "unbekannt", "x"));
 
         assertTrue(store.delete(series.id(), LIMIT));
         assertFalse(store.delete(series.id(), LIMIT));
@@ -157,8 +158,8 @@ class FearlessStoreTest {
     void finishedSeriesAreLimited() throws IOException {
         FearlessStore store = store();
         for (int i = 0; i < 4; i++) {
-            store.start(Format.OPEN, "Serie " + i, 3);
-            store.addGame(draft(0), null, "", 3);
+            store.start(Format.OPEN, 0, "Serie " + i, 3);
+            store.addGame(draft(0), null, "", Map.of(), 3);
             store.end(3);
         }
         assertEquals(3, store().finished(10).size());
@@ -170,7 +171,7 @@ class FearlessStoreTest {
         Files.writeString(file(), "{kaputt");
         FearlessStore store = store();
         assertTrue(store.active().isEmpty());
-        store.start(Format.BO3, null, LIMIT);
+        store.start(Format.BO3, 0, null, LIMIT);
         assertTrue(Files.exists(tmp.resolve("fearless-series.json.bad")));
         assertTrue(store().active().isPresent());
     }
@@ -182,14 +183,14 @@ class FearlessStoreTest {
             Files.writeString(file(), content);
             FearlessStore store = store();
             assertTrue(store.active().isEmpty());
-            store.start(Format.BO3, null, LIMIT);
+            store.start(Format.BO3, 0, null, LIMIT);
             assertEquals(content, Files.readString(tmp.resolve("fearless-series.json.bad")));
         }
     }
 
     private static FearlessSeries finishedSeries(FearlessStore store, String label) throws IOException {
-        FearlessSeries series = store.start(Format.OPEN, label, LIMIT);
-        store.addGame(draft(0), null, "", LIMIT);
+        FearlessSeries series = store.start(Format.OPEN, 0, label, LIMIT);
+        store.addGame(draft(0), null, "", Map.of(), LIMIT);
         store.end(LIMIT);
         return series;
     }
@@ -206,8 +207,8 @@ class FearlessStoreTest {
         assertEquals(1, store.finished(LIMIT).size());
         FearlessStore reloaded = new FearlessStore(file(), clock);
         assertEquals(1, reloaded.trash().size(), "Papierkorb steht in der Datei");
-        assertEquals("alt", reloaded.trash().get(0).series().label());
-        assertEquals(1, reloaded.trash().get(0).series().games().size(), "Mit allen Spielen");
+        assertEquals("alt", reloaded.trash().get(0).value().label());
+        assertEquals(1, reloaded.trash().get(0).value().games().size(), "Mit allen Spielen");
 
         assertTrue(store.restore(older.id()));
         assertFalse(store.restore(older.id()));
@@ -223,7 +224,7 @@ class FearlessStoreTest {
         FearlessSeries series = finishedSeries(store, "weg");
         store.delete(series.id(), LIMIT);
 
-        clock.advance(DraftArchive.TRASH_RETENTION.minusMinutes(1));
+        clock.advance(Trash.RETENTION.minusMinutes(1));
         assertEquals(1, new FearlessStore(file(), clock).trash().size());
         clock.advance(Duration.ofMinutes(1));
         assertTrue(new FearlessStore(file(), clock).trash().isEmpty());
@@ -240,7 +241,7 @@ class FearlessStoreTest {
 
         finishedSeries(store, "c");
         assertEquals(2, store.trash().size(), "Neue Serien lassen den Papierkorb in Ruhe");
-        assertEquals("b", store.trash().get(0).series().label(), "Zuletzt gelöschte zuerst");
+        assertEquals("b", store.trash().get(0).value().label(), "Zuletzt gelöschte zuerst");
         assertTrue(store.purge(b.id()));
         assertFalse(store.purge(b.id()));
         assertEquals(1, store.emptyTrash());
@@ -258,43 +259,43 @@ class FearlessStoreTest {
     @Test
     void gamesOfRunningAndFinishedSeriesCanBeReordered() throws IOException {
         FearlessStore store = store();
-        FearlessSeries done = store.start(Format.OPEN, "fertig", LIMIT);
-        store.addGame(draft(0), Result.WIN, "", LIMIT);
-        store.addGame(draft(10), Result.LOSS, "", LIMIT);
+        FearlessSeries done = store.start(Format.OPEN, 0, "fertig", LIMIT);
+        store.addGame(draft(0), Result.WIN, "", Map.of(), LIMIT);
+        store.addGame(draft(10), Result.LOSS, "", Map.of(), LIMIT);
         store.end(LIMIT);
-        FearlessSeries running = store.start(Format.BO5, "läuft", LIMIT);
-        store.addGame(draft(40), null, "", LIMIT);
-        store.addGame(draft(50), null, "", LIMIT);
+        FearlessSeries running = store.start(Format.BO5, 0, "läuft", LIMIT);
+        store.addGame(draft(40), null, "", Map.of(), LIMIT);
+        store.addGame(draft(50), null, "", Map.of(), LIMIT);
 
-        assertTrue(store.reorder(done.id(), java.util.List.of(2, 1)));
-        assertTrue(store.reorder(running.id(), java.util.List.of(2, 1)));
+        assertTrue(reorder(store, done.id(), java.util.List.of(2, 1)));
+        assertTrue(reorder(store, running.id(), java.util.List.of(2, 1)));
         assertEquals(Result.LOSS, store().finished(LIMIT).get(0).games().get(0).result(), "Gespeichert, Ergebnis wandert mit");
         assertEquals(draft(50), store().active().orElseThrow().games().get(0).draft());
-        assertThrows(IllegalArgumentException.class, () -> store.reorder(running.id(), java.util.List.of(1)));
-        assertFalse(store.reorder("unbekannt", java.util.List.of(1, 2)));
+        assertThrows(IllegalArgumentException.class, () -> reorder(store, running.id(), java.util.List.of(1)));
+        assertFalse(reorder(store, "unbekannt", java.util.List.of(1, 2)));
     }
 
     @Test
     void shownRolesAreStoredAndSurviveReorder() throws IOException {
         FearlessStore store = store();
-        FearlessSeries series = store.start(Format.BO3, null, LIMIT);
+        FearlessSeries series = store.start(Format.BO3, 0, null, LIMIT);
         java.util.Map<Integer, com.leaguetool.model.Role> shown = java.util.Map.of(6, com.leaguetool.model.Role.TOP);
         store.addGame(draft(0), null, "", shown, LIMIT);
-        store.addGame(draft(10), null, "", LIMIT);
+        store.addGame(draft(10), null, "", Map.of(), LIMIT);
 
         assertEquals(shown, store().active().orElseThrow().games().get(0).shownRoles(), "Gespeichert");
         assertNull(store().active().orElseThrow().games().get(0).draft().enemy().get(0).forcedRole(), "Keine feste Rolle");
-        store.reorder(series.id(), java.util.List.of(2, 1));
+        reorder(store, series.id(), java.util.List.of(2, 1));
         assertEquals(shown, store().active().orElseThrow().games().get(1).shownRoles(), "Wandert mit dem Spiel");
     }
 
     @Test
     void removedGameLeavesTheSeriesWithoutTrash() throws IOException {
         FearlessStore store = store();
-        String id = store.start(Format.BO5, "Scrim", LIMIT).id();
-        store.addGame(draft(0), Result.WIN, "", LIMIT);
-        store.addGame(draft(10), Result.LOSS, "", LIMIT);
-        store.addGame(draft(20), null, "", LIMIT);
+        String id = store.start(Format.BO5, 0, "Scrim", LIMIT).id();
+        store.addGame(draft(0), Result.WIN, "", Map.of(), LIMIT);
+        store.addGame(draft(10), Result.LOSS, "", Map.of(), LIMIT);
+        store.addGame(draft(20), null, "", Map.of(), LIMIT);
 
         assertEquals(draft(0), store.removeGame(id, 1).draft());
         FearlessSeries rest = store().active().orElseThrow();
@@ -310,10 +311,10 @@ class FearlessStoreTest {
     @Test
     void removedGameCanBeAddedBackToAFinishedSeriesUntilItIsFull() throws IOException {
         FearlessStore store = store();
-        String id = store.start(Format.BO3, null, LIMIT).id();
-        store.addGame(draft(0), Result.WIN, "", LIMIT);
-        store.addGame(draft(10), Result.LOSS, "", LIMIT);
-        store.addGame(draft(20), Result.WIN, "", LIMIT);
+        String id = store.start(Format.BO3, 0, null, LIMIT).id();
+        store.addGame(draft(0), Result.WIN, "", Map.of(), LIMIT);
+        store.addGame(draft(10), Result.LOSS, "", Map.of(), LIMIT);
+        store.addGame(draft(20), Result.WIN, "", Map.of(), LIMIT);
         assertTrue(store.active().isEmpty(), "Entschieden und beendet");
         store.removeGame(id, 1);
 
@@ -333,9 +334,9 @@ class FearlessStoreTest {
     @Test
     void addedGameChecksLocksAndEndsARunningSeriesWhenFull() throws IOException {
         FearlessStore store = store();
-        String id = store.start(Format.BO3, null, LIMIT).id();
-        store.addGame(draft(0), null, "", LIMIT);
-        store.addGame(draft(10), null, "", LIMIT);
+        String id = store.start(Format.BO3, 0, null, LIMIT).id();
+        store.addGame(draft(0), null, "", Map.of(), LIMIT);
+        store.addGame(draft(10), null, "", Map.of(), LIMIT);
         Instant played = Instant.parse("2026-11-16T17:00:00Z");
         assertThrows(IllegalArgumentException.class,
                 () -> store.addGameTo(id, draft(0), "", java.util.Map.of(), played), "Champions schon in der Serie");
@@ -348,8 +349,8 @@ class FearlessStoreTest {
     @Test
     void onlyGameOfAFinishedSeriesIsNotRemovedAlone() throws IOException {
         FearlessStore store = store();
-        String id = store.start(Format.BO3, null, LIMIT).id();
-        store.addGame(draft(0), null, "", LIMIT);
+        String id = store.start(Format.BO3, 0, null, LIMIT).id();
+        store.addGame(draft(0), null, "", Map.of(), LIMIT);
         store.end(LIMIT);
         assertThrows(IllegalStateException.class, () -> store.removeGame(id, 1));
         assertThrows(IllegalArgumentException.class, () -> store.removeGame(id, 2));
@@ -360,8 +361,8 @@ class FearlessStoreTest {
     @Test
     void singleGamesTrashedByOlderVersionsAreDropped() throws IOException {
         FearlessStore store = store();
-        String id = store.start(Format.BO3, null, LIMIT).id();
-        store.addGame(draft(0), null, "", LIMIT);
+        String id = store.start(Format.BO3, 0, null, LIMIT).id();
+        store.addGame(draft(0), null, "", Map.of(), LIMIT);
         String old = Files.readString(file()).replace("\"trash\" : [ ]", """
                 "trash" : [ ], "trashedGames" : [ { "id" : "x", "seriesId" : "%s", "seriesLabel" : null, "format" : "BO3",
                   "deletedAt" : "2026-11-16T17:00:00Z", "game" : { "number" : 2 } } ]""".formatted(id));
@@ -371,16 +372,16 @@ class FearlessStoreTest {
         FearlessStore reloaded = store();
         assertEquals(1, reloaded.active().orElseThrow().games().size(), "Serie bleibt lesbar");
         assertTrue(reloaded.trash().isEmpty());
-        reloaded.addGame(draft(10), null, "", LIMIT);
+        reloaded.addGame(draft(10), null, "", Map.of(), LIMIT);
         assertFalse(Files.readString(file()).contains("trashedGames"), "Beim nächsten Schreiben verworfen");
     }
 
     @Test
     void rolesOfAGameCanBeOverwrittenLater() throws IOException {
         FearlessStore store = store();
-        String id = store.start(Format.BO5, null, LIMIT).id();
+        String id = store.start(Format.BO5, 0, null, LIMIT).id();
         store.addGame(draft(0), Result.WIN, "", java.util.Map.of(1, com.leaguetool.model.Role.JUNGLE), LIMIT);
-        store.addGame(draft(10), null, "", LIMIT);
+        store.addGame(draft(10), null, "", Map.of(), LIMIT);
 
         java.util.List<com.leaguetool.draft.RolePredictor.Slot> ally = new java.util.ArrayList<>(draft(0).ally());
         ally.set(0, new com.leaguetool.draft.RolePredictor.Slot(1, com.leaguetool.model.Role.TOP));
@@ -399,9 +400,9 @@ class FearlessStoreTest {
     @Test
     void rolesOfAnArchivedDraftReachTheSameSeriesGame() throws IOException {
         FearlessStore store = store();
-        store.start(Format.BO5, null, LIMIT);
-        store.addGame(draft(0), null, "", LIMIT);
-        store.addGame(draft(10), null, "", LIMIT);
+        store.start(Format.BO5, 0, null, LIMIT);
+        store.addGame(draft(0), null, "", Map.of(), LIMIT);
+        store.addGame(draft(10), null, "", Map.of(), LIMIT);
 
         // Der Archiv-Draft hat die Seiten vertauscht: dort ist 6..10 das eigene Team.
         java.util.List<com.leaguetool.draft.RolePredictor.Slot> archivedAlly = new java.util.ArrayList<>(draft(0).enemy());
@@ -417,9 +418,9 @@ class FearlessStoreTest {
     @Test
     void correctedResultReopensAFinishedSeriesThatIsNoLongerDecided() throws IOException {
         FearlessStore store = store();
-        String id = store.start(Format.BO3, null, LIMIT).id();
-        store.addGame(draft(0), Result.WIN, "", LIMIT);
-        store.addGame(draft(10), Result.WIN, "", LIMIT);
+        String id = store.start(Format.BO3, 0, null, LIMIT).id();
+        store.addGame(draft(0), Result.WIN, "", Map.of(), LIMIT);
+        store.addGame(draft(10), Result.WIN, "", Map.of(), LIMIT);
         assertTrue(store.active().isEmpty(), "2:0 im Best-of-3: entschieden");
 
         FearlessStore.ResultChange change = store.updateGameResult(id, 2, Result.LOSS);
@@ -428,7 +429,7 @@ class FearlessStoreTest {
         assertEquals(1, running.wins());
         assertEquals(1, running.losses());
         assertTrue(store.finished(LIMIT).isEmpty());
-        store.addGame(draft(20), Result.WIN, "", LIMIT);
+        store.addGame(draft(20), Result.WIN, "", Map.of(), LIMIT);
         assertTrue(store.active().isEmpty(), "Spiel 3 entscheidet");
         assertEquals(3, store.finished(LIMIT).get(0).games().size());
 
@@ -439,14 +440,14 @@ class FearlessStoreTest {
     @Test
     void correctedResultEndsARunningSeriesOrStaysFinishedWhileAnotherRuns() throws IOException {
         FearlessStore store = store();
-        String first = store.start(Format.BO3, null, LIMIT).id();
-        store.addGame(draft(0), Result.WIN, "", LIMIT);
-        store.addGame(draft(10), Result.LOSS, "", LIMIT);
+        String first = store.start(Format.BO3, 0, null, LIMIT).id();
+        store.addGame(draft(0), Result.WIN, "", Map.of(), LIMIT);
+        store.addGame(draft(10), Result.LOSS, "", Map.of(), LIMIT);
         FearlessStore.ResultChange decided = store.updateGameResult(first, 2, Result.WIN);
         assertFalse(decided.series().active(), "Jetzt 2:0: entschieden und beendet");
         assertTrue(store.active().isEmpty());
 
-        store.start(Format.BO5, null, LIMIT);
+        store.start(Format.BO5, 0, null, LIMIT);
         FearlessStore.ResultChange blocked = store.updateGameResult(first, 2, null);
         assertTrue(blocked.blocked(), "Andere Serie läuft schon");
         assertFalse(blocked.reopened());
@@ -458,9 +459,9 @@ class FearlessStoreTest {
     void chosenNumberOfGamesSurvivesARestartAndEndsTheSeries() throws IOException {
         FearlessStore store = store();
         store.start(Format.OPEN, 2, "Scrim", LIMIT);
-        store.addGame(draft(0), null, "", LIMIT);
+        store.addGame(draft(0), null, "", Map.of(), LIMIT);
         assertEquals(2, store().active().orElseThrow().maxGames());
-        FearlessSeries done = store.addGame(draft(10), null, "", LIMIT);
+        FearlessSeries done = store.addGame(draft(10), null, "", Map.of(), LIMIT);
         assertFalse(done.active(), "Nach der gewählten Spielzahl endet die Serie");
         assertEquals(2, store().finished(LIMIT).get(0).maxGames());
     }
@@ -469,40 +470,40 @@ class FearlessStoreTest {
     void changingTheNumberOfGamesEndsAFullSeriesAndReopensItWithMoreRoom() throws IOException {
         FearlessStore store = store();
         String id = store.start(Format.OPEN, 5, null, LIMIT).id();
-        store.addGame(draft(0), null, "", LIMIT);
-        FearlessSeries more = store.setMaxGames(id, 3).series();
+        store.addGame(draft(0), null, "", Map.of(), LIMIT);
+        FearlessSeries more = setMaxGames(store, id, 3).series();
         assertTrue(more.active());
         assertEquals(3, store().active().orElseThrow().maxGames(), "Gespeichert");
 
-        FearlessSeries done = store.setMaxGames(id, 1).series();
+        FearlessSeries done = setMaxGames(store, id, 1).series();
         assertFalse(done.active(), "Mit 1 von 1 Spiel endet die Serie");
         assertTrue(store.active().isEmpty());
         assertEquals(id, store.finished(LIMIT).get(0).id());
 
-        FearlessStore.ResultChange reopened = store.setMaxGames(id, 4);
+        FearlessStore.ResultChange reopened = setMaxGames(store, id, 4);
         assertTrue(reopened.reopened(), "Die volle Serie läuft mit mehr Platz wieder");
         assertEquals(id, store().active().orElseThrow().id());
         assertEquals(4, store.active().orElseThrow().maxGames());
         assertTrue(store.finished(LIMIT).isEmpty());
-        store.addGame(draft(10), null, "", LIMIT);
+        store.addGame(draft(10), null, "", Map.of(), LIMIT);
         assertEquals(2, store.active().orElseThrow().games().size(), "Weitere Spiele wieder über „Spiel abschließen“");
-        assertNull(store.setMaxGames("unbekannt", 4));
+        assertNull(setMaxGames(store, "unbekannt", 4));
     }
 
     @Test
     void manuallyEndedOrBlockedSeriesStaysEndedWhenTheNumberOfGamesGrows() throws IOException {
         FearlessStore store = store();
         String early = store.start(Format.OPEN, 4, "vorzeitig", LIMIT).id();
-        store.addGame(draft(0), null, "", LIMIT);
+        store.addGame(draft(0), null, "", Map.of(), LIMIT);
         store.end(LIMIT);
-        FearlessStore.ResultChange change = store.setMaxGames(early, 6);
+        FearlessStore.ResultChange change = setMaxGames(store, early, 6);
         assertFalse(change.reopened() || change.blocked(), "Von Hand beendet, nicht voll: bleibt beendet");
         assertTrue(store.active().isEmpty());
 
         String full = store.start(Format.OPEN, 1, "voll", LIMIT).id();
-        store.addGame(draft(20), null, "", LIMIT);
-        store.start(Format.BO3, "läuft", LIMIT);
-        FearlessStore.ResultChange blocked = store.setMaxGames(full, 3);
+        store.addGame(draft(20), null, "", Map.of(), LIMIT);
+        store.start(Format.BO3, 0, "läuft", LIMIT);
+        FearlessStore.ResultChange blocked = setMaxGames(store, full, 3);
         assertTrue(blocked.blocked(), "Eine andere Serie läuft schon");
         assertFalse(blocked.series().active());
         assertEquals(3, store().series(full).orElseThrow().maxGames(), "Die Zahl ist trotzdem gespeichert");
@@ -524,24 +525,24 @@ class FearlessStoreTest {
 
         Files.delete(file());
         FearlessStore fresh = store();
-        fresh.start(Format.BO3, null, LIMIT);
+        fresh.start(Format.BO3, 0, null, LIMIT);
         assertTrue(store().takeArchiveBackfill().isEmpty(), "Neue Dateien brauchen nichts nachzutragen");
     }
 
     @Test
     void runningSeriesCanBeDeleted() throws IOException {
         FearlessStore store = store();
-        String empty = store.start(Format.OPEN, "verklickt", LIMIT).id();
+        String empty = store.start(Format.OPEN, 0, "verklickt", LIMIT).id();
         assertTrue(store.delete(empty, LIMIT));
         assertTrue(store().active().isEmpty());
         assertTrue(store.trash().isEmpty(), "Ohne Spiel verworfen, nicht im Papierkorb");
         assertTrue(store.finished(LIMIT).isEmpty());
 
-        String played = store.start(Format.BO3, "mit Spiel", LIMIT).id();
-        store.addGame(draft(0), null, "", LIMIT);
+        String played = store.start(Format.BO3, 0, "mit Spiel", LIMIT).id();
+        store.addGame(draft(0), null, "", Map.of(), LIMIT);
         assertTrue(store.delete(played, LIMIT));
         assertTrue(store.active().isEmpty());
-        FearlessSeries trashed = store().trash().get(0).series();
+        FearlessSeries trashed = store().trash().get(0).value();
         assertFalse(trashed.active(), "Im Papierkorb beendet");
         assertTrue(store.restore(played));
         assertEquals(played, store().finished(LIMIT).get(0).id(), "Kommt als beendete Serie zurück");
@@ -551,8 +552,8 @@ class FearlessStoreTest {
     void gameDraftIsReplacedAndSurvivesARestart() throws IOException {
         FearlessStore store = store();
         String id = store.start(Format.OPEN, 4, "Scrim", LIMIT).id();
-        store.addGame(draft(0), Result.WIN, "", LIMIT);
-        store.addGame(draft(10), null, "", LIMIT);
+        store.addGame(draft(0), Result.WIN, "", Map.of(), LIMIT);
+        store.addGame(draft(10), null, "", Map.of(), LIMIT);
 
         Game before = store.replaceGameDraft(id, 1, FearlessSeriesTest.replaced(draft(0), 1, 31), java.util.Map.of());
         assertEquals(draft(0), before.draft(), "Liefert das Spiel vor der Änderung");
@@ -562,4 +563,17 @@ class FearlessStoreTest {
         assertTrue(reloaded.active(), "Die Serie läuft weiter, es ist kein neues Spiel");
         assertEquals(3, reloaded.nextGame());
         assertNull(store.replaceGameDraft("unbekannt", 1, draft(40), java.util.Map.of()));
-    }}
+    }
+
+    private static boolean rename(FearlessStore store, String id, String label) throws java.io.IOException {
+        return store.edit(id, null, series -> series.withLabel(label)) != null;
+    }
+
+    private static boolean reorder(FearlessStore store, String id, java.util.List<Integer> order) throws java.io.IOException {
+        return store.edit(id, null, series -> series.withOrder(order)) != null;
+    }
+
+    private static FearlessStore.ResultChange setMaxGames(FearlessStore store, String id, int maxGames) throws java.io.IOException {
+        return store.edit(id, maxGames, java.util.function.UnaryOperator.identity());
+    }
+}

@@ -1,13 +1,18 @@
 // Ansicht "Items": Liste mit Filtern, Build-Rechner und Detail mit Werten und Baupfad.
-import { html, useMemo, useEffect, useState, useRef, useCallback } from '/vendor/htm-preact.js';
+import { html, useMemo, useEffect, useState, useCallback } from '/vendor/htm-preact.js';
 import {
-  useStore, useViewState, useFetch, select, go, normalize, number, sortRows, addToBuild, removeFromBuild, moveInBuild, store,
-  MAX_BUILD, runePageRunes, useBuildItems, canAddToBuild, setBuildMode, isBoots, isJunglePet, isSupportItem, supportLocked, upgradedBootsLocked, api, JACK_RUNE, jackText, useStatsUrl, useChampionRole,
-  applyBuildRole, BUILD_ROLES, modeForRole, roleForMode, nextSort,
+  useStore, useViewState, useFetch, select, go, normalize, number, sortRows, store,
+  api, useChampionRole,
+  ROLES, nextSort,
+  useAdvancedTips,
+  roleLabel, 
 } from './core.js';
 import {
   Img, Card, Button, Select, SearchInput, Switch, Tag, DataGrid, VirtualTable, MasterDetail, Empty, Icon, RuneIcons,
+  PickerDialog,
 } from './ui.js';
+import { addToBuild, removeFromBuild, moveInBuild, MAX_BUILD, runePageRunes, useBuildItems, canAddToBuild, setBuildMode, isBoots, isJunglePet, isSupportItem, supportLocked, upgradedBootsLocked, JACK_RUNE, jackText, modeForRole, roleForMode, useBuildTotals, useBuildChampion } from './build.js';
+import { goldValueOf } from './items-gold.js';
 
 const DEFAULTS = { q: '', tag: '', stat: '', completed: false, sort: { key: 'name', dir: 1 } };
 
@@ -97,7 +102,7 @@ export function ItemsView({ id }) {
   // Gespeicherte Filter, die es nicht mehr gibt (z. B. ein alter Stat-Tag als Kategorie), wirken nicht.
   const tag = tags.includes(view.tag) ? view.tag : '';
   const stat = stats.some((s) => s.value === view.stat) ? view.stat : '';
-  const advancedTips = useStore((s) => Boolean(s.prefs.advancedTips));
+  const advancedTips = useAdvancedTips();
   const columns = useMemo(() => columnsFor(stat, data.statNames, advancedTips), [stat, data, advancedTips]);
 
   const matches = (r, v) => {
@@ -224,58 +229,6 @@ const ROLE_TIP = [
   'Top: nichts davon',
 ].join('\n');
 
-// Beschriftung der Lolalytics-Lane (`counters.lane` im Report) → Rollenwert.
-const LANE_ROLES = Object.fromEntries(BUILD_ROLES.map((r) => [r.label, r.value]));
-
-/** Champion, auf den der Build angewendet wird ({@code store.buildChampion}), oder {@code null}. */
-function useBuildChampion(data) {
-  const championKey = useStore((s) => s.buildChampion);
-  return championKey && data ? data.champions.find((c) => String(c.key) === championKey) || null : null;
-}
-
-/**
- * Hält den Modus des Build-Rechners zur Rolle des Build-Champions passend, in jeder Ansicht (liegt im App-Rahmen),
- * damit eine geänderte Rolle im Champions-Tab sofort wirkt. Rolle: von Hand gewählt (geteilt mit dem
- * Champions-Tab), sonst Rollenfilter, sonst die häufigste Rolle aus dem Lolalytics-Cache. Der Cache wird nur
- * gelesen (`cachedOnly=1`, frischer Report, sonst Lane aus veralteter Tierliste): Hier geht nie ein Abruf an
- * Lolalytics (Nutzervorgabe).
- * Die automatische Rolle steht für die Anzeige in {@code store.buildAuto}.
- */
-export function BuildRoleSync() {
-  const data = useStore((s) => s.data);
-  const champion = useBuildChampion(data);
-  const roleState = useChampionRole(champion ? champion.key : null);
-
-  const statsUrl = useStatsUrl(champion && !roleState.role ? `/api/stats/report/${champion.key}` : null, '');
-  const reportUrl = statsUrl && `${statsUrl}&cachedOnly=1`;
-  const [auto, setAuto] = useState({ url: null, role: '' });
-  useEffect(() => {
-    if (!reportUrl) {
-      return undefined;
-    }
-    let stale = false;
-    const done = (role) => !stale && setAuto({ url: reportUrl, role });
-    // Ohne frischen Report ({cached: false}) gilt die häufigste Lane aus einer gecachten, auch veralteten Tierliste
-    // (`lane`, ohne Abruf); ohne beides oder mit abgeschaltetem Lolalytics bleibt die Rolle unbekannt.
-    api.get(reportUrl).then((report) => done(LANE_ROLES[report && ((report.counters && report.counters.lane) || report.lane)] || ''), () => done(''));
-    return () => { stale = true; };
-  }, [reportUrl]);
-  const autoKnown = !reportUrl || auto.url === reportUrl;
-  const autoRole = reportUrl && autoKnown ? auto.role : '';
-  const role = roleState.role || autoRole;
-
-  useEffect(() => {
-    store.set({ buildAuto: { known: autoKnown, role: autoRole } });
-  }, [autoKnown, autoRole]);
-  // Erst anwenden, wenn die Rolle zum aktuellen Champion feststeht (sonst kippt der Schalter kurz um).
-  useEffect(() => {
-    if (autoKnown) {
-      applyBuildRole(champion ? role : '');
-    }
-  }, [champion ? champion.key : null, role, autoKnown]);
-  return null;
-}
-
 /**
  * Auswahl des Build-Champions und seiner Rolle (die Rolle wendet {@link BuildRoleSync} an). Ohne Champion setzt das
  * Rollenfeld den Modus direkt; es zeigt den aktuellen Modus (Top und keine Rolle sind derselbe Zustand).
@@ -286,10 +239,9 @@ function BuildChampion({ data }) {
   const roleState = useChampionRole(champion ? champion.key : null);
   const auto = useStore((s) => s.buildAuto);
   const mode = useStore((s) => s.buildMode);
-  const advancedTips = useStore((s) => Boolean(s.prefs.advancedTips));
+  const advancedTips = useAdvancedTips();
   const champions = useMemo(() => [...data.champions].sort((a, b) => a.name.localeCompare(b.name)), [data]);
 
-  const roleLabel = (value) => (BUILD_ROLES.find((r) => r.value === value) || {}).label;
   const autoLabel = roleState.chosen ? 'Auto'
     : `Auto (${roleState.role ? roleLabel(roleState.role) : !auto.known ? '…' : auto.role ? roleLabel(auto.role) : 'unbekannt'})`;
   // „Kein Champion“ wirkt wie „Champion entfernen“: alle Rollen-Schalter aus.
@@ -307,10 +259,10 @@ function BuildChampion({ data }) {
       onChange=${chooseChampion}
       options=${[{ value: '', label: 'Kein Champion' }, ...champions.map((c) => ({ value: String(c.key), label: c.name }))]} />
     ${champion ? html`<${Select} label=${`Rolle von ${champion.name}`} value=${roleState.chosen} onChange=${roleState.setRole}
-        tip=${advancedTips ? ROLE_TIP : undefined} options=${[{ value: '', label: autoLabel }, ...BUILD_ROLES]} />`
+        tip=${advancedTips ? ROLE_TIP : undefined} options=${[{ value: '', label: autoLabel }, ...ROLES]} />`
       : html`<${Select} label="Rolle für den Build" value=${roleForMode(mode)} onChange=${(role) => setBuildMode(modeForRole(role))}
         tip=${advancedTips ? ROLE_TIP : undefined}
-        options=${[{ value: '', label: 'Top' }, ...BUILD_ROLES.filter((r) => modeForRole(r.value))]} />`}
+        options=${[{ value: '', label: 'Top' }, ...ROLES.filter((r) => modeForRole(r.value))]} />`}
   </div>`;
 }
 
@@ -322,9 +274,9 @@ function BuildPanel({ data, selected, drag, setDrag }) {
   const championSet = useStore((s) => Boolean(s.buildChampion));
   const all = useBuildItems();
   const runePage = useStore((s) => s.runePage);
-  const advancedTips = useStore((s) => Boolean(s.prefs.advancedTips));
+  const advancedTips = useAdvancedTips();
   const runes = runePageRunes(runePage);
-  const totals = useFetch(all.length ? `/api/build?items=${all.join(',')}` : null, { keep: true }).data;
+  const totals = useBuildTotals(all);
   const slots = Array.from({ length: MAX_BUILD }, (_, i) => build[i]);
   const [picker, setPicker] = useState(null); // Item-Auswahl über einen leeren Platz: { query }
 
@@ -430,8 +382,6 @@ function ItemPicker({ data, query: initial, onClose }) {
   const [query, setQuery] = useState(initial || '');
   // Nur was canAddToBuild liest: Andere Store-Änderungen (z. B. `busy` je Anfrage) rendern das Raster nicht neu.
   const buildKey = useStore((s) => `${s.build.join(',')}|${s.buildMode}|${s.buildBoots}|${s.buildChampion}|${s.buildRole}`);
-  const input = useRef();
-  useEffect(() => input.current.focus(), []);
   const items = useMemo(() => data.items
     .filter((i) => i.rift && !i.tags.includes('Trinket') && !i.tags.includes('Consumable'))
     .map((item) => ({ item, categories: categoriesOf(item).map((c) => c.toLowerCase().replace('-', '')) }))
@@ -450,136 +400,19 @@ function ItemPicker({ data, query: initial, onClose }) {
     addToBuild(item.id);
     onClose();
   };
-  const onKeyDown = (e) => {
-    if (e.key === 'Escape') {
-      onClose();
-    } else if (e.key === 'Enter') {
-      const first = matches.find((r) => allowed.has(r.item.id));
-      if (first) {
-        choose(first.item);
-      }
+  const chooseFirst = () => {
+    const first = matches.find((r) => allowed.has(r.item.id));
+    if (first) {
+      choose(first.item);
     }
   };
-  return html`<div class="overlay" onMouseDown=${(e) => e.target === e.currentTarget && onClose()}>
-    <div class="modal draft-picker" role="dialog" aria-modal="true" aria-label="Item hinzufügen" onKeyDown=${onKeyDown}>
-      <header class="modal-head"><h2>Item hinzufügen</h2><${Button} icon="x" kind="icon" title="Schließen" onClick=${onClose} /></header>
-      <label class="search">
-        <${Icon} name="search" size=${16} />
-        <input ref=${input} type="search" value=${query} spellcheck="false" placeholder="Item oder Kategorie suchen, Enter wählt das erste"
-          onInput=${(e) => setQuery(e.currentTarget.value)} />
-      </label>
-      <div class="draft-picker-grid">
-        ${matches.map(({ item }) => html`<button type="button" key=${item.id} disabled=${!allowed.has(item.id)}
-          onClick=${() => choose(item)} data-tip=${`${item.name} (${item.gold.total} Gold)`}>
-          <${Img} src=${item.icon} size=${40} /><span>${item.name}</span>
-        </button>`)}
-      </div>
-    </div>
-  </div>`;
-}
-
-/**
- * Gold je Stat-Einheit, abgeleitet aus den Komponenten (Rift-Items, die in etwas weiterbauen) wie im Wiki: erst Items
- * mit nur einem Stat (z. B. Long Sword → AD), dann aufsteigend nach Preis Items, bei denen genau ein Stat noch fehlt
- * (Preis minus bekannte Stats). Folgt so jedem Patch ohne eigenen Abruf. Stat-Schlüssel → { gold, source }.
- */
-const goldTables = new WeakMap();
-function statGoldTable(data) {
-  if (goldTables.has(data)) {
-    return goldTables.get(data);
-  }
-  const table = {};
-  const components = data.items
-    .filter((i) => i.rift && i.into.length && i.stats.length && i.gold.total > 0 && !i.tags.includes('Consumable')
-      && !isSupportItem(i))
-    .sort((a, b) => a.gold.total - b.gold.total || a.stats.length - b.stats.length);
-  // 1. Basis-Items mit genau einem Stat (Long Sword, Ruby Crystal, Glowing Mote …), je Stat das billigste Item
-  //    (Long Sword vor B. F. Sword, wie im Wiki); components ist nach Preis sortiert, das erste gewinnt.
-  components.filter((i) => !i.from.length && i.stats.length === 1 && i.stats[0].amount > 0).forEach((item) => {
-    const s = item.stats[0];
-    const gold = item.gold.total / s.amount;
-    if (!table[s.key]) {
-      table[s.key] = { gold, source: item.name };
-    }
-  });
-  // 2. Restliche Stats per Abzug, nur aus gebauten Items: Basis-Items mit mehreren Stats (Dark Seal) tragen
-  //    Passiven im Preis und würden die Werte verzerren.
-  const built = components.filter((i) => i.from.length);
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const item of built) {
-      const open = item.stats.filter((s) => !table[s.key]);
-      if (open.length !== 1 || !(open[0].amount > 0)) {
-        continue;
-      }
-      const known = item.stats.reduce((sum, s) => sum + (table[s.key] ? table[s.key].gold * s.amount : 0), 0);
-      const rest = item.gold.total - known;
-      if (rest > 0) {
-        table[open[0].key] = { gold: rest / open[0].amount, source: item.name };
-        changed = true;
-        break; // nach jedem Fund wieder beim billigsten Item beginnen
-      }
-    }
-  }
-  goldTables.set(data, table);
-  return table;
-}
-
-/**
- * Immer aktive Passiven als zusätzliche Stats, unter der Annahme, dass man nur dieses Item besitzt (wie das Wiki bei
- * Rabadon's: 130 AP × 30 % = +39 AP). Bezugsgröße sind die Stats des Items selbst. `from` = Stat des Items, aus dem
- * sich der Bonus ergibt (null = flacher Wert), `to` = Stat, der dazukommt. Passiven, die vom Champion abhängen
- * (Basis-AD, Lauftempo) oder keinen Goldpreis haben (Haste nur für einzelne Fähigkeiten), fehlen hier.
- */
-const PASSIVE_STATS = {
-  ABILITY_POWER_AMP: { from: 'ABILITY_POWER', to: 'ABILITY_POWER' },
-  ITEM_HEALTH_AMP: { from: 'HEALTH', to: 'HEALTH' },
-  AP_PER_BONUS_HEALTH: { from: 'HEALTH', to: 'ABILITY_POWER' },
-  AD_PER_BONUS_HEALTH: { from: 'HEALTH', to: 'ATTACK_DAMAGE' },
-  AP_PER_BONUS_MANA: { from: 'MANA', to: 'ABILITY_POWER' },
-  AD_PER_MAX_MANA: { from: 'MANA', to: 'ATTACK_DAMAGE' }, // nur das Mana des Items, ohne Champion-Grundmana
-  HEALTH_PER_BONUS_MANA: { from: 'MANA', to: 'HEALTH' },
-  HSP_PER_BONUS_MANA: { from: 'MANA', to: 'HEAL_SHIELD_POWER' },
-  AP_PER_100_BASE_MANA_REGEN: { from: 'MANA_REGEN', to: 'ABILITY_POWER', per: 100 },
-  HSP_PER_100_BASE_MANA_REGEN: { from: 'MANA_REGEN', to: 'HEAL_SHIELD_POWER', per: 100 },
-  ABILITY_HASTE: { from: null, to: 'ABILITY_HASTE' },
-  HASTE_PER_BONUS_AD_MELEE: { from: 'ATTACK_DAMAGE', to: 'ABILITY_HASTE' }, // Nahkampf-Wert
-};
-
-/** Bonus-Stats der Passiven: [{ name, key, amount, gold }]; gold = null, wenn der Stat keinen Goldpreis hat. */
-function passiveStatsOf(item, table) {
-  const own = (key) => (item.stats.find((s) => s.key === key) || {}).amount || 0;
-  return (item.passives || []).flatMap((p) => {
-    const rule = PASSIVE_STATS[p.type];
-    if (!rule) {
-      return [];
-    }
-    const amount = rule.from === null ? p.value : rule.per ? own(rule.from) / rule.per * p.value : own(rule.from) * p.value / 100;
-    if (!(amount > 0)) {
-      return [];
-    }
-    const ref = table[rule.to];
-    return [{ name: p.name, key: rule.to, amount, gold: ref ? ref.gold * amount : null }];
-  });
-}
-
-/**
- * Goldwert eines Items: je Stat der Wert, dazu Summe und Effizienz (nur bewertbare Stats), außerdem dieselben Werte
- * inklusive der bewertbaren Passiven (`passiveTotal`, `passiveEfficiency`; null ohne solche Passiven).
- */
-function goldValueOf(data, item) {
-  const table = statGoldTable(data);
-  const rows = item.stats.map((s) => ({ stat: s, ref: table[s.key], gold: table[s.key] ? table[s.key].gold * s.amount : null }));
-  const total = rows.reduce((sum, r) => sum + (r.gold || 0), 0);
-  const passives = passiveStatsOf(item, table);
-  const passiveGold = passives.reduce((sum, p) => sum + (p.gold || 0), 0);
-  const ratio = (value) => (item.gold.total > 0 && value > 0 ? value / item.gold.total : null);
-  return {
-    rows, total, efficiency: ratio(total), passives,
-    passiveTotal: passiveGold > 0 ? total + passiveGold : null,
-    passiveEfficiency: passiveGold > 0 ? ratio(total + passiveGold) : null,
-  };
+  return html`<${PickerDialog} title="Item hinzufügen" query=${query} onQuery=${setQuery} onEnter=${chooseFirst} onClose=${onClose}
+    placeholder="Item oder Kategorie suchen, Enter wählt das erste">
+    ${matches.map(({ item }) => html`<button type="button" key=${item.id} disabled=${!allowed.has(item.id)}
+      onClick=${() => choose(item)} data-tip=${`${item.name} (${item.gold.total} Gold)`}>
+      <${Img} src=${item.icon} size=${40} /><span>${item.name}</span>
+    </button>`)}
+  <//>`;
 }
 
 const goldText = (value) => number(Math.round(value));
@@ -593,7 +426,7 @@ const percentText = (ratio, digits = 1) => `${(ratio * 100).toLocaleString('de-D
  * Alle Icons lassen sich in den Build-Rechner ziehen (`dragProps` aus {@link ItemsView}).
  */
 function RecipeNode({ item, data, root, dragProps, depth = 0 }) {
-  const advancedTips = useStore((s) => Boolean(s.prefs.advancedTips));
+  const advancedTips = useAdvancedTips();
   const children = depth < 4 ? item.from.map((id) => data.itemById.get(id)).filter((i) => i && (!item.rift || i.rift)) : [];
   const details = ` – ${goldText(item.gold.total)} Gold${children.length ? ` (Kombination ${goldText(item.gold.base)})` : ''}`;
   const stats = item.stats.map((s) => `${s.value} ${statName(data.statNames, s).short}`).join(', ');
@@ -613,7 +446,7 @@ function RecipeNode({ item, data, root, dragProps, depth = 0 }) {
 /** Block „Baut aus“: Baum, Goldwert der Stats und Goldeffizienz. */
 function RecipeCard({ item, data, from, dragProps }) {
   // Herleitung des Goldwerts nur bei „Show Advanced Tooltips“ (Nutzerwunsch).
-  const advancedTips = useStore((s) => Boolean(s.prefs.advancedTips));
+  const advancedTips = useAdvancedTips();
   const value = useMemo(() => goldValueOf(data, item), [data, item]);
   const rated = value.rows.filter((r) => r.gold !== null);
   const unrated = value.rows.filter((r) => r.gold === null);

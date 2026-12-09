@@ -40,6 +40,33 @@ class SkillPathTest {
         assertEquals(List.of(R, Q, E, Q, W, Q, Q, E, Q), SkillPath.firstLevels(List.of(R, Q, E, Q, W, Q), QEW).subList(0, 9));
     }
 
+    @SafeVarargs
+    private static StatRanking<List<AbilitySlot>> ranking(List<AbilitySlot>... keys) {
+        return StatRanking.of(java.util.Arrays.stream(keys).map(k -> new StatLine<>(k, 1000, 500, 0.5)).toList(), 100);
+    }
+
+    @Test
+    void bestPrefersTheMeasuredFullPath() {
+        List<AbilitySlot> full = List.of(Q, E, W, Q, Q, R, Q, E, Q, E, R, E, E, W, W);
+        SkillPath.Choice choice = SkillPath.best(ranking(QEW), ranking(full), ranking(List.of(W, Q, E, Q, Q, R)));
+        assertEquals(full, choice.levels().subList(0, 15));
+        assertEquals(15, choice.measured());
+    }
+
+    @Test
+    void bestFallsBackToTheFirstSkillPoints() {
+        SkillPath.Choice choice = SkillPath.best(ranking(QEW), ranking(), ranking(List.of(Q, E, W, Q, Q, R)));
+        assertEquals(SkillPath.firstLevels(List.of(Q, E, W, Q, Q, R), QEW), choice.levels());
+        assertEquals(6, choice.measured());
+    }
+
+    @Test
+    void bestNeedsAMaxOrder() {
+        SkillPath.Choice choice = SkillPath.best(ranking(), ranking(), ranking(List.of(Q, E, W, Q, Q, R)));
+        assertTrue(choice.levels().isEmpty());
+        assertEquals(0, choice.measured());
+    }
+
     @Test
     void missingDataGivesNoPath() {
         assertTrue(SkillPath.firstLevels(List.of(), QEW).isEmpty());

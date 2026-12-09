@@ -18,7 +18,7 @@ class RoleOrderTest {
     void teamWithAllFixedRolesIsOrderedTopToSupport() {
         List<Slot> team = List.of(new Slot(1, Role.UTILITY), new Slot(2, Role.TOP), new Slot(3, Role.MIDDLE),
                 new Slot(4, Role.BOTTOM), new Slot(5, Role.JUNGLE));
-        List<Slot> sorted = RoleOrder.sort(team);
+        List<Slot> sorted = RoleOrder.sort(team, java.util.Map.of());
         assertEquals(List.of(2, 5, 3, 4, 1), champions(sorted));
         assertEquals(Role.UTILITY, sorted.get(4).forcedRole(), "Rollen bleiben unverändert");
     }
@@ -27,11 +27,11 @@ class RoleOrderTest {
     void teamWithMissingOrDoubleRolesKeepsItsStoredOrder() {
         List<Slot> partial = List.of(new Slot(10, null), new Slot(11, Role.UTILITY), new Slot(12, null), new Slot(13, Role.TOP),
                 new Slot(14, Role.BOTTOM));
-        assertEquals(List.of(10, 11, 12, 13, 14), champions(RoleOrder.sort(partial)), "Keine Vorhersage, nichts umsortiert");
+        assertEquals(List.of(10, 11, 12, 13, 14), champions(RoleOrder.sort(partial, java.util.Map.of())), "Keine Vorhersage, nichts umsortiert");
 
         List<Slot> doubled = List.of(new Slot(1, Role.TOP), new Slot(2, Role.TOP), new Slot(3, Role.MIDDLE),
                 new Slot(4, Role.BOTTOM), new Slot(5, Role.JUNGLE));
-        assertEquals(List.of(1, 2, 3, 4, 5), champions(RoleOrder.sort(doubled)));
+        assertEquals(List.of(1, 2, 3, 4, 5), champions(RoleOrder.sort(doubled, java.util.Map.of())));
     }
 
     @Test

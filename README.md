@@ -100,7 +100,7 @@ export RIFTLENS_JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
 ```
 
 Browser (Linux Dev): Das Script startet RiftLens ohne eingebautes App-Fenster (`--no-window`) und öffnet die URL
-automatisch im Browser (bevorzugt `BROWSER`, sonst Firefox).
+automatisch im Browser (bevorzugt `BROWSER`, sonst Chromium/Chrome als App-Fenster, dann Firefox, zuletzt `xdg-open`).
 
 ## Weitere Details
 

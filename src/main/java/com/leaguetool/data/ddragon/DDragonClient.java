@@ -13,8 +13,6 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
-import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 /**
  * Client für Riots Data Dragon (statische Spieldaten). Patch-Dateien sind unveränderlich und werden
@@ -26,7 +24,12 @@ public final class DDragonClient {
 
     private static final Duration VERSIONS_MAX_AGE = Duration.ofHours(6);
     private static final String VERSIONS_KEY = "ddragon/versions.json";
-    private static final Pattern SAFE_ID = Pattern.compile("[A-Za-z0-9_]+");
+    private static final String CHAMPIONS = "champion.json";
+    private static final String ITEMS = "item.json";
+    private static final String RUNES = "runesReforged.json";
+    private static final String SPELLS = "summoner.json";
+    /** Übersichtsdaten, die ein Patch für den Start braucht. */
+    private static final List<String> OVERVIEW_FILES = List.of(CHAMPIONS, ITEMS, RUNES, SPELLS);
 
     private final HttpFetcher http;
     private final FileCache cache;
@@ -108,8 +111,7 @@ public final class DDragonClient {
 
     /** {@code true}, wenn die Übersichtsdaten (Champions, Items, Runen, Spells) dieses Patches lokal vorliegen. */
     public boolean isCached(String patch) {
-        return Stream.of("champion.json", "item.json", "runesReforged.json", "summoner.json")
-                .allMatch(f -> cache.contains(patch, dataKey(f)));
+        return OVERVIEW_FILES.stream().allMatch(f -> cache.contains(patch, dataKey(f)));
     }
 
     /** Patches, deren Übersichtsdaten vollständig im Cache liegen (neueste zuerst). */
@@ -118,27 +120,35 @@ public final class DDragonClient {
     }
 
     public List<Champion> champions(String patch) throws IOException {
-        return patchFile(patch, "champion.json", json -> nonEmpty(parser.parseChampions(json), "champion.json"));
+        return overviewFile(patch, CHAMPIONS, parser::parseChampions);
     }
 
     public ChampionDetail championDetail(String patch, String championId) throws IOException {
-        if (!SAFE_ID.matcher(championId).matches()) {
-            throw new IllegalArgumentException("Ungültige Champion-ID: " + championId);
-        }
+        Champion.requireValidId(championId);
         return patchFile(patch, "champion/" + championId + ".json", parser::parseChampionDetail);
     }
 
     public List<Item> items(String patch) throws IOException {
-        return patchFile(patch, "item.json", json -> nonEmpty(parser.parseItems(json), "item.json"));
+        return overviewFile(patch, ITEMS, parser::parseItems);
     }
 
     public List<RuneTree> runeTrees(String patch) throws IOException {
-        return patchFile(patch, "runesReforged.json",
-                json -> nonEmpty(parser.parseRuneTrees(json), "runesReforged.json"));
+        return overviewFile(patch, RUNES, parser::parseRuneTrees);
     }
 
     public List<SummonerSpell> summonerSpells(String patch) throws IOException {
-        return patchFile(patch, "summoner.json", json -> nonEmpty(parser.parseSummonerSpells(json), "summoner.json"));
+        return overviewFile(patch, SPELLS, parser::parseSummonerSpells);
+    }
+
+    /** Übersichtsdatei eines Patches; eine leere Liste gilt als unbrauchbar (wird weder gecacht noch verwendet). */
+    private <T> List<T> overviewFile(String patch, String file, JsonParser<List<T>> parse) throws IOException {
+        return patchFile(patch, file, json -> {
+            List<T> list = parse.parse(json);
+            if (list.isEmpty()) {
+                throw new IOException(file + " enthält keine Daten");
+            }
+            return list;
+        });
     }
 
     /**
@@ -162,13 +172,6 @@ public final class DDragonClient {
         T result = parse.parse(fresh);
         cache.writeText(patch, key, fresh);
         return result;
-    }
-
-    private static <T> List<T> nonEmpty(List<T> list, String file) throws IOException {
-        if (list.isEmpty()) {
-            throw new IOException(file + " enthält keine Daten");
-        }
-        return list;
     }
 
     @FunctionalInterface

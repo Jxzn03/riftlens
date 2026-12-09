@@ -3,6 +3,7 @@ package com.leaguetool.data.wiki;
 import com.leaguetool.model.AbilitySlot;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -163,21 +164,15 @@ public record WikiChampionData(
 
     /** String, Liste oder Map (Werte in Reihenfolge) → Liste nicht leerer Strings. */
     private static List<String> strings(Object value) {
+        Collection<?> values = value instanceof List<?> list ? list
+                : value instanceof Map<?, ?> m ? m.values()
+                : value == null ? List.of() : List.of(value);
         List<String> out = new ArrayList<>();
-        if (value instanceof List<?> list) {
-            for (Object o : list) {
-                if (o != null && !string(o).isBlank()) {
-                    out.add(string(o));
-                }
+        for (Object o : values) {
+            String s = string(o);
+            if (!s.isBlank()) {
+                out.add(s);
             }
-        } else if (value instanceof Map<?, ?> m) {
-            for (Object o : m.values()) {
-                if (o != null && !string(o).isBlank()) {
-                    out.add(string(o));
-                }
-            }
-        } else if (value != null && !string(value).isBlank()) {
-            out.add(string(value));
         }
         return out;
     }

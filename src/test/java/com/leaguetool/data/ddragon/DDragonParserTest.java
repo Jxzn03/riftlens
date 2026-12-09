@@ -126,10 +126,10 @@ class DDragonParserTest {
         RuneTree precision = trees.get(0);
         assertEquals(8000, precision.id());
         assertEquals(4, precision.slots().size());
-        assertTrue(precision.keystones().stream().anyMatch(r -> r.id() == 8010 && r.name().equals("Conqueror")));
-        assertTrue(precision.keystones().stream().allMatch(r -> r.isKeystone() && r.treeId() == 8000));
+        assertTrue(precision.slots().get(0).stream().anyMatch(r -> r.id() == 8010 && r.name().equals("Conqueror")));
+        assertTrue(precision.slots().get(0).stream().allMatch(r -> r.isKeystone() && r.treeId() == 8000));
         assertTrue(precision.slots().get(1).stream().noneMatch(r -> r.isKeystone()));
-        assertFalse(precision.keystones().get(0).icon().isBlank());
+        assertFalse(precision.slots().get(0).get(0).icon().isBlank());
     }
 
     @Test

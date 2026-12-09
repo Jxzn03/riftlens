@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class DraftAnalyzerTest {
 
     private static final double AVERAGE = 0.52;
-    private static final Config CONFIG = new Config(false, 1000);
+    private static final Config CONFIG = new Config(false, 1000, 0, 0);
     private static final int A = 1;
     private static final int B = 2;
     private static final int E = 9;
@@ -115,7 +115,7 @@ class DraftAnalyzerTest {
     @Test
     void championsWithoutGamesAreNeverSuggested() {
         base.put(A_MID, stat(0.40, 5_000));
-        List<Pick> picks = new DraftAnalyzer(dataset(), new Config(false, 0)).suggestions(Map.of(), Map.of(), Set.of())
+        List<Pick> picks = new DraftAnalyzer(dataset(), new Config(false, 0, 0, 0)).suggestions(Map.of(), Map.of(), Set.of())
                 .stream().map(Suggestion::pick).toList();
         assertEquals(List.of(A_MID), picks, "A hat nur auf Mid Spiele");
     }
@@ -149,7 +149,7 @@ class DraftAnalyzerTest {
         assertFalse(commonPicks.contains(B_MID), "Off-Role-Pick ausgefiltert");
         assertEquals(A_MID, commonPicks.get(0));
 
-        List<Pick> allPicks = new DraftAnalyzer(dataset(), new Config(false, 0))
+        List<Pick> allPicks = new DraftAnalyzer(dataset(), new Config(false, 0, 0, 0))
                 .suggestions(Map.of(Role.TOP, E), Map.of(), Set.of()).stream().map(Suggestion::pick).toList();
         assertTrue(allPicks.contains(B_MID), "Bisheriges Verhalten zeigt ihn");
     }
@@ -274,7 +274,7 @@ class DraftAnalyzerTest {
     @Test
     void ignoringChampionWinRatesKeepsOnlyPairs() {
         base.put(A_MID, stat(0.60, 50_000));
-        Result result = new DraftAnalyzer(dataset(), new Config(true, 0)).analyze(Map.of(Role.MIDDLE, A), Map.of());
+        Result result = new DraftAnalyzer(dataset(), new Config(true, 0, 0, 0)).analyze(Map.of(Role.MIDDLE, A), Map.of());
         assertTrue(result.champions().isEmpty());
         assertEquals(0.5, result.winRate(), 1e-9);
     }
@@ -366,7 +366,7 @@ class DraftAnalyzerTest {
             DraftDataset data = randomDataset(ownPatch);
             Map<Role, Integer> team = Map.of(Role.TOP, 1, Role.JUNGLE, 2, Role.MIDDLE, 3);
             Map<Role, Integer> enemy = Map.of(Role.TOP, 4, Role.JUNGLE, 5, Role.MIDDLE, 6, Role.BOTTOM, 7);
-            for (Config config : List.of(new Config(false, 1), new Config(true, 1),
+            for (Config config : List.of(new Config(false, 1, 0, 0), new Config(true, 1, 0, 0),
                     new Config(false, 0, DraftAnalyzer.COMMON_MIN_PICK_RATE, DraftAnalyzer.COMMON_MIN_LANE_SHARE))) {
                 assertSuggestionsMatchFreshAnalyses(data, config, team, enemy);
                 assertSuggestionsMatchFreshAnalyses(data, config, enemy, team);

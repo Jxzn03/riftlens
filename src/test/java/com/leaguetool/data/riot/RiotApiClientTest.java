@@ -44,30 +44,28 @@ class RiotApiClientTest {
                         "{\"tier\":\"GRANDMASTER\",\"queue\":\"RANKED_SOLO_5x5\",\"entries\":[]}")
                 .respond(EUW + "/lol/league/v4/masterleagues/by-queue/RANKED_SOLO_5x5",
                         "{\"tier\":\"MASTER\",\"queue\":\"RANKED_SOLO_5x5\",\"entries\":[]}")
-                .respond(EUW + "/lol/summoner/v4/summoners/test-summoner-03", "{\"puuid\":\"p-3\",\"summonerLevel\":500}")
                 .respond(EUROPE + "/riot/account/v1/accounts/by-riot-id/Tester/EUW",
                         "{\"puuid\":\"p-acc\",\"gameName\":\"Tester\",\"tagLine\":\"EUW\"}")
                 .respond(EUROPE + "/lol/match/v5/matches/by-puuid/p-1/ids?queue=420&start=0&count=20",
                         "[\"EUW1_1\",\"EUW1_2\"]")
-                .respond(EUROPE + "/lol/match/v5/matches/by-puuid/p-1/ids?queue=420&start=20&count=5&startTime=1700000000",
+                .respond(EUROPE + "/lol/match/v5/matches/by-puuid/p-1/ids?queue=420&start=20&count=5",
                         "[]")
                 .respond(EUROPE + "/lol/match/v5/matches/EUW1_7000000001", Fixtures.read("riot/match-ok.json"))
                 .respond(EUW + "/lol/status/v4/platform-data", Fixtures.read("riot/platform-status.json"));
 
         RiotApiClient c = client();
         assertEquals(Platform.EUW1, c.platform());
-        assertEquals(3, c.apexLeague(RiotApi.RANKED_SOLO_QUEUE, Tier.CHALLENGER).size());
-        assertTrue(c.apexLeague(RiotApi.RANKED_SOLO_QUEUE, Tier.GRANDMASTER).isEmpty());
-        assertTrue(c.apexLeague(RiotApi.RANKED_SOLO_QUEUE, Tier.MASTER).isEmpty());
-        assertEquals("p-3", c.puuidBySummonerId("test-summoner-03"));
+        assertEquals(3, c.apexLeague(RiotApiClient.RANKED_SOLO_QUEUE, Tier.CHALLENGER).size());
+        assertTrue(c.apexLeague(RiotApiClient.RANKED_SOLO_QUEUE, Tier.GRANDMASTER).isEmpty());
+        assertTrue(c.apexLeague(RiotApiClient.RANKED_SOLO_QUEUE, Tier.MASTER).isEmpty());
         assertEquals(new RiotAccount("p-acc", "Tester", "EUW"), c.accountByRiotId("Tester", "EUW"));
-        assertEquals(List.of("EUW1_1", "EUW1_2"), c.matchIdsByPuuid("p-1", 420, 0, 20, null));
-        assertTrue(c.matchIdsByPuuid("p-1", 420, 20, 5, 1_700_000_000L).isEmpty());
+        assertEquals(List.of("EUW1_1", "EUW1_2"), c.matchIdsByPuuid("p-1", 420, 0, 20));
+        assertTrue(c.matchIdsByPuuid("p-1", 420, 20, 5).isEmpty());
         JsonNode match = c.match("EUW1_7000000001");
         assertEquals("16.22.712.5432", match.path("info").path("gameVersion").asText());
         assertEquals("EUW1", c.platformStatus().path("id").asText());
 
-        assertEquals(9, http.requests().size());
+        assertEquals(8, http.requests().size());
         for (ScriptedFetcher.Request r : http.requests()) {
             assertEquals(KEY, r.headers().get("X-Riot-Token"), r.url());
             assertFalse(r.url().contains(KEY));
@@ -107,25 +105,22 @@ class RiotApiClientTest {
     void parsesLeagueEntriesWithAndWithoutPuuid() throws Exception {
         http.respond(EUW + "/lol/league/v4/entries/by-puuid/test-puuid-g01", Fixtures.read("riot/league-entries.json"));
         List<LeagueEntry> entries = client().leagueEntriesByPuuid("test-puuid-g01");
-        assertEquals(new LeagueEntry("test-puuid-g01", "test-summoner-g01", "RANKED_SOLO_5x5", Tier.GOLD, "II", 41, 31, 29),
+        assertEquals(new LeagueEntry("test-puuid-g01", "RANKED_SOLO_5x5", Tier.GOLD, "II", 41, 31, 29),
                 entries.get(0));
         assertEquals("test-puuid-g02", entries.get(1).puuid());
-        assertNull(entries.get(1).summonerId());
         assertNull(entries.get(2).puuid());
-        assertEquals("test-summoner-g03", entries.get(2).summonerId());
     }
 
     @Test
     void parsesApexLeagueSortedByLeaguePoints() throws Exception {
         http.respond(EUW + "/lol/league/v4/challengerleagues/by-queue/RANKED_SOLO_5x5",
                 Fixtures.read("riot/challenger-league.json"));
-        List<LeagueEntry> entries = client().apexLeague(RiotApi.RANKED_SOLO_QUEUE, Tier.CHALLENGER);
+        List<LeagueEntry> entries = client().apexLeague(RiotApiClient.RANKED_SOLO_QUEUE, Tier.CHALLENGER);
         assertEquals(List.of(1650, 1200, 900), entries.stream().map(LeagueEntry::leaguePoints).toList());
         LeagueEntry top = entries.get(0);
-        assertEquals(new LeagueEntry("test-puuid-c02", "test-summoner-02", "RANKED_SOLO_5x5", Tier.CHALLENGER, "I",
+        assertEquals(new LeagueEntry("test-puuid-c02", "RANKED_SOLO_5x5", Tier.CHALLENGER, "I",
                 1650, 202, 152), top);
         assertNull(entries.get(2).puuid());
-        assertEquals("test-summoner-03", entries.get(2).summonerId());
     }
 
     @Test
@@ -230,8 +225,8 @@ class RiotApiClientTest {
         assertTrue(notFound.getMessage().contains("nicht gefunden"), notFound.getMessage());
         assertTrue(notFound.getMessage().contains("/lol/match/v5/matches/EUW1_404"), notFound.getMessage());
 
-        http.respond(EUW + "/lol/summoner/v4/summoners/x", ScriptedFetcher.status(400));
-        assertEquals(400, assertThrows(RiotApiException.class, () -> client().puuidBySummonerId("x")).status());
+        http.respond(EUW + "/lol/summoner/v4/summoners/by-puuid/x", ScriptedFetcher.status(400));
+        assertEquals(400, assertThrows(RiotApiException.class, () -> client().summonerByPuuid("x")).status());
     }
 
     @Test
@@ -260,10 +255,10 @@ class RiotApiClientTest {
     @Test
     void validatesArguments() {
         RiotApiClient c = client();
-        assertThrows(IllegalArgumentException.class, () -> c.apexLeague(RiotApi.RANKED_SOLO_QUEUE, Tier.GOLD));
-        assertThrows(IllegalArgumentException.class, () -> c.matchIdsByPuuid("p", 420, 0, 0, null));
-        assertThrows(IllegalArgumentException.class, () -> c.matchIdsByPuuid("p", 420, 0, 101, null));
-        assertThrows(IllegalArgumentException.class, () -> c.matchIdsByPuuid("p", 420, -1, 20, null));
+        assertThrows(IllegalArgumentException.class, () -> c.apexLeague(RiotApiClient.RANKED_SOLO_QUEUE, Tier.GOLD));
+        assertThrows(IllegalArgumentException.class, () -> c.matchIdsByPuuid("p", 420, 0, 0));
+        assertThrows(IllegalArgumentException.class, () -> c.matchIdsByPuuid("p", 420, 0, 101));
+        assertThrows(IllegalArgumentException.class, () -> c.matchIdsByPuuid("p", 420, -1, 20));
         assertThrows(IllegalArgumentException.class, () -> c.recentMatchIds("p", 0, 0));
         assertThrows(IllegalArgumentException.class, () -> c.recentMatchIds("p", 0, 101));
         assertThrows(IllegalArgumentException.class, () -> c.recentMatchIds("p", -1, 20));

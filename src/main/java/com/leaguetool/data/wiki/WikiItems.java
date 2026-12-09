@@ -18,10 +18,6 @@ public final class WikiItems {
      * @param cooldown Abklingzeit in Sekunden als Text (z. B. {@code "1.5"}, {@code "198 to 99"}), leer ohne
      */
     public record Passive(String name, List<String> lines, String cooldown) {
-
-        public Passive(String name, List<String> lines) {
-            this(name, lines, "");
-        }
     }
 
     /** Abklingzeit im Beschreibungstext, z. B. „(1.5 second cooldown“ oder „40-second cooldown“. */
@@ -30,10 +26,6 @@ public final class WikiItems {
 
     /** Item mit seinen Passiven und Aktiven (gleich aufgebaut, nur Passiven zählen für den Build-Rechner). */
     public record Entry(int id, String name, List<Passive> passives, List<Passive> actives) {
-
-        public Entry(int id, String name, List<Passive> passives) {
-            this(id, name, passives, List.of());
-        }
     }
 
     private static final String REFERENCE = "=>";

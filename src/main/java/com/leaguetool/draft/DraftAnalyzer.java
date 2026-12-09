@@ -38,11 +38,6 @@ public final class DraftAnalyzer {
      * @param minLaneShare           Mindestanteil der Spiele des Champions auf dieser Rolle (0..1, 0 = aus)
      */
     public record Config(boolean ignoreChampionWinRates, int minGames, double minPickRate, double minLaneShare) {
-
-        /** Ohne Filter nach Pickrate und Rollenanteil (bisheriges Verhalten, „Seltene Picks zeigen“). */
-        public Config(boolean ignoreChampionWinRates, int minGames) {
-            this(ignoreChampionWinRates, minGames, 0, 0);
-        }
     }
 
     public record ChampionResult(Pick pick, double rating, Stat stats) {
@@ -211,12 +206,7 @@ public final class DraftAnalyzer {
     }
 
     private ChampionResult champion(Pick pick) {
-        ChampionResult cached = championCache.get(pick);
-        if (cached == null) {
-            cached = computeChampion(pick);
-            championCache.put(pick, cached);
-        }
-        return cached;
+        return championCache.computeIfAbsent(pick, this::computeChampion);
     }
 
     private ChampionResult computeChampion(Pick pick) {
@@ -242,12 +232,7 @@ public final class DraftAnalyzer {
     }
 
     private double baseRating(Pick pick) {
-        Double cached = baseRatings.get(pick);
-        if (cached == null) {
-            cached = rating(data.full(pick).winRate(data.fullAverage()));
-            baseRatings.put(pick, cached);
-        }
-        return cached;
+        return baseRatings.computeIfAbsent(pick, p -> rating(data.full(p).winRate(data.fullAverage())));
     }
 
     private List<PairResult> duos(List<Pick> picks) {
@@ -261,13 +246,7 @@ public final class DraftAnalyzer {
     }
 
     private PairResult duo(Pick a, Pick b) {
-        PairKey key = new PairKey(a, b);
-        PairResult cached = duoCache.get(key);
-        if (cached == null) {
-            cached = computeDuo(a, b);
-            duoCache.put(key, cached);
-        }
-        return cached;
+        return duoCache.computeIfAbsent(new PairKey(a, b), key -> computeDuo(a, b));
     }
 
     private PairResult computeDuo(Pick a, Pick b) {
@@ -289,13 +268,7 @@ public final class DraftAnalyzer {
     }
 
     private PairResult matchup(Pick a, Pick b) {
-        PairKey key = new PairKey(a, b);
-        PairResult cached = matchupCache.get(key);
-        if (cached == null) {
-            cached = computeMatchup(a, b);
-            matchupCache.put(key, cached);
-        }
-        return cached;
+        return matchupCache.computeIfAbsent(new PairKey(a, b), key -> computeMatchup(a, b));
     }
 
     /** Beide Quellen meinen dasselbe Spiel: Ein Sieg von {@code b} gegen {@code a} ist eine Niederlage von {@code a}. */

@@ -1,0 +1,45 @@
+{
+  "abilities" : {
+    "Q" : [ {
+      "name" : "Fähigkeit Q",
+      "facts" : "Abklingzeit: 7 · Kosten: 55 Mana · Reichweite: 900 · Zauberzeit: 0.25 · Schadensart: Magic",
+      "ranks" : 3,
+      "levelings" : [ {
+        "label" : "Schaden",
+        "values" : [ "40", "65", "90" ],
+        "ratios" : "+ 50 % AP, + 10 / 20 % bonus AD",
+        "previews" : [ "130.1", "185.4", "210.4" ],
+        "complete" : true
+      } ]
+    } ],
+    "W" : [ {
+      "name" : "Fähigkeit W",
+      "facts" : "Abklingzeit: 7 · Kosten: 55 Mana · Reichweite: 900 · Zauberzeit: 0.25 · Schadensart: Magic",
+      "ranks" : 1,
+      "levelings" : [ {
+        "label" : "Unbekannt",
+        "values" : [ "10" ],
+        "ratios" : "+ 5 % of target's soul",
+        "previews" : [ "10.0" ],
+        "complete" : false
+      } ]
+    } ],
+    "E" : [ {
+      "name" : "Fähigkeit E",
+      "facts" : "Abklingzeit: 7 · Kosten: 55 Mana · Reichweite: 900 · Zauberzeit: 0.25 · Schadensart: Magic",
+      "ranks" : 0,
+      "levelings" : [ {
+        "label" : "Nur Text",
+        "text" : "siehe Beschreibung"
+      } ]
+    } ]
+  },
+  "haste" : {
+    "P" : 80.612832,
+    "Q" : 120.612832,
+    "W" : 100.612832,
+    "E" : 100.612832,
+    "R" : 100.612832
+  },
+  "staticCooldowns" : [ "W" ]
+}

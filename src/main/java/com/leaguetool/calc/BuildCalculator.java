@@ -3,7 +3,7 @@ package com.leaguetool.calc;
 import com.leaguetool.model.Item;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -13,6 +13,9 @@ public final class BuildCalculator {
 
     /** Maximale Anzahl Items in einem Build: 6 Inventarplätze ohne Trinket, beim ADC dazu der Boots-Platz. */
     public static final int MAX_ITEMS = 7;
+
+    private record PassiveKey(String passive, StatType type) {
+    }
 
     private BuildCalculator() {
     }
@@ -34,13 +37,13 @@ public final class BuildCalculator {
         StatBlock stats = StatBlock.EMPTY;
         int gold = 0;
         List<String> unparsed = new ArrayList<>();
-        Map<String, ItemPassive> strongest = new HashMap<>();
+        Map<PassiveKey, ItemPassive> strongest = new LinkedHashMap<>();
         for (Item item : items) {
             Objects.requireNonNull(item, "item");
             ParsedItemStats parsed = ItemStatParser.parse(item);
             stats = stats.plus(parsed.stats());
             for (ItemPassive passive : ItemPassives.of(item.id())) {
-                strongest.merge(passive.passive() + "|" + passive.type(), passive,
+                strongest.merge(new PassiveKey(passive.passive(), passive.type()), passive,
                         (a, b) -> a.value() >= b.value() ? a : b);
             }
             gold += item.gold().total();

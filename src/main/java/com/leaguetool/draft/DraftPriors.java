@@ -23,6 +23,10 @@ public final class DraftPriors {
 
     public enum Kind { MATCHUP, DUO }
 
+    /** Abweichung einer Stichprobe von der Erwartung und ihr Zufallsrauschen, in Rating-Punkten bzw. Punkten². */
+    record Observation(double deviation, double noise) {
+    }
+
     /** Streuung in Rating-Punkten, {@code samples} Paarungen der Schätzung aus den geladenen Daten. */
     public record Spread(double rating, int samples) {
     }
@@ -134,7 +138,7 @@ public final class DraftPriors {
         double average = data.fullAverage();
         // Beobachtungen je Platz, in der Reihenfolge der Quell-Maps (bestimmt die Summierreihenfolge in pooled).
         @SuppressWarnings("unchecked")
-        List<double[]>[] pairs = new List[PAIR_SLOTS];
+        List<Observation>[] pairs = new List[PAIR_SLOTS];
         collect(data, data.matchups(), Kind.MATCHUP, pairs);
         collect(data, data.synergies(), Kind.DUO, pairs);
         double[] pairSpreads = DEFAULT_PAIR_SPREADS.clone();
@@ -144,7 +148,7 @@ public final class DraftPriors {
             }
         }
 
-        Map<Role, List<double[]>> champions = new EnumMap<>(Role.class);
+        Map<Role, List<Observation>> champions = new EnumMap<>(Role.class);
         double averageRating = DraftAnalyzer.rating(average);
         data.fullStats().forEach((pick, stat) -> {
             if (stat.games() >= MIN_CHAMPION_GAMES_FOR_ESTIMATE) {
@@ -181,7 +185,7 @@ public final class DraftPriors {
         }
         double patchAverage = DraftAnalyzer.rating(data.selectedAverage());
         double olderAverage = DraftAnalyzer.rating(olderWins / olderGames);
-        List<double[]> observations = new ArrayList<>();
+        List<Observation> observations = new ArrayList<>();
         selected.forEach((pick, patch) -> {
             Stat all = full.get(pick);
             if (all == null || patch.games() < MIN_PATCH_GAMES_FOR_ESTIMATE) {
@@ -195,13 +199,13 @@ public final class DraftPriors {
             double deviation = (DraftAnalyzer.rating(patch.wins() / patch.games()) - patchAverage)
                     - (DraftAnalyzer.rating(wins / games) - olderAverage);
             double noise = (1 / (patch.games() * 0.25) + 1 / (games * 0.25)) / (LOGIT_PER_RATING * LOGIT_PER_RATING);
-            observations.add(new double[]{deviation, noise});
+            observations.add(new Observation(deviation, noise));
         });
         return pooled(observations, DEFAULT_PATCH_DRIFT, DEFAULT_PATCH_WEIGHT);
     }
 
     private static void collect(DraftDataset data, Map<Pick, Map<Pick, Stat>> source, Kind kind,
-                                List<double[]>[] target) {
+                                List<Observation>[] target) {
         double averageRating = DraftAnalyzer.rating(data.fullAverage());
         source.forEach((pick, others) -> {
             Stat own = data.full(pick);
@@ -235,35 +239,34 @@ public final class DraftPriors {
         return a.champion() != b.champion() ? a.champion() < b.champion() : a.role().ordinal() < b.role().ordinal();
     }
 
-    /** Abweichung von der Erwartung und ihr Zufallsrauschen, beides in Rating-Punkten². */
-    private static double[] observation(double winRate, double games, double expectedRating) {
+    private static Observation observation(double winRate, double games, double expectedRating) {
         double p = DraftAnalyzer.winRate(expectedRating);
         double deviation = DraftAnalyzer.rating(winRate) - expectedRating;
         double noise = 1 / (games * p * (1 - p)) / (LOGIT_PER_RATING * LOGIT_PER_RATING);
-        return new double[]{deviation, noise};
+        return new Observation(deviation, noise);
     }
 
     /**
      * DerSimonian-Laird-Schätzung der echten Streuung, verrechnet mit dem Standardwert, der wie
      * {@code defaultWeight} Paarungen zählt.
      */
-    static Spread pooled(List<double[]> observations, double defaultSpread, int defaultWeight) {
+    static Spread pooled(List<Observation> observations, double defaultSpread, int defaultWeight) {
         int k = observations.size();
         double variance = defaultSpread * defaultSpread;
         if (k >= 2) {
             double sumW = 0;
             double sumWx = 0;
             double sumW2 = 0;
-            for (double[] o : observations) {
-                double w = 1 / o[1];
+            for (Observation o : observations) {
+                double w = 1 / o.noise();
                 sumW += w;
-                sumWx += w * o[0];
+                sumWx += w * o.deviation();
                 sumW2 += w * w;
             }
             double mean = sumWx / sumW;
             double q = 0;
-            for (double[] o : observations) {
-                q += (o[0] - mean) * (o[0] - mean) / o[1];
+            for (Observation o : observations) {
+                q += (o.deviation() - mean) * (o.deviation() - mean) / o.noise();
             }
             double estimate = Math.max(0, (q - (k - 1)) / (sumW - sumW2 / sumW));
             variance = (k * estimate + defaultWeight * variance) / (k + defaultWeight);

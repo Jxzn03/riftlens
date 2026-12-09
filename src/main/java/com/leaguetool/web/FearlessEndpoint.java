@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.leaguetool.data.GameData;
 import com.leaguetool.draft.DraftArchive;
 import com.leaguetool.draft.DraftArchive.Draft;
+import com.leaguetool.draft.FearlessArchive;
 import com.leaguetool.draft.FearlessSeries;
 import com.leaguetool.draft.FearlessSeries.Format;
 import com.leaguetool.draft.FearlessSeries.Game;
@@ -11,16 +12,15 @@ import com.leaguetool.draft.FearlessSeries.Result;
 import com.leaguetool.draft.FearlessStore;
 import com.leaguetool.draft.RoleOrder;
 import com.leaguetool.draft.RolePredictor.Slot;
+import com.leaguetool.draft.Trash;
 import com.leaguetool.model.Role;
+import com.leaguetool.util.Json;
 
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Fearless-Serien (Hard Fearless) für den Draft-Tab:
@@ -47,86 +47,122 @@ import java.util.Set;
 final class FearlessEndpoint {
 
     private final WebContext ctx;
+    private final FearlessArchive archive;
     private final FearlessStore store;
     private final DraftArchive drafts;
 
-    /** @param drafts das Draft-Archiv (dieselbe Instanz wie in {@link DraftArchiveEndpoint}, sonst veraltet sein Speicherstand) */
-    FearlessEndpoint(WebContext ctx, DraftArchive drafts) {
+    FearlessEndpoint(WebContext ctx, FearlessArchive archive, DraftArchive drafts) {
         this.ctx = ctx;
+        this.archive = archive;
+        this.store = archive.series();
         this.drafts = drafts;
-        this.store = new FearlessStore(ctx.settings().fearlessFile());
     }
 
     Object handle(String method, List<String> path, JsonNode body) throws IOException {
-        backfillArchive();
-        String sub = path.size() > 1 ? path.get(1) : "";
-        if (path.size() == 3 && "POST".equals(method) && sub.matches(Input.ID_PATTERN) && "game".equals(path.get(2))) {
-            return addDraftTo(sub, body);
-        }
-        if (path.size() == 3) {
-            return trashAction(method, sub, path.get(2));
-        }
-        if (path.size() == 4 && sub.matches(Input.ID_PATTERN) && "game".equals(path.get(2))) {
-            int number = Input.intValue(path.get(3), 404, "Unbekannter Endpunkt");
-            if ("DELETE".equals(method)) {
-                return removeGame(sub, number);
-            }
-            if ("PUT".equals(method)) {
-                if (body.has("result")) {
-                    return updateGameResult(sub, number, body);
-                }
-                return body.path("replace").asBoolean(false) ? replaceGame(sub, number, body) : updateGameRoles(sub, number, body);
-            }
-        }
-        if (path.size() > 3) {
-            throw new ApiException(404, "Unbekannter Endpunkt");
-        }
-        if ("DELETE".equals(method) && "trash".equals(sub)) {
-            store.emptyTrash();
-            return state();
-        }
+        archive.backfill();
+        return switch (path.size()) {
+            case 1 -> allSeries(method, body);
+            case 2 -> oneSegment(method, path.get(1), body);
+            case 3 -> twoSegments(method, path.get(1), path.get(2), body);
+            case 4 -> oneGame(method, path.get(1), path.get(2), path.get(3), body);
+            default -> throw unknown();
+        };
+    }
+
+    /** {@code /api/fearless} */
+    private Object allSeries(String method, JsonNode body) throws IOException {
+        return switch (method) {
+            case "GET" -> state();
+            case "POST" -> start(body);
+            default -> throw unknown();
+        };
+    }
+
+    /** {@code /api/fearless/game|end|trash|<id>} */
+    private Object oneSegment(String method, String sub, JsonNode body) throws IOException {
         return switch (method + " " + sub) {
-            case "GET " -> state();
-            case "POST " -> start(body);
             case "POST game" -> addGame(body);
             case "DELETE game" -> undo();
-            case "POST end" -> {
-                store.end(limit());
-                yield state();
-            }
+            case "POST end" -> end();
+            case "DELETE trash" -> emptyTrash();
             default -> {
-                if (!sub.matches(Input.ID_PATTERN)) {
-                    throw new ApiException(404, "Unbekannter Endpunkt");
+                if (!isId(sub)) {
+                    throw unknown();
                 }
                 yield switch (method) {
                     case "PUT" -> update(sub, body);
                     case "DELETE" -> delete(sub);
-                    default -> throw new ApiException(404, "Unbekannter Endpunkt");
+                    default -> throw unknown();
                 };
             }
         };
     }
 
-    /** {@code POST /api/fearless/<id>/restore} und {@code DELETE /api/fearless/trash/<id>}. */
-    private Object trashAction(String method, String first, String second) throws IOException {
-        if ("POST".equals(method) && first.matches(Input.ID_PATTERN) && "restore".equals(second)) {
-            FearlessSeries series = store.trash().stream().map(FearlessStore.TrashedSeries::series)
-                    .filter(s -> s.id().equals(first)).findFirst().orElse(null);
-            if (series == null || !store.restore(first)) {
-                throw new ApiException(404, "Serie nicht im Papierkorb");
-            }
-            // Mit der Serie kommen ihre Spiele zurück, die beim Löschen aus dem Draft-Archiv mitgingen.
-            Map<String, Object> response = state();
-            response.put("draftsRestored", drafts.restoreMatching(gameDrafts(series)));
-            return response;
+    /** {@code /api/fearless/<id>/game|restore} und {@code /api/fearless/trash/<id>} */
+    private Object twoSegments(String method, String first, String second, JsonNode body) throws IOException {
+        if ("POST".equals(method) && isId(first) && "game".equals(second)) {
+            return addDraftTo(first, body);
         }
-        if ("DELETE".equals(method) && "trash".equals(first) && second.matches(Input.ID_PATTERN)) {
-            if (!store.purge(second)) {
-                throw new ApiException(404, "Nicht im Papierkorb");
-            }
-            return state();
+        if ("POST".equals(method) && isId(first) && "restore".equals(second)) {
+            return restore(first);
         }
-        throw new ApiException(404, "Unbekannter Endpunkt");
+        if ("DELETE".equals(method) && "trash".equals(first) && isId(second)) {
+            return purge(second);
+        }
+        throw unknown();
+    }
+
+    /** {@code /api/fearless/<id>/game/<n>} */
+    private Object oneGame(String method, String id, String segment, String rawNumber, JsonNode body) throws IOException {
+        if (!isId(id) || !"game".equals(segment)) {
+            throw unknown();
+        }
+        int number = Input.intValue(rawNumber, 404, "Unbekannter Endpunkt");
+        return switch (method) {
+            case "DELETE" -> removeGame(id, number);
+            case "PUT" -> body.has("result") ? updateGameResult(id, number, body)
+                    : body.path("replace").asBoolean(false) ? replaceGame(id, number, body) : updateGameRoles(id, number, body);
+            default -> throw unknown();
+        };
+    }
+
+    private static boolean isId(String segment) {
+        return segment.matches(Input.ID_PATTERN);
+    }
+
+    private static ApiException unknown() {
+        return new ApiException(404, "Unbekannter Endpunkt");
+    }
+
+    /** Aufruf am Speicher, der eine Regel der Serie verletzen kann. */
+    @FunctionalInterface
+    private interface StoreCall<T> {
+        T run() throws IOException;
+    }
+
+    /**
+     * Regelverletzungen des Speichers als Antwort: ungültige Angabe → {@code invalidStatus}, unpassender Zustand → 409.
+     */
+    private static <T> T checked(int invalidStatus, StoreCall<T> call) throws IOException {
+        try {
+            return call.run();
+        } catch (IllegalArgumentException e) {
+            throw new ApiException(invalidStatus, e.getMessage());
+        } catch (IllegalStateException e) {
+            throw new ApiException(409, e.getMessage());
+        }
+    }
+
+    private static <T> T checked(StoreCall<T> call) throws IOException {
+        return checked(400, call);
+    }
+
+    /** {@code value} eines Speicheraufrufs; {@code null} heißt, die Serie gibt es nicht. */
+    private static <T> T found(T value) {
+        if (value == null) {
+            throw new ApiException(404, "Serie nicht gefunden");
+        }
+        return value;
     }
 
     private int limit() {
@@ -135,8 +171,7 @@ final class FearlessEndpoint {
 
     /** Die Serie mit je Team nach Rolle geordneten Spielen (nur Anzeige, gespeichert bleibt die Reihenfolge). */
     private static FearlessSeries ordered(FearlessSeries series) {
-        return new FearlessSeries(series.id(), series.label(), series.format(), series.maxGames(), series.startedAt(), series.endedAt(),
-                series.games().stream().map(FearlessEndpoint::ordered).toList());
+        return series.withGames(series.games().stream().map(FearlessEndpoint::ordered).toList());
     }
 
     private static Game ordered(Game game) {
@@ -146,12 +181,12 @@ final class FearlessEndpoint {
 
     Map<String, Object> state() throws IOException {
         FearlessSeries active = store.active().map(FearlessEndpoint::ordered).orElse(null);
-        return Dto.obj(
+        return Json.obj(
                 "active", active == null ? null : series(active),
                 // Je Spiel zuerst dein Team, dann der Gegner, jeweils Top bis Support (Sperrleiste im Tab).
                 "locked", active == null ? List.of() : locked(active.locked()),
                 "finished", store.finished(limit()).stream().map(s -> series(ordered(s))).toList(),
-                "trashDays", DraftArchive.TRASH_RETENTION.toDays(),
+                "trashDays", Trash.RETENTION.toDays(),
                 "trash", trash(),
                 "formats", Arrays.stream(Format.values()).map(Format::name).toList(),
                 "maxLabelLength", FearlessSeries.MAX_LABEL_LENGTH,
@@ -161,10 +196,39 @@ final class FearlessEndpoint {
     /** Papierkorb: gelöschte Serien, zuletzt gelöschte zuerst. */
     private List<Map<String, Object>> trash() throws IOException {
         List<Map<String, Object>> items = new ArrayList<>();
-        for (FearlessStore.TrashedSeries t : store.trash()) {
-            items.add(Dto.trashed(series(ordered(t.series())), t.deletedAt(), t.expiresAt()));
+        for (Trash.Item<FearlessSeries> t : store.trash()) {
+            items.add(Dto.trashed(series(ordered(t.value())), t.deletedAt(), t.expiresAt()));
         }
         return items;
+    }
+
+    /** {@code POST /api/fearless/<id>/restore} */
+    private Object restore(String id) throws IOException {
+        Integer restored = archive.restore(id);
+        if (restored == null) {
+            throw new ApiException(404, "Serie nicht im Papierkorb");
+        }
+        Map<String, Object> response = state();
+        response.put("draftsRestored", restored);
+        return response;
+    }
+
+    /** {@code DELETE /api/fearless/trash/<id>} */
+    private Object purge(String id) throws IOException {
+        if (!store.purge(id)) {
+            throw new ApiException(404, "Nicht im Papierkorb");
+        }
+        return state();
+    }
+
+    private Object emptyTrash() throws IOException {
+        store.emptyTrash();
+        return state();
+    }
+
+    private Object end() throws IOException {
+        store.end(limit());
+        return state();
     }
 
     /**
@@ -173,20 +237,9 @@ final class FearlessEndpoint {
      * ganz (auch nicht im Papierkorb), wird er aus dem Spiel neu angelegt ({@code draftRecreated}).
      */
     private Object removeGame(String id, int number) throws IOException {
-        Game removed;
-        try {
-            removed = store.removeGame(id, number);
-        } catch (IllegalArgumentException e) {
-            throw new ApiException(404, e.getMessage());
-        } catch (IllegalStateException e) {
-            throw new ApiException(409, e.getMessage());
-        }
-        if (removed == null) {
-            throw new ApiException(404, "Serie nicht gefunden");
-        }
+        FearlessArchive.Synced synced = found(checked(404, () -> archive.removeGame(id, number)));
         Map<String, Object> response = state();
-        response.put("draftRecreated", removed.draft().complete()
-                && drafts.reconstruct(removed.draft(), removed.playedAt(), removed.patch(), removed.shownRoles()) != null);
+        response.put("draftRecreated", synced.recreated());
         return response;
     }
 
@@ -198,23 +251,16 @@ final class FearlessEndpoint {
      */
     private Object replaceGame(String id, int number, JsonNode body) throws IOException {
         GameData data = ctx.awaitData();
-        Draft board = DraftEndpoint.board(body, data, "Nur vollständige Drafts zählen als Game.");
-        Map<Integer, Role> shownRoles = shownRoles(body.path("shownRoles"), board.ally(), board.enemy());
-        Draft draft = RoleOrder.sort(board, shownRoles);
-        Game before;
-        try {
-            before = store.replaceGameDraft(id, number, draft, shownRoles);
-        } catch (IllegalArgumentException e) {
-            throw new ApiException(400, e.getMessage());
-        }
-        if (before == null) {
-            throw new ApiException(404, "Serie nicht gefunden");
-        }
-        Game after = store.series(id).orElseThrow().games().get(number - 1);
+        Draft board = BoardInput.board(body, data, "Nur vollständige Drafts zählen als Game.");
+        Map<Integer, Role> shownRoles = BoardInput.shownRoles(body.path("shownRoles"), board.ally(), board.enemy());
+        FearlessArchive.Synced synced = found(checked(() -> archive.replaceGameDraft(id, number, board, shownRoles)));
+        return synced(synced);
+    }
+
+    private Map<String, Object> synced(FearlessArchive.Synced synced) throws IOException {
         Map<String, Object> response = state();
-        int replaced = drafts.replaceMatching(before.draft(), after.draft(), after.shownRoles());
-        response.put("draftsUpdated", replaced);
-        response.put("draftsRecreated", drafts.reconstruct(after.draft(), after.playedAt(), after.patch(), after.shownRoles()) != null);
+        response.put("draftsUpdated", synced.updated());
+        response.put("draftsRecreated", synced.recreated());
         return response;
     }
 
@@ -223,23 +269,9 @@ final class FearlessEndpoint {
      * Champions → 400.
      */
     private Object updateGameRoles(String id, int number, JsonNode body) throws IOException {
-        List<Slot> ally = DraftEndpoint.storedSlots(body.path("ally"));
-        List<Slot> enemy = DraftEndpoint.storedSlots(body.path("enemy"));
-        Game updated;
-        try {
-            updated = store.updateGameRoles(id, number, ally, enemy);
-        } catch (IllegalArgumentException e) {
-            throw new ApiException(400, e.getMessage());
-        }
-        if (updated == null) {
-            throw new ApiException(404, "Serie nicht gefunden");
-        }
-        // Der gleiche Draft unter „Drafts“ bekommt dieselben Rollen.
-        Map<String, Object> response = state();
-        response.put("draftsUpdated", drafts.updateRolesMatching(updated.draft(), updated.shownRoles()));
-        // Fehlt der Draft unter „Drafts“ ganz (auch nicht im Papierkorb), wird er aus dem Spiel neu angelegt.
-        response.put("draftsRecreated", drafts.reconstruct(updated.draft(), updated.playedAt(), updated.patch(), updated.shownRoles()) != null);
-        return response;
+        List<Slot> ally = BoardInput.storedSlots(body.path("ally"));
+        List<Slot> enemy = BoardInput.storedSlots(body.path("enemy"));
+        return synced(found(checked(() -> archive.updateGameRoles(id, number, ally, enemy))));
     }
 
     /**
@@ -247,17 +279,8 @@ final class FearlessEndpoint {
      * wenn eine beendete Serie dadurch wieder läuft, und {@code reopenBlocked}, wenn das an einer anderen laufenden scheitert.
      */
     private Object updateGameResult(String id, int number, JsonNode body) throws IOException {
-        JsonNode value = body.path("result");
-        Result result = value.isNull() || value.asText("").isEmpty() ? null : Input.enumValue(Result.class, value.asText(), "Ungültiges Ergebnis");
-        FearlessStore.ResultChange change;
-        try {
-            change = store.updateGameResult(id, number, result);
-        } catch (IllegalArgumentException e) {
-            throw new ApiException(400, e.getMessage());
-        }
-        if (change == null) {
-            throw new ApiException(404, "Serie nicht gefunden");
-        }
+        Result result = result(body);
+        FearlessStore.ResultChange change = found(checked(() -> store.updateGameResult(id, number, result)));
         Map<String, Object> response = state();
         response.put("reopened", change.reopened());
         response.put("reopenBlocked", change.blocked());
@@ -265,59 +288,32 @@ final class FearlessEndpoint {
         return response;
     }
 
-    /** Gleiche Serienspiele bekommen die Rollen eines geänderten Archiv-Drafts mit ({@link DraftArchiveEndpoint}). */
-    int updateRolesMatching(Draft changed) throws IOException {
-        return store.updateRolesMatching(changed);
+    private static Result result(JsonNode body) {
+        return Input.optionalEnum(Result.class, body.path("result"), "Ungültiges Ergebnis");
     }
 
     private Object start(JsonNode body) throws IOException {
         Format format = Input.enumValue(Format.class, body.path("format").asText(""), "Ungültiges Format");
-        try {
-            store.start(format, maxGames(format, body.path("maxGames")), label(body), limit());
-        } catch (IllegalStateException e) {
-            throw new ApiException(409, e.getMessage());
-        } catch (IllegalArgumentException e) {
-            throw new ApiException(400, e.getMessage());
-        }
+        int maxGames = maxGames(format, body.path("maxGames"));
+        String label = label(body);
+        checked(() -> store.start(format, maxGames, label, limit()));
         return state();
-    }
-
-    /**
-     * Einmal je Datei aus Version 1: Spiele laufender und beendeter Serien, die (früher absichtlich) nicht ins Draft-Archiv
-     * kamen, dort anlegen; vorhandene gleiche Drafts (auch im Papierkorb) bleiben, wie sie sind.
-     */
-    void backfillArchive() throws IOException {
-        for (Game game : store.takeArchiveBackfill()) {
-            if (game.draft().complete()) {
-                drafts.reconstruct(game.draft(), game.playedAt(), game.patch(), game.shownRoles());
-            }
-        }
     }
 
     /** {@code POST /api/fearless/game {ally, enemy, bans, result, shownRoles}}: schließt das Brett als Spiel der laufenden Serie ab. */
     private Object addGame(JsonNode body) throws IOException {
         GameData data = ctx.awaitData();
-        Draft board = DraftEndpoint.board(body, data, "Nur vollständige Drafts zählen als Game.");
-        String resultText = body.path("result").asText("");
-        Result result = resultText.isEmpty() ? null : Input.enumValue(Result.class, resultText, "Ungültiges Ergebnis");
-        Map<Integer, Role> shownRoles = shownRoles(body.path("shownRoles"), board.ally(), board.enemy());
+        Draft board = BoardInput.board(body, data, "Nur vollständige Drafts zählen als Game.");
+        Result result = result(body);
+        Map<Integer, Role> shownRoles = BoardInput.shownRoles(body.path("shownRoles"), board.ally(), board.enemy());
 
         FearlessSeries active = store.active().orElseThrow(() -> new ApiException(409, "Es läuft keine Fearless-Serie."));
         requireFree(active, board, data);
-        FearlessSeries updated;
-        try {
-            // Das Frontend schickt die Picks schon in Rollen-Reihenfolge; ganz fest belegte Teams ordnet RoleOrder nach.
-            updated = store.addGame(RoleOrder.sort(board, shownRoles), result, data.patch(), shownRoles, limit());
-        } catch (IllegalStateException e) {
-            throw new ApiException(409, e.getMessage());
-        } catch (IllegalArgumentException e) {
-            throw new ApiException(400, e.getMessage());
-        }
-        // Das Spiel steht auch unter „Drafts“ (dort als Spiel der Serie gekennzeichnet), außer ein gleicher Draft ist schon da.
-        Game played = updated.games().get(updated.games().size() - 1);
-        boolean recorded = drafts.reconstruct(played.draft(), played.playedAt(), played.patch(), played.shownRoles()) != null;
+        FearlessArchive.Added added = checked(() -> archive.addGame(board, result, data.patch(), shownRoles, limit()));
+        FearlessSeries updated = added.series();
         Map<String, Object> response = state();
-        response.put("draftRecorded", recorded);
+        // Das Spiel steht auch unter „Drafts“ (dort als Spiel der Serie gekennzeichnet).
+        response.put("draftRecorded", added.recorded());
         response.put("game", updated.games().size());
         response.put("ended", !updated.active());
         response.put("series", series(ordered(updated)));
@@ -333,20 +329,10 @@ final class FearlessEndpoint {
         GameData data = ctx.awaitData();
         DraftArchive.Entry entry = drafts.entry(body.path("draftId").asText(""))
                 .orElseThrow(() -> new ApiException(404, "Draft nicht gefunden"));
-        FearlessSeries series = store.series(id).orElseThrow(() -> new ApiException(404, "Serie nicht gefunden"));
+        FearlessSeries series = found(store.series(id).orElse(null));
         requireFree(series, entry.draft(), data);
-        FearlessSeries updated;
-        try {
-            updated = store.addGameTo(id, RoleOrder.sort(entry.draft(), entry.shownRoles()), entry.patch(), entry.shownRoles(),
-                    entry.savedAt());
-        } catch (IllegalStateException e) {
-            throw new ApiException(409, e.getMessage());
-        } catch (IllegalArgumentException e) {
-            throw new ApiException(400, e.getMessage());
-        }
-        if (updated == null) {
-            throw new ApiException(404, "Serie nicht gefunden");
-        }
+        FearlessSeries updated = found(checked(() -> store.addGameTo(id, RoleOrder.sort(entry.draft(), entry.shownRoles()),
+                entry.patch(), entry.shownRoles(), entry.savedAt())));
         Map<String, Object> response = state();
         response.put("game", updated.games().size());
         response.put("ended", series.active() && !updated.active());
@@ -355,26 +341,15 @@ final class FearlessEndpoint {
 
     /** 400 mit den Namen, wenn Champions des Drafts in der Serie schon gespielt wurden. */
     private static void requireFree(FearlessSeries series, Draft draft, GameData data) {
-        Map<Integer, Integer> locked = series.locked();
-        List<String> conflicts = new ArrayList<>();
-        for (Slot slot : concat(draft.ally(), draft.enemy())) {
-            Integer game = locked.get(slot.champion());
-            if (game != null) {
-                conflicts.add(data.championName(slot.champion()) + " (Game " + game + ")");
-            }
-        }
+        List<String> conflicts = series.conflicts(draft).entrySet().stream()
+                .map(e -> data.championName(e.getKey()) + " (Game " + e.getValue() + ")").toList();
         if (!conflicts.isEmpty()) {
             throw new ApiException(400, "In dieser Serie schon gespielt: " + String.join(", ", conflicts));
         }
     }
 
     private Object undo() throws IOException {
-        Game game;
-        try {
-            game = store.undoLastGame(limit());
-        } catch (IllegalStateException e) {
-            throw new ApiException(409, e.getMessage());
-        }
+        Game game = checked(() -> store.undoLastGame(limit()));
         Map<String, Object> response = state();
         response.put("undone", game(ordered(game)));
         return response;
@@ -388,68 +363,52 @@ final class FearlessEndpoint {
     private Object update(String id, JsonNode body) throws IOException {
         JsonNode order = body.path("order");
         JsonNode maxGames = body.path("maxGames");
-        if (!body.has("label") && order.isMissingNode() && maxGames.isMissingNode()) {
+        boolean rename = body.has("label");
+        if (!rename && order.isMissingNode() && maxGames.isMissingNode()) {
             throw new ApiException(400, "Bezeichnung, Anzahl Games oder Reihenfolge erwartet.");
         }
-        boolean ended = false;
-        FearlessStore.ResultChange change = null;
-        try {
-            if (body.has("label")) {
-                FearlessSeries.cleanLabel(label(body)); // erst prüfen, damit eine ungültige Bezeichnung nichts halb ändert
-            }
-            if (!maxGames.isMissingNode()) {
-                if (!maxGames.isInt()) {
-                    throw new ApiException(400, "Die Anzahl Games muss eine ganze Zahl sein.");
-                }
-                boolean wasActive = store.active().map(s -> s.id().equals(id)).orElse(false);
-                change = store.setMaxGames(id, maxGames.asInt());
-                if (change == null) {
-                    throw new ApiException(404, "Serie nicht gefunden");
-                }
-                ended = wasActive && !change.series().active();
-            }
-            if (!order.isMissingNode()) {
-                if (!order.isArray()) {
-                    throw new ApiException(400, "Die Reihenfolge muss eine Liste von Game-Nummern sein.");
-                }
-                List<Integer> numbers = new ArrayList<>();
-                for (JsonNode n : order) {
-                    if (!n.isInt()) {
-                        throw new ApiException(400, "Die Reihenfolge muss eine Liste von Game-Nummern sein.");
-                    }
-                    numbers.add(n.asInt());
-                }
-                if (!store.reorder(id, numbers)) {
-                    throw new ApiException(404, "Serie nicht gefunden");
-                }
-            }
-            if (body.has("label") && !store.rename(id, label(body))) {
-                throw new ApiException(404, "Serie nicht gefunden");
-            }
-        } catch (IllegalArgumentException e) {
-            throw new ApiException(400, e.getMessage());
+        String label = rename ? label(body) : null;
+        if (!maxGames.isMissingNode() && !maxGames.isInt()) {
+            throw new ApiException(400, "Die Anzahl Games muss eine ganze Zahl sein.");
         }
+        Integer games = maxGames.isMissingNode() ? null : maxGames.asInt();
+        List<Integer> numbers = order.isMissingNode() ? null : gameNumbers(order);
+        boolean wasActive = store.active().map(s -> s.id().equals(id)).orElse(false);
+        FearlessStore.ResultChange change = found(checked(() -> store.edit(id, games, series -> {
+            FearlessSeries reordered = numbers == null ? series : series.withOrder(numbers);
+            return rename ? reordered.withLabel(label) : reordered;
+        })));
         Map<String, Object> response = state();
-        response.put("ended", ended);
+        response.put("ended", wasActive && !change.series().active());
         // Mehr Spiele für eine volle, beendete Serie: Sie läuft wieder (oder nicht, weil schon eine andere läuft).
-        response.put("reopened", change != null && change.reopened());
-        response.put("reopenBlocked", change != null && change.blocked());
+        response.put("reopened", change.reopened());
+        response.put("reopenBlocked", change.blocked());
         return response;
+    }
+
+    private static List<Integer> gameNumbers(JsonNode order) {
+        if (!order.isArray()) {
+            throw new ApiException(400, "Die Reihenfolge muss eine Liste von Game-Nummern sein.");
+        }
+        List<Integer> numbers = new ArrayList<>();
+        for (JsonNode n : order) {
+            if (!n.isInt()) {
+                throw new ApiException(400, "Die Reihenfolge muss eine Liste von Game-Nummern sein.");
+            }
+            numbers.add(n.asInt());
+        }
+        return numbers;
     }
 
     /** Legt die Serie (laufende ohne Spiel: verworfen) in den Papierkorb, ihre Spiele im Draft-Archiv (gleiche zehn Champions) ebenfalls. */
     private Object delete(String id) throws IOException {
-        FearlessSeries series = store.series(id).orElse(null);
-        if (series == null || !store.delete(id, limit())) {
+        Integer moved = archive.delete(id, limit());
+        if (moved == null) {
             throw new ApiException(404, "Serie nicht gefunden");
         }
         Map<String, Object> response = state();
-        response.put("draftsMoved", drafts.deleteMatching(gameDrafts(series)));
+        response.put("draftsMoved", moved);
         return response;
-    }
-
-    private static List<Draft> gameDrafts(FearlessSeries series) {
-        return series.games().stream().map(Game::draft).toList();
     }
 
     // ------------------------------------------------------------------ Hilfen
@@ -476,43 +435,12 @@ final class FearlessEndpoint {
         return label.asText();
     }
 
-    /**
-     * Vom Brett angezeigte Auto-Rollen ({@code {"champion": "ROLE"}}), nur für Picks dieses Spiels ohne feste Rolle. Kommen
-     * aus der Analyse, die der Tab ohnehin hatte; hier wird nichts vorhergesagt.
-     */
-    static Map<Integer, Role> shownRoles(JsonNode node, List<Slot> ally, List<Slot> enemy) {
-        Map<Integer, Role> shown = new HashMap<>();
-        if (!node.isObject()) {
-            return shown;
-        }
-        Set<Integer> open = new HashSet<>();
-        concat(ally, enemy).stream().filter(slot -> slot.forcedRole() == null).forEach(slot -> open.add(slot.champion()));
-        node.fields().forEachRemaining(e -> {
-            int champion;
-            try {
-                champion = Integer.parseInt(e.getKey());
-            } catch (NumberFormatException ex) {
-                throw new ApiException(400, "Ungültige angezeigte Rolle");
-            }
-            if (open.contains(champion)) {
-                shown.put(champion, Input.enumValue(Role.class, e.getValue().asText(""), "Ungültige angezeigte Rolle"));
-            }
-        });
-        return shown;
-    }
-
-    private static List<Slot> concat(List<Slot> a, List<Slot> b) {
-        List<Slot> all = new ArrayList<>(a);
-        all.addAll(b);
-        return all;
-    }
-
     private static List<Map<String, Object>> locked(Map<Integer, Integer> locked) {
-        return locked.entrySet().stream().map(e -> Dto.obj("champion", e.getKey(), "game", e.getValue())).toList();
+        return locked.entrySet().stream().map(e -> Json.obj("champion", e.getKey(), "game", e.getValue())).toList();
     }
 
     private static Map<String, Object> series(FearlessSeries series) {
-        return Dto.obj(
+        return Json.obj(
                 "id", series.id(),
                 "label", series.label(),
                 "format", series.format().name(),
@@ -528,13 +456,13 @@ final class FearlessEndpoint {
 
     private static Map<String, Object> game(Game game) {
         Draft draft = game.draft();
-        return Dto.obj(
+        return Json.obj(
                 "number", game.number(),
                 "playedAt", game.playedAt().toString(),
                 "patch", game.patch(),
                 "result", game.result() == null ? null : game.result().name(),
-                "ally", DraftEndpoint.slotsJson(draft.ally()),
-                "enemy", DraftEndpoint.slotsJson(draft.enemy()),
+                "ally", BoardInput.slotsJson(draft.ally()),
+                "enemy", BoardInput.slotsJson(draft.enemy()),
                 "bans", draft.bans());
     }
 }

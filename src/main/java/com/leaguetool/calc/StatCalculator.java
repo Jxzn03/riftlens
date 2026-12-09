@@ -52,9 +52,8 @@ public final class StatCalculator {
     }
 
     /**
-     * Alle Werte eines Champions auf Level {@code level} (wird auf 1..18 begrenzt), ohne Items.
-     * Lauftempo und Reichweite wachsen nicht mit dem Level; das Angriffstempo nutzt die Basis-AS als
-     * Ratio (siehe {@link ChampionBuildCalculator} für abweichende Ratios).
+     * Mit dem Level wachsende Werte und die Reichweite auf Level {@code level} (wird auf 1..18 begrenzt), ohne Items.
+     * Angriffs- und Lauftempo rechnet {@link ChampionBuildCalculator}.
      */
     public static ChampionLevelStats atLevel(BaseStats stats, int level) {
         int n = clampLevel(level);
@@ -67,9 +66,7 @@ public final class StatCalculator {
                 statAtLevel(stats.armor(), stats.armorPerLevel(), n),
                 statAtLevel(stats.spellBlock(), stats.spellBlockPerLevel(), n),
                 statAtLevel(stats.attackDamage(), stats.attackDamagePerLevel(), n),
-                attackSpeedAtLevel(stats.attackSpeed(), stats.attackSpeedPerLevel(), n),
                 stats.attackRange(),
-                stats.moveSpeed(),
                 statAtLevel(stats.crit(), stats.critPerLevel(), n));
     }
 }

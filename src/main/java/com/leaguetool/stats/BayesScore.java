@@ -26,13 +26,6 @@ public final class BayesScore {
 
     /** Beta-Prior der Rangliste: {@code alpha}, {@code beta}. */
     public record Prior(double alpha, double beta) {
-        public double mean() {
-            return alpha / (alpha + beta);
-        }
-
-        public double strength() {
-            return alpha + beta;
-        }
     }
 
     /**
@@ -54,7 +47,7 @@ public final class BayesScore {
         if (count == 0) {
             return new Prior(1, 1);
         }
-        double mean = clamp(totalWins / totalGames, 1e-4, 1 - 1e-4);
+        double mean = Math.clamp(totalWins / totalGames, 1e-4, 1 - 1e-4);
         double observed = 0;
         for (WinStats l : lines) {
             if (l.games() > 0) {
@@ -66,13 +59,8 @@ public final class BayesScore {
         double noise = mean * (1 - mean) * count / totalGames;   // Σ n·(1/n) = Anzahl Zeilen
         double trueVariance = observed - noise;
         double strength = trueVariance <= 0 ? MAX_PRIOR_STRENGTH : mean * (1 - mean) / trueVariance - 1;
-        strength = clamp(strength, MIN_PRIOR_STRENGTH, MAX_PRIOR_STRENGTH);
+        strength = Math.clamp(strength, MIN_PRIOR_STRENGTH, MAX_PRIOR_STRENGTH);
         return new Prior(mean * strength, (1 - mean) * strength);
-    }
-
-    /** Posterior-Mittelwert der Winrate. */
-    public static double posteriorMean(Prior prior, int wins, int games) {
-        return (prior.alpha() + wins) / (prior.strength() + games);
     }
 
     /** Unteres Quantil der Posterior-Verteilung (Normalnäherung der Beta-Verteilung). */
@@ -85,16 +73,15 @@ public final class BayesScore {
         return mean - QUANTILE_Z * sd;
     }
 
-    /** Wie {@link StatLine#bestByWilson}, aber nach Bayes-Untergrenze; Prior aus allen übergebenen Zeilen. */
+    /**
+     * Zeilen mit mindestens {@code minGames} Spielen, höchste Bayes-Untergrenze zuerst, bei Gleichstand die mit mehr
+     * Spielen; der Prior stammt aus allen übergebenen Zeilen.
+     */
     public static <K> List<StatLine<K>> best(Collection<StatLine<K>> lines, int minGames) {
         Prior prior = estimatePrior(lines);
         return lines.stream().filter(l -> l.games() >= minGames)
                 .sorted(Comparator.<StatLine<K>>comparingDouble(l -> lowerBound(prior, l.wins(), l.games())).reversed()
                         .thenComparing(Comparator.<StatLine<K>>comparingInt(StatLine::games).reversed()))
                 .toList();
-    }
-
-    private static double clamp(double v, double lo, double hi) {
-        return Math.max(lo, Math.min(hi, v));
     }
 }

@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Ergebnis von {@link RiotVerifier#verify(RiotApi, com.leaguetool.data.GameData)}.
+ * Ergebnis von {@link RiotVerifier#verify(RiotApiClient, com.leaguetool.data.GameData)}.
  *
  * @param checks einzelne Prüfungen in Ausführungsreihenfolge
  */

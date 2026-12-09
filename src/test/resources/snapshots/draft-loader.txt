@@ -1,0 +1,100 @@
+=== schnell
+Schritt 1/16
+Schritt 2/16
+Schritt 3/16
+Schritt 4/16
+Schritt 5/16
+Schritt 6/11
+Schritt 7/11
+Schritt 8/11
+Schritt 9/11
+Schritt 10/11
+Schritt 11/11
+Abruf https://lolalytics.com/lol/tierlist/?tier=diamond_plus&lane=top&patch=30
+Abruf https://lolalytics.com/lol/tierlist/?tier=diamond_plus&lane=jungle&patch=30
+Abruf https://lolalytics.com/lol/tierlist/?tier=diamond_plus&lane=middle&patch=30
+Abruf https://lolalytics.com/lol/tierlist/?tier=diamond_plus&lane=bottom&patch=30
+Abruf https://lolalytics.com/lol/tierlist/?tier=diamond_plus&lane=support&patch=30
+Abruf https://a1.lolalytics.com/mega/?ep=build-team&v=1&patch=30&c=c2&lane=jungle&tier=diamond_plus&queue=ranked&region=all
+Abruf https://a1.lolalytics.com/mega/?ep=build-team&v=1&patch=30&c=c3&lane=middle&tier=diamond_plus&queue=ranked&region=all
+Abruf https://a1.lolalytics.com/mega/?ep=build-team&v=1&patch=30&c=c4&lane=bottom&tier=diamond_plus&queue=ranked&region=all
+Abruf https://a1.lolalytics.com/mega/?ep=build-team&v=1&patch=30&c=c5&lane=support&tier=diamond_plus&queue=ranked&region=all
+Abruf https://lolalytics.com/lol/c6/build/?tier=diamond_plus&lane=top&patch=30
+Hinweis Champ99 (Top): zu wenige Spiele in diesem Rang-Bereich, Matchups und Synergien fehlen.
+Hinweis Synergien für Champ3 (Mid) nicht verfügbar: HTTP 404 für https://a1.lolalytics.com/mega/?ep=build-team&v=1&patch=30&c=c3&lane=middle&tier=diamond_plus&queue=ranked&region=all: not found
+Hinweis Synergien für Champ4 (ADC) nicht verfügbar: HTTP 404 für https://a1.lolalytics.com/mega/?ep=build-team&v=1&patch=30&c=c4&lane=bottom&tier=diamond_plus&queue=ranked&region=all: not found
+Hinweis Synergien für Champ5 (Support) nicht verfügbar: HTTP 404 für https://a1.lolalytics.com/mega/?ep=build-team&v=1&patch=30&c=c5&lane=support&tier=diamond_plus&queue=ranked&region=all: not found
+zurueckgestellt 5, Seiten 1
+=== vollstaendig
+Schritt 1/16
+Schritt 2/16
+Schritt 3/16
+Schritt 4/16
+Schritt 5/16
+Schritt 6/16
+Schritt 7/16
+Schritt 8/16
+Schritt 9/16
+Schritt 10/16
+Schritt 11/16
+Schritt 12/16
+Schritt 13/16
+Schritt 14/16
+Schritt 15/16
+Schritt 16/16
+Abruf https://lolalytics.com/lol/c2/build/?tier=diamond_plus&lane=jungle&patch=30
+Abruf https://lolalytics.com/lol/c3/build/?tier=diamond_plus&lane=middle&patch=30
+Abruf https://lolalytics.com/lol/c4/build/?tier=diamond_plus&lane=bottom&patch=30
+Abruf https://lolalytics.com/lol/c5/build/?tier=diamond_plus&lane=support&patch=30
+Abruf https://a1.lolalytics.com/mega/?ep=build-team&v=1&patch=30&c=c6&lane=top&tier=diamond_plus&queue=ranked&region=all
+Hinweis Champ99 (Top): zu wenige Spiele in diesem Rang-Bereich, Matchups und Synergien fehlen.
+Hinweis Matchups für Champ3 (Mid) nicht verfügbar: HTTP 404 für https://lolalytics.com/lol/c3/build/?tier=diamond_plus&lane=middle&patch=30: not found
+Hinweis Synergien für Champ3 (Mid) nicht verfügbar: HTTP 404 für https://a1.lolalytics.com/mega/?ep=build-team&v=1&patch=30&c=c3&lane=middle&tier=diamond_plus&queue=ranked&region=all: not found
+Hinweis Matchups für Champ4 (ADC) nicht verfügbar: HTTP 404 für https://lolalytics.com/lol/c4/build/?tier=diamond_plus&lane=bottom&patch=30: not found
+Hinweis Synergien für Champ4 (ADC) nicht verfügbar: HTTP 404 für https://a1.lolalytics.com/mega/?ep=build-team&v=1&patch=30&c=c4&lane=bottom&tier=diamond_plus&queue=ranked&region=all: not found
+Hinweis Matchups für Champ5 (Support) nicht verfügbar: HTTP 404 für https://lolalytics.com/lol/c5/build/?tier=diamond_plus&lane=support&patch=30: not found
+Hinweis Synergien für Champ5 (Support) nicht verfügbar: HTTP 404 für https://a1.lolalytics.com/mega/?ep=build-team&v=1&patch=30&c=c5&lane=support&tier=diamond_plus&queue=ranked&region=all: not found
+zurueckgestellt 0, Seiten 2
+=== schnell fuer Gegner
+Schritt 1/16
+Schritt 2/16
+Schritt 3/16
+Schritt 4/16
+Schritt 5/16
+Schritt 6/11
+Schritt 7/11
+Schritt 8/11
+Schritt 9/11
+Schritt 10/11
+Schritt 11/11
+Abruf https://lolalytics.com/lol/c1/build/?tier=diamond_plus&lane=top&patch=30
+Hinweis Matchups für Champ3 (Mid) nicht verfügbar: HTTP 404 für https://lolalytics.com/lol/c3/build/?tier=diamond_plus&lane=middle&patch=30: not found
+Hinweis Synergien für Champ3 (Mid) nicht verfügbar: HTTP 404 für https://a1.lolalytics.com/mega/?ep=build-team&v=1&patch=30&c=c3&lane=middle&tier=diamond_plus&queue=ranked&region=all: not found
+Hinweis Matchups für Champ4 (ADC) nicht verfügbar: HTTP 404 für https://lolalytics.com/lol/c4/build/?tier=diamond_plus&lane=bottom&patch=30: not found
+Hinweis Synergien für Champ4 (ADC) nicht verfügbar: HTTP 404 für https://a1.lolalytics.com/mega/?ep=build-team&v=1&patch=30&c=c4&lane=bottom&tier=diamond_plus&queue=ranked&region=all: not found
+Hinweis Matchups für Champ5 (Support) nicht verfügbar: HTTP 404 für https://lolalytics.com/lol/c5/build/?tier=diamond_plus&lane=support&patch=30: not found
+zurueckgestellt 1, Seiten 3
+=== fuenf mit Seiten
+Schritt 1/16
+Schritt 2/16
+Schritt 3/16
+Schritt 4/16
+Schritt 5/16
+Schritt 6/16
+Schritt 7/16
+Schritt 8/16
+Schritt 9/16
+Schritt 10/16
+Schritt 11/16
+Schritt 12/16
+Schritt 13/16
+Schritt 14/16
+Schritt 15/16
+Schritt 16/16
+Abruf https://a1.lolalytics.com/mega/?ep=build-team&v=1&patch=30&c=c1&lane=top&tier=diamond_plus&queue=ranked&region=all
+Hinweis Matchups für Champ3 (Mid) nicht verfügbar: HTTP 404 für https://lolalytics.com/lol/c3/build/?tier=diamond_plus&lane=middle&patch=30: not found
+Hinweis Synergien für Champ3 (Mid) nicht verfügbar: HTTP 404 für https://a1.lolalytics.com/mega/?ep=build-team&v=1&patch=30&c=c3&lane=middle&tier=diamond_plus&queue=ranked&region=all: not found
+Hinweis Matchups für Champ4 (ADC) nicht verfügbar: HTTP 404 für https://lolalytics.com/lol/c4/build/?tier=diamond_plus&lane=bottom&patch=30: not found
+Hinweis Synergien für Champ4 (ADC) nicht verfügbar: HTTP 404 für https://a1.lolalytics.com/mega/?ep=build-team&v=1&patch=30&c=c4&lane=bottom&tier=diamond_plus&queue=ranked&region=all: not found
+Hinweis Matchups für Champ5 (Support) nicht verfügbar: HTTP 404 für https://lolalytics.com/lol/c5/build/?tier=diamond_plus&lane=support&patch=30: not found
+zurueckgestellt 0, Seiten 3

@@ -35,27 +35,14 @@ public final class ChampionBuildCalculator {
     public static final double CRIT_CHANCE_CAP = 100.0;
     /** Größte Angriffsreichweite eines Nahkämpfers. */
     private static final double MELEE_MAX_RANGE = 325;
-    /** Bonus-AD je Punkt adaptiver Kraft; als AP zählt ein Punkt voll. */
-    static final double ADAPTIVE_TO_AD = 0.6;
 
     private ChampionBuildCalculator() {
-    }
-
-    /** Wie {@link #compute(BaseStats, int, StatBlock, double)} mit der Basis-AS als Angriffstempo-Ratio. */
-    public static FinalStats compute(BaseStats base, int level, StatBlock bonus) {
-        Objects.requireNonNull(base, "base");
-        return compute(base, level, bonus, base.attackSpeed());
-    }
-
-    /** Wie {@link #compute(BaseStats, int, StatBlock, double, AdaptiveType)} mit physischem adaptivem Typ. */
-    public static FinalStats compute(BaseStats base, int level, StatBlock bonus, double attackSpeedRatio) {
-        return compute(base, level, bonus, attackSpeedRatio, AdaptiveType.PHYSICAL);
     }
 
     /**
      * Gesamtwerte auf Level {@code level} (wird auf 1..18 begrenzt).
      *
-     * @param bonus            Bonus-Werte; {@code null} = keine
+     * @param bonus            Bonus-Werte; ohne Boni {@link StatBlock#EMPTY}
      * @param attackSpeedRatio Angriffstempo-Ratio des Champions (meist gleich der Basis-AS); Werte
      *                         {@code <= 0} oder NaN werden durch die Basis-AS ersetzt
      * @param adaptiveType     entscheidet über adaptive Kraft, solange Bonus-AD und AP gleich sind
@@ -64,7 +51,7 @@ public final class ChampionBuildCalculator {
                                      AdaptiveType adaptiveType) {
         Objects.requireNonNull(base, "base");
         Objects.requireNonNull(adaptiveType, "adaptiveType");
-        StatBlock b = bonus == null ? StatBlock.EMPTY : bonus;
+        StatBlock b = Objects.requireNonNull(bonus, "bonus");
         ChampionLevelStats lvl = StatCalculator.atLevel(base, level);
         double ratio = attackSpeedRatio > 0 && Double.isFinite(attackSpeedRatio)
                 ? attackSpeedRatio : base.attackSpeed();
@@ -104,7 +91,7 @@ public final class ChampionBuildCalculator {
                 || (apForChoice == adForChoice && adaptiveType == AdaptiveType.MAGIC);
 
         double bonusAd = adForChoice + maxMana * b.get(StatType.AD_PER_MAX_MANA) / 100.0
-                + (adaptiveToAp ? 0 : adaptiveForce * ADAPTIVE_TO_AD);
+                + (adaptiveToAp ? 0 : adaptiveForce * AdaptiveType.AD_PER_POINT);
         double abilityPower = (apBeforeAmp + (adaptiveToAp ? adaptiveForce : 0)) * (1 + ampFactor);
         double healShieldPower = b.get(StatType.HEAL_SHIELD_POWER)
                 + bonusMana * b.get(StatType.HSP_PER_BONUS_MANA) / 100.0
@@ -134,11 +121,9 @@ public final class ChampionBuildCalculator {
                 bonusAs, attackSpeedRaw, capAttackSpeed(attackSpeedRaw),
                 lvl.attackRange(),
                 moveSpeedRaw, moveSpeed,
-                haste, CooldownCalculator.cooldownReduction(haste),
+                haste,
                 crit,
                 healShieldPower,
-                DamageCalculator.effectiveHealth(maxHealth, armor),
-                DamageCalculator.effectiveHealth(maxHealth, magicResist),
                 b);
     }
 

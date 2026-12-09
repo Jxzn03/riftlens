@@ -5,10 +5,12 @@ import com.leaguetool.data.GameData;
 import com.leaguetool.data.lolalytics.LolalyticsBuild;
 import com.leaguetool.data.lolalytics.LolalyticsClient;
 import com.leaguetool.data.lolalytics.LolalyticsFullTierList;
+import com.leaguetool.stats.lolalytics.LolalyticsMinGames;
 import com.leaguetool.data.lolalytics.LolalyticsPeriod;
 import com.leaguetool.draft.DraftAnalyzer;
 import com.leaguetool.draft.PoolAnalysis;
 import com.leaguetool.model.Role;
+import com.leaguetool.util.Json;
 
 import java.io.IOException;
 import java.io.InterruptedIOException;
@@ -28,8 +30,6 @@ final class PoolEndpoint {
 
     private static final int MIN_GAMES_ON_ROLE = 50;
     private static final int MAX_TOP_X = 3;
-    private static final int LOLALYTICS_MIN_GAMES = 100;
-    private static final double LOLALYTICS_MIN_SHARE = 0.01;
 
     private final WebContext ctx;
 
@@ -52,14 +52,14 @@ final class PoolEndpoint {
             throw new ApiException(400, "Höchstens " + PoolAnalysis.MAX_POOL + " Champions je Pool.");
         }
         Set<Integer> champions = new LinkedHashSet<>();
-        list.forEach(node -> champions.add(DraftEndpoint.championKey(node, data)));
+        list.forEach(node -> champions.add(BoardInput.championKey(node, data)));
         // Favoriten mit dieser Rolle als fester Rolle zählen immer, die übrigen nur, wenn sie die Rolle wirklich spielen.
         Set<Integer> fixed = new HashSet<>();
         body.path("fixed").forEach(node -> fixed.add(node.asInt(-1)));
         int topX = Math.max(1, Math.min(MAX_TOP_X, body.path("topX").asInt(1)));
 
         String lane = LolalyticsClient.lane(role);
-        LolalyticsFullTierList tierList = client.fullTierList(tier, lane, LolalyticsPeriod.LAST_30_DAYS, true);
+        LolalyticsFullTierList tierList = client.fullTierList(tier, lane, LolalyticsPeriod.LAST_30_DAYS, LolalyticsClient.Read.STALE_THEN_REFRESH);
         List<PoolAnalysis.Opponent> opponents = new ArrayList<>();
         tierList.rows().forEach((champion, row) -> {
             if (lane.equals(row.lane()) && row.pickRate() >= DraftAnalyzer.COMMON_MIN_PICK_RATE
@@ -90,8 +90,8 @@ final class PoolEndpoint {
                 continue;
             }
             try {
-                LolalyticsBuild build = client.build(slug, tier, lane, LolalyticsPeriod.LAST_30_DAYS, true);
-                int minGames = Math.max(LOLALYTICS_MIN_GAMES, (int) Math.ceil(build.games() * LOLALYTICS_MIN_SHARE));
+                LolalyticsBuild build = client.build(slug, tier, lane, LolalyticsPeriod.LAST_30_DAYS, LolalyticsClient.Read.STALE_THEN_REFRESH);
+                int minGames = LolalyticsMinGames.rankings(build.games());
                 members.add(new PoolAnalysis.Member(champion, build.winRate(), build.games(), minGames, build.matchups()));
             } catch (InterruptedIOException e) {
                 throw e;
@@ -100,27 +100,27 @@ final class PoolEndpoint {
             }
         }
         if (members.isEmpty()) {
-            return Dto.obj("role", role.name(), "members", List.of(), "skipped", skipped, "warnings", warnings);
+            return Json.obj("role", role.name(), "members", List.of(), "skipped", skipped, "warnings", warnings);
         }
         PoolAnalysis.Result r = PoolAnalysis.analyze(lane, opponents, members, topX);
-        return Dto.obj(
+        return Json.obj(
                 "role", role.name(), "topX", r.topX(), "patch", tierList.patch(),
                 "coverage", r.coverage(), "score", r.score(), "percentile", r.percentile(), "blindPick", r.blindPick(),
                 "opponents", r.opponents().stream().map(PoolEndpoint::opponent).toList(),
-                "members", r.members().stream().map(m -> Dto.obj("champion", m.champion(), "winRate", m.winRate(),
+                "members", r.members().stream().map(m -> Json.obj("champion", m.champion(), "winRate", m.winRate(),
                         "games", m.games(), "effects", m.effects(), "contribution", m.contribution(),
-                        "bestAgainst", m.bestAgainst(), "blind", Dto.blindPick(m.blind()))).toList(),
+                        "bestAgainst", m.bestAgainst(), "blind", StatsDto.blindPick(m.blind()))).toList(),
                 "gaps", r.gaps().stream().map(PoolEndpoint::opponent).toList(),
-                "bans", r.bans().stream().map(b -> Dto.obj("champion", b.champion(), "score", b.score(), "best", b.best(),
+                "bans", r.bans().stream().map(b -> Json.obj("champion", b.champion(), "score", b.score(), "best", b.best(),
                         "share", b.share())).toList(),
-                "similar", r.similar().stream().map(s -> Dto.obj("first", s.first(), "second", s.second(),
+                "similar", r.similar().stream().map(s -> Json.obj("first", s.first(), "second", s.second(),
                         "correlation", s.correlation())).toList(),
                 "skipped", skipped,
                 "warnings", warnings);
     }
 
     private static Map<String, Object> opponent(PoolAnalysis.OpponentResult o) {
-        return Dto.obj("champion", o.champion(), "pickRate", o.pickRate(), "best", o.best(), "bestBy", o.bestBy(),
+        return Json.obj("champion", o.champion(), "pickRate", o.pickRate(), "best", o.best(), "bestBy", o.bestBy(),
                 "covered", o.covered());
     }
 }

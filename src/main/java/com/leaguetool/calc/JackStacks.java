@@ -4,6 +4,7 @@ import com.leaguetool.model.Item;
 
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -43,6 +44,11 @@ public final class JackStacks {
         }
         found.retainAll(ELIGIBLE);
         return found.size();
+    }
+
+    /** Adaptive Kraft der Rune bei {@code stacks} Stapeln mit den aktuell gültigen Runenwerten, vom Level unabhängig. */
+    public static double adaptiveForce(int stacks) {
+        return RuneEffects.stats(List.of(RUNE_ID), List.of(), Map.of(RUNE_ID, stacks), 1).get(StatType.ADAPTIVE_FORCE);
     }
 
     private static StatType normalized(StatType type) {

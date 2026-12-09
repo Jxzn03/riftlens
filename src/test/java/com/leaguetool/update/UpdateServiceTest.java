@@ -1,8 +1,10 @@
 package com.leaguetool.update;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.leaguetool.config.AppSettings;
 import com.leaguetool.data.http.HttpResult;
 import com.leaguetool.testutil.FakeHttpFetcher;
+import com.leaguetool.util.Json;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -135,6 +137,11 @@ class UpdateServiceTest {
     private Map<String, Object> checked(UpdateService s) throws InterruptedException {
         s.check();
         return await(s, idleAfterCheck());
+    }
+
+    /** {@code lastResult}, wie es die Oberfläche als JSON bekommt. */
+    private static JsonNode lastResult(UpdateService s) {
+        return Json.MAPPER.valueToTree(s.state()).path("lastResult");
     }
 
     @Test
@@ -275,15 +282,15 @@ class UpdateServiceTest {
         assertTrue(Files.isRegularFile(plan.source().resolve("RiftLens.exe")), "entpackte neue Version liegt bereit");
         assertEquals(ProcessHandle.current().pid(), plan.waitPids().get(0));
         assertTrue(plan.allowed().containsAll(List.of("riftlens.exe", "app", "runtime")), String.valueOf(plan.allowed()));
-        Path dir = settings.home().resolve(UpdateService.DIR);
-        assertEquals(dir.resolve(UpdateService.PENDING), plan.pending(), "Updater erkennt den Start der neuen Version daran");
+        Path dir = settings.home().resolve(UpdateWorkspace.DIR);
+        assertEquals(dir.resolve(UpdateWorkspace.PENDING), plan.pending(), "Updater erkennt den Start der neuen Version daran");
         assertFalse(Files.exists(dir.resolve("RiftLens-2.1.0-win64.zip")), "ZIP nach dem Entpacken gelöscht");
         Properties pending = new Properties();
-        try (InputStream in = Files.newInputStream(dir.resolve(UpdateService.PENDING))) {
+        try (InputStream in = Files.newInputStream(dir.resolve(UpdateWorkspace.PENDING))) {
             pending.load(in);
         }
         assertEquals("2.1.0", pending.getProperty("to"));
-        assertTrue(Files.readString(dir.resolve(UpdateService.LOG)).contains("Signatur geprüft"));
+        assertTrue(Files.readString(dir.resolve(UpdateWorkspace.LOG)).contains("Signatur geprüft"));
         assertTrue(events.stream().anyMatch(e -> "extracting".equals(e.get("phase"))));
         assertThrows(IllegalStateException.class, s::install, "kein zweiter Start während des Neustarts");
     }
@@ -300,9 +307,9 @@ class UpdateServiceTest {
         assertTrue(String.valueOf(state.get("error")).contains("Signatur"), String.valueOf(state.get("error")));
         assertTrue(launches.isEmpty());
         assertEquals(0, restarts.get());
-        Path dir = settings.home().resolve(UpdateService.DIR);
+        Path dir = settings.home().resolve(UpdateWorkspace.DIR);
         assertFalse(Files.exists(dir.resolve("RiftLens-2.1.0-win64.zip")), "ungültiges Paket wird gelöscht");
-        assertFalse(Files.exists(dir.resolve(UpdateService.STAGING)), "ungültiges Paket wird nicht entpackt");
+        assertFalse(Files.exists(dir.resolve(UpdateWorkspace.STAGING)), "ungültiges Paket wird nicht entpackt");
     }
 
     @Test
@@ -324,6 +331,23 @@ class UpdateServiceTest {
     }
 
     @Test
+    void failedRestartKeepsPendingForTheRunningUpdater() throws Exception {
+        publishRelease("2.1.0", "2.1.0");
+        AppSettings settings = settings();
+        UpdateService s = service(settings, Optional.of(installDir()), "2.0.1");
+        s.onRestart(() -> {
+            throw new IllegalStateException("Fenster hängt");
+        });
+        checked(s);
+        s.install();
+        await(s, installFailed());
+
+        assertEquals(1, launches.size(), "Updater läuft schon");
+        assertTrue(Files.exists(settings.home().resolve(UpdateWorkspace.DIR).resolve(UpdateWorkspace.PENDING)),
+                "sonst hielte der Updater die neue Version ungeprüft für gestartet");
+    }
+
+    @Test
     void packageWithOtherVersionIsRejected() throws Exception {
         publishRelease("2.1.0", "2.0.9");
         AppSettings settings = settings();
@@ -335,7 +359,7 @@ class UpdateServiceTest {
         assertTrue(String.valueOf(state.get("error")).contains("2.0.9"), String.valueOf(state.get("error")));
         assertTrue(launches.isEmpty());
         assertEquals(0, restarts.get());
-        assertFalse(Files.exists(settings.home().resolve(UpdateService.DIR).resolve(UpdateService.PENDING)));
+        assertFalse(Files.exists(settings.home().resolve(UpdateWorkspace.DIR).resolve(UpdateWorkspace.PENDING)));
         assertEquals(true, state.get("canInstall"), "erneuter Versuch bleibt möglich");
     }
 
@@ -343,12 +367,12 @@ class UpdateServiceTest {
     void secondInstanceDoesNotInstallOrCleanUpConcurrently() throws Exception {
         publishRelease("2.1.0", "2.1.0");
         AppSettings settings = settings();
-        Path dir = settings.home().resolve(UpdateService.DIR);
-        Files.createDirectories(dir.resolve(UpdateService.STAGING).resolve("RiftLens"));
-        try (FileChannel channel = FileChannel.open(dir.resolve(UpdateService.LOCK), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+        Path dir = settings.home().resolve(UpdateWorkspace.DIR);
+        Files.createDirectories(dir.resolve(UpdateWorkspace.STAGING).resolve("RiftLens"));
+        try (FileChannel channel = FileChannel.open(dir.resolve(UpdateWorkspace.LOCK), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
                 FileLock lock = channel.lock()) {
             UpdateService s = service(settings, Optional.of(installDir()), "2.0.1");
-            assertTrue(Files.isDirectory(dir.resolve(UpdateService.STAGING)), "Start räumt nicht auf, während ein anderer installiert");
+            assertTrue(Files.isDirectory(dir.resolve(UpdateWorkspace.STAGING)), "Start räumt nicht auf, während ein anderer installiert");
             checked(s);
             s.install();
             Map<String, Object> state = await(s, installFailed());
@@ -366,22 +390,22 @@ class UpdateServiceTest {
     @Test
     void reportsResultOfPreviousUpdateOnceAndCleansUp() throws Exception {
         AppSettings settings = settings();
-        Path dir = settings.home().resolve(UpdateService.DIR);
-        Files.createDirectories(dir.resolve(UpdateService.STAGING).resolve("RiftLens"));
+        Path dir = settings.home().resolve(UpdateWorkspace.DIR);
+        Files.createDirectories(dir.resolve(UpdateWorkspace.STAGING).resolve("RiftLens"));
         Files.writeString(dir.resolve("RiftLens-2.1.0-win64.zip.part"), "x");
-        Files.writeString(dir.resolve(UpdateService.PENDING), "to=2.1.0\n");
+        Files.writeString(dir.resolve(UpdateWorkspace.PENDING), "to=2.1.0\n");
 
-        Map<?, ?> ok = (Map<?, ?>) service(settings, Optional.empty(), "2.1.0").state().get("lastResult");
-        assertEquals(true, ok.get("ok"));
-        assertTrue(String.valueOf(ok.get("text")).contains("2.1.0"));
-        assertFalse(Files.exists(dir.resolve(UpdateService.PENDING)));
-        assertFalse(Files.exists(dir.resolve(UpdateService.STAGING)));
+        JsonNode ok = lastResult(service(settings, Optional.empty(), "2.1.0"));
+        assertTrue(ok.path("ok").asBoolean());
+        assertTrue(ok.path("text").asText().contains("2.1.0"));
+        assertFalse(Files.exists(dir.resolve(UpdateWorkspace.PENDING)));
+        assertFalse(Files.exists(dir.resolve(UpdateWorkspace.STAGING)));
         assertFalse(Files.exists(dir.resolve("RiftLens-2.1.0-win64.zip.part")));
         assertNull(service(settings, Optional.empty(), "2.1.0").state().get("lastResult"), "nur einmal melden");
 
-        Files.writeString(dir.resolve(UpdateService.PENDING), "to=2.1.0\n");
-        Map<?, ?> failed = (Map<?, ?>) service(settings, Optional.empty(), "2.0.1").state().get("lastResult");
-        assertEquals(false, failed.get("ok"));
-        assertTrue(String.valueOf(failed.get("text")).contains(UpdateService.LOG));
+        Files.writeString(dir.resolve(UpdateWorkspace.PENDING), "to=2.1.0\n");
+        JsonNode failed = lastResult(service(settings, Optional.empty(), "2.0.1"));
+        assertFalse(failed.path("ok").asBoolean(true));
+        assertTrue(failed.path("text").asText().contains(UpdateWorkspace.LOG));
     }
 }

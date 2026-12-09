@@ -61,7 +61,7 @@ class DraftDataLoaderTest {
     }
 
     private DraftDataLoader.Request request(List<Slot> ally, List<Slot> enemy) {
-        return new DraftDataLoader.Request(ally, enemy, TIER, LolalyticsPeriod.LAST_30_DAYS);
+        return new DraftDataLoader.Request(ally, enemy, TIER, LolalyticsPeriod.LAST_30_DAYS, false, false);
     }
 
     private DraftDataLoader.Loaded load(DraftDataLoader loader, List<Slot> ally, List<Slot> enemy) throws IOException {
@@ -275,7 +275,7 @@ class DraftDataLoaderTest {
     @Test
     void currentPatchTierListIsNeverServedOutdated() throws IOException {
         respondPatchLists(51);
-        DraftDataLoader.Request patch = new DraftDataLoader.Request(List.of(), List.of(), TIER, LolalyticsPeriod.CURRENT_PATCH);
+        DraftDataLoader.Request patch = new DraftDataLoader.Request(List.of(), List.of(), TIER, LolalyticsPeriod.CURRENT_PATCH, false, false);
         DraftDataLoader loader = new DraftDataLoader();
         loader.load(client, patch, key -> "Champ", (done, total) -> { }, () -> false);
         for (Role role : Role.values()) {

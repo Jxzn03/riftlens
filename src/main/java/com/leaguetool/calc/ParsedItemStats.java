@@ -17,9 +17,4 @@ public record ParsedItemStats(StatBlock stats, List<String> unparsed) {
         Objects.requireNonNull(stats, "stats");
         unparsed = List.copyOf(unparsed);
     }
-
-    /** {@code true}, wenn alle Angaben erkannt wurden. */
-    public boolean complete() {
-        return unparsed.isEmpty();
-    }
 }

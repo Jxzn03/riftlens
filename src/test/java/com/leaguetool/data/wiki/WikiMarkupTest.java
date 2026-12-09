@@ -9,6 +9,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class WikiMarkupTest {
 
+    /** Benannte Top-Level-Parameter der Seite. */
+    private static Map<String, String> params(String wikitext) {
+        return WikiTemplateParser.parseCall(wikitext).params();
+    }
+
     @Test
     void simpleTemplatesShowTheirText() {
         assertEquals("X", toPlain("{{as|X}}"));
@@ -108,7 +113,7 @@ class WikiMarkupTest {
 
     @Test
     void realAbilityDescription() {
-        Map<String, String> p = WikiTemplateParser.parse(
+        Map<String, String> p = params(
                 WikiTestPages.page(WikiTestPages.AHRI, "Template:Data Ahri/Orb of Deception"));
         assertEquals("Active: Ahri sends her orb in the target direction that deals magic damage to enemies it passes "
                 + "through. Upon reaching maximum range, it returns to her to deal the same amount in true damage to "

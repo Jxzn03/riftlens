@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.IntStream;
@@ -58,7 +59,7 @@ class DraftArchiveTest {
                 List.of(new Slot(6, null), new Slot(7, null), new Slot(8, null), new Slot(9, null), new Slot(10, null)),
                 List.of(11, 12));
 
-        Outcome outcome = archive().record(draft, "16.22.1", LIMIT);
+        Outcome outcome = archive().record(draft, "16.22.1", Map.of(), null, LIMIT);
 
         assertTrue(outcome.saved());
         List<DraftArchive.Entry> reloaded = archive().entries(LIMIT);
@@ -73,17 +74,17 @@ class DraftArchiveTest {
     @Test
     void incompleteDraftIsRejected() {
         Draft partial = new Draft(List.of(new Slot(1, null)), List.of(), List.of());
-        assertThrows(IllegalArgumentException.class, () -> archive().record(partial, "16.22.1", LIMIT));
+        assertThrows(IllegalArgumentException.class, () -> archive().record(partial, "16.22.1", Map.of(), null, LIMIT));
         assertFalse(Files.exists(file()));
     }
 
     @Test
     void variantsWithFewerThanThreeChangesAreNotStored() throws IOException {
         DraftArchive archive = archive();
-        Outcome original = archive.record(numbered(0), "16.22.1", LIMIT);
+        Outcome original = archive.record(numbered(0), "16.22.1", Map.of(), null, LIMIT);
 
-        Outcome oneChange = archive.record(draft(99, 2, 3, 4, 5, 6, 7, 8, 9, 10), "16.22.1", LIMIT);
-        Outcome twoChanges = archive.record(draft(99, 98, 3, 4, 5, 6, 7, 8, 9, 10), "16.22.1", LIMIT);
+        Outcome oneChange = archive.record(draft(99, 2, 3, 4, 5, 6, 7, 8, 9, 10), "16.22.1", Map.of(), null, LIMIT);
+        Outcome twoChanges = archive.record(draft(99, 98, 3, 4, 5, 6, 7, 8, 9, 10), "16.22.1", Map.of(), null, LIMIT);
 
         assertFalse(oneChange.saved());
         assertEquals(1, oneChange.changes());
@@ -97,9 +98,9 @@ class DraftArchiveTest {
     @Test
     void threeChangesMakeANewDraft() throws IOException {
         DraftArchive archive = archive();
-        archive.record(numbered(0), "16.22.1", LIMIT);
+        archive.record(numbered(0), "16.22.1", Map.of(), null, LIMIT);
 
-        Outcome changed = archive.record(draft(99, 98, 3, 4, 5, 6, 7, 8, 9, 97), "16.22.1", LIMIT);
+        Outcome changed = archive.record(draft(99, 98, 3, 4, 5, 6, 7, 8, 9, 97), "16.22.1", Map.of(), null, LIMIT);
 
         assertTrue(changed.saved());
         assertEquals(2, archive.entries(LIMIT).size());
@@ -126,7 +127,7 @@ class DraftArchiveTest {
         List<Draft> drafts = new ArrayList<>();
         for (int i = 0; i < 12; i++) {
             drafts.add(numbered(i * 20));
-            assertTrue(archive.record(drafts.get(i), "16.22.1", LIMIT).saved());
+            assertTrue(archive.record(drafts.get(i), "16.22.1", Map.of(), null, LIMIT).saved());
         }
 
         List<DraftArchive.Entry> entries = archive().entries(100);
@@ -139,14 +140,14 @@ class DraftArchiveTest {
     @Test
     void smallerLimitHidesOlderDraftsAndComparesOnlyWithShownOnes() throws IOException {
         DraftArchive archive = archive();
-        archive.record(numbered(0), "16.22.1", 25);
+        archive.record(numbered(0), "16.22.1", Map.of(), null, 25);
         for (int i = 1; i <= 10; i++) {
-            archive.record(numbered(i * 20), "16.22.1", 25);
+            archive.record(numbered(i * 20), "16.22.1", Map.of(), null, 25);
         }
         assertEquals(10, archive.entries(10).size());
         assertEquals(11, archive.entries(25).size(), "Bis zum nächsten neuen Draft bleibt der älteste gespeichert");
 
-        Outcome again = archive.record(draft(1, 2, 3, 4, 5, 6, 7, 8, 9, 99), "16.22.1", 10);
+        Outcome again = archive.record(draft(1, 2, 3, 4, 5, 6, 7, 8, 9, 99), "16.22.1", Map.of(), null, 10);
 
         assertTrue(again.saved(), "Der ausgeblendete Draft verhindert keinen neuen");
         assertEquals(10, archive().entries(100).size(), "Mit dem neuen Draft fallen die ausgeblendeten weg");
@@ -155,8 +156,8 @@ class DraftArchiveTest {
     @Test
     void deleteRemovesOneEntry() throws IOException {
         DraftArchive archive = archive();
-        String first = archive.record(numbered(0), "16.22.1", LIMIT).entry().id();
-        archive.record(numbered(20), "16.22.1", LIMIT);
+        String first = archive.record(numbered(0), "16.22.1", Map.of(), null, LIMIT).entry().id();
+        archive.record(numbered(20), "16.22.1", Map.of(), null, LIMIT);
 
         assertTrue(archive.delete(first));
         assertFalse(archive.delete(first));
@@ -169,7 +170,7 @@ class DraftArchiveTest {
         DraftArchive archive = archive();
 
         assertTrue(archive.entries(LIMIT).isEmpty());
-        archive.record(numbered(0), "16.22.1", LIMIT);
+        archive.record(numbered(0), "16.22.1", Map.of(), null, LIMIT);
 
         assertEquals("{ kaputt", Files.readString(tmp.resolve("draft-archive.json.bad")));
         assertEquals(1, archive().entries(LIMIT).size());
@@ -182,7 +183,7 @@ class DraftArchiveTest {
             Files.writeString(file(), content);
             DraftArchive archive = archive();
             assertTrue(archive.entries(LIMIT).isEmpty());
-            archive.record(numbered(0), "16.22.1", LIMIT);
+            archive.record(numbered(0), "16.22.1", Map.of(), null, LIMIT);
             assertEquals(content, Files.readString(tmp.resolve("draft-archive.json.bad")));
         }
     }
@@ -208,16 +209,16 @@ class DraftArchiveTest {
     void deletedEntryGoesToTrashAndCanBeRestoredInItsPlace() throws IOException {
         MovableClock clock = new MovableClock(START);
         DraftArchive archive = new DraftArchive(file(), clock);
-        String older = archive.record(numbered(0), "16.22.1", LIMIT).entry().id();
+        String older = archive.record(numbered(0), "16.22.1", Map.of(), null, LIMIT).entry().id();
         clock.advance(Duration.ofMinutes(5));
-        String newer = archive.record(numbered(20), "16.22.1", LIMIT).entry().id();
+        String newer = archive.record(numbered(20), "16.22.1", Map.of(), null, LIMIT).entry().id();
 
         assertTrue(archive.delete(older));
         assertEquals(1, archive.entries(LIMIT).size());
-        List<DraftArchive.TrashEntry> trash = new DraftArchive(file(), clock).trash();
+        List<Trash.Item<DraftArchive.Entry>> trash = new DraftArchive(file(), clock).trash();
         assertEquals(1, trash.size(), "Papierkorb steht in der Datei");
-        assertEquals(older, trash.get(0).entry().id());
-        assertEquals(clock.instant().plus(DraftArchive.TRASH_RETENTION), trash.get(0).expiresAt());
+        assertEquals(older, trash.get(0).value().id());
+        assertEquals(clock.instant().plus(Trash.RETENTION), trash.get(0).expiresAt());
 
         assertTrue(archive.restore(older));
         assertFalse(archive.restore(older), "Nur einmal wiederherstellbar");
@@ -230,10 +231,10 @@ class DraftArchiveTest {
     void trashIsPurgedAfterSevenDays() throws IOException {
         MovableClock clock = new MovableClock(START);
         DraftArchive archive = new DraftArchive(file(), clock);
-        String id = archive.record(numbered(0), "16.22.1", LIMIT).entry().id();
+        String id = archive.record(numbered(0), "16.22.1", Map.of(), null, LIMIT).entry().id();
         archive.delete(id);
 
-        clock.advance(DraftArchive.TRASH_RETENTION.minusMinutes(1));
+        clock.advance(Trash.RETENTION.minusMinutes(1));
         assertEquals(1, new DraftArchive(file(), clock).trash().size(), "Kurz vor Ablauf noch da");
         clock.advance(Duration.ofMinutes(1));
         assertTrue(new DraftArchive(file(), clock).trash().isEmpty(), "Nach 7 Tagen weg");
@@ -244,14 +245,14 @@ class DraftArchiveTest {
     @Test
     void trashCanBePurgedSinglyOrEmptiedAndSurvivesNewDrafts() throws IOException {
         DraftArchive archive = archive();
-        String a = archive.record(numbered(0), "", LIMIT).entry().id();
-        String b = archive.record(numbered(20), "", LIMIT).entry().id();
+        String a = archive.record(numbered(0), "", Map.of(), null, LIMIT).entry().id();
+        String b = archive.record(numbered(20), "", Map.of(), null, LIMIT).entry().id();
         archive.delete(a);
         archive.delete(b);
 
-        archive.record(numbered(40), "", LIMIT);
+        archive.record(numbered(40), "", Map.of(), null, LIMIT);
         assertEquals(2, archive.trash().size(), "Neue Drafts lassen den Papierkorb in Ruhe");
-        assertEquals(b, archive.trash().get(0).entry().id(), "Zuletzt gelöschter zuerst");
+        assertEquals(b, archive.trash().get(0).value().id(), "Zuletzt gelöschter zuerst");
         assertTrue(archive.purge(b));
         assertFalse(archive.purge(b));
         assertEquals(1, archive.emptyTrash());
@@ -261,21 +262,21 @@ class DraftArchiveTest {
     @Test
     void draftInTrashDoesNotBlockTheSameDraftAsNew() throws IOException {
         DraftArchive archive = archive();
-        String id = archive.record(numbered(0), "", LIMIT).entry().id();
+        String id = archive.record(numbered(0), "", Map.of(), null, LIMIT).entry().id();
         archive.delete(id);
-        assertTrue(archive.record(numbered(0), "", LIMIT).saved(), "Der Papierkorb zählt nicht für die Varianten-Regel");
+        assertTrue(archive.record(numbered(0), "", Map.of(), null, LIMIT).saved(), "Der Papierkorb zählt nicht für die Varianten-Regel");
     }
 
     @Test
     void matchingDraftsMoveToTrashAndBackTogether() throws IOException {
         DraftArchive archive = archive();
-        String game = archive.record(numbered(0), "", LIMIT).entry().id();
-        String other = archive.record(numbered(20), "", LIMIT).entry().id();
+        String game = archive.record(numbered(0), "", Map.of(), null, LIMIT).entry().id();
+        String other = archive.record(numbered(20), "", Map.of(), null, LIMIT).entry().id();
         Draft swapped = draft(6, 7, 8, 9, 10, 1, 2, 3, 4, 5);
 
         assertEquals(1, archive.deleteMatching(List.of(swapped, numbered(40))), "Auch mit vertauschten Seiten, nur exakt gleiche");
         assertEquals(List.of(other), archive.entries(LIMIT).stream().map(DraftArchive.Entry::id).toList());
-        assertEquals(game, archive.trash().get(0).entry().id());
+        assertEquals(game, archive.trash().get(0).value().id());
         assertEquals(0, archive.deleteMatching(List.of(numbered(40))));
 
         assertEquals(1, archive.restoreMatching(List.of(numbered(0))));
@@ -287,11 +288,11 @@ class DraftArchiveTest {
     void rolesOfAStoredDraftCanBeOverwrittenButNotItsChampions() throws IOException {
         DraftArchive archive = archive();
         Draft original = new Draft(numbered(0).ally(), numbered(0).enemy(), List.of(20));
-        String id = archive.record(original, "16.22.1", LIMIT).entry().id();
+        String id = archive.record(original, "16.22.1", Map.of(), null, LIMIT).entry().id();
 
         // Zeitpunkt, Patch und Bans bleiben, die Reihenfolge kommt vom Brett.
         List<Slot> ally = List.of(new Slot(5, Role.UTILITY), new Slot(1, Role.TOP), new Slot(2, null), new Slot(3, null), new Slot(4, null));
-        DraftArchive.Entry updated = archive.updateRoles(id, ally, numbered(0).enemy());
+        DraftArchive.Entry updated = archive.updateRoles(id, ally, numbered(0).enemy(), Map.of());
         assertEquals(ally, updated.draft().ally(), "Reihenfolge und Rollen wie auf dem Brett");
         assertEquals(numbered(0).enemy(), updated.draft().enemy());
         assertEquals(List.of(20), updated.draft().bans());
@@ -303,50 +304,50 @@ class DraftArchiveTest {
         assertEquals(1, archive().entries(LIMIT).size(), "Kein neuer Eintrag");
 
         List<Slot> otherChampion = List.of(new Slot(99, null), new Slot(2, null), new Slot(3, null), new Slot(4, null), new Slot(5, null));
-        assertThrows(IllegalArgumentException.class, () -> archive.updateRoles(id, otherChampion, numbered(0).enemy()));
-        assertThrows(IllegalArgumentException.class, () -> archive.updateRoles(id, numbered(0).enemy(), numbered(0).ally()),
+        assertThrows(IllegalArgumentException.class, () -> archive.updateRoles(id, otherChampion, numbered(0).enemy(), Map.of()));
+        assertThrows(IllegalArgumentException.class, () -> archive.updateRoles(id, numbered(0).enemy(), numbered(0).ally(), Map.of()),
                 "Vertauschte Seiten sind keine Rollenänderung");
         List<Slot> doubleRole = List.of(new Slot(1, Role.TOP), new Slot(2, Role.TOP), new Slot(3, null), new Slot(4, null), new Slot(5, null));
-        assertThrows(IllegalArgumentException.class, () -> archive.updateRoles(id, doubleRole, numbered(0).enemy()));
-        assertNull(archive.updateRoles("unbekannt", ally, numbered(0).enemy()));
+        assertThrows(IllegalArgumentException.class, () -> archive.updateRoles(id, doubleRole, numbered(0).enemy(), Map.of()));
+        assertNull(archive.updateRoles("unbekannt", ally, numbered(0).enemy(), Map.of()));
     }
 
     @Test
     void rolesOfAChangedSeriesGameReachTheSameDraftEvenWithSwappedSides() throws IOException {
         DraftArchive archive = archive();
-        archive.record(numbered(0), "", LIMIT);
-        archive.record(numbered(20), "", LIMIT);
+        archive.record(numbered(0), "", Map.of(), null, LIMIT);
+        archive.record(numbered(20), "", Map.of(), null, LIMIT);
 
         // Das Spiel hat die Seiten vertauscht: dort ist 6..10 das eigene Team.
         List<Slot> gameAlly = List.of(new Slot(6, Role.TOP), new Slot(7, null), new Slot(8, null), new Slot(9, null), new Slot(10, null));
         Draft game = new Draft(gameAlly, numbered(0).ally(), List.of());
-        assertEquals(1, archive.updateRolesMatching(game));
+        assertEquals(1, archive.updateRolesMatching(game, Map.of()));
         DraftArchive.Entry entry = archive().entries(LIMIT).stream()
                 .filter(e -> e.draft().ally().get(0).champion() == 1).findFirst().orElseThrow();
         assertEquals(Role.TOP, entry.draft().enemy().get(0).forcedRole(), "Rolle landet auf der richtigen Seite");
-        assertEquals(0, archive.updateRolesMatching(game), "Schon gleich: nichts zu schreiben");
-        assertEquals(0, archive.updateRolesMatching(numbered(40)));
+        assertEquals(0, archive.updateRolesMatching(game, Map.of()), "Schon gleich: nichts zu schreiben");
+        assertEquals(0, archive.updateRolesMatching(numbered(40), Map.of()));
     }
 
     @Test
     void missingSeriesGameIsReconstructedOnlyWhenNoEqualDraftExistsAnywhere() throws IOException {
         DraftArchive archive = archive();
-        archive.record(numbered(0), "", LIMIT);
+        archive.record(numbered(0), "", Map.of(), null, LIMIT);
         Instant played = Instant.parse("2026-11-10T20:00:00Z");
 
-        assertNull(archive.reconstruct(numbered(0), played, "16.22.1"), "Gleicher Eintrag vorhanden");
+        assertNull(archive.reconstruct(numbered(0), played, "16.22.1", Map.of()), "Gleicher Eintrag vorhanden");
         String id = archive.entries(LIMIT).get(0).id();
         archive.delete(id);
-        assertNull(archive.reconstruct(numbered(0), played, "16.22.1"), "Liegt im Papierkorb: dort wiederherstellen");
+        assertNull(archive.reconstruct(numbered(0), played, "16.22.1", Map.of()), "Liegt im Papierkorb: dort wiederherstellen");
         archive.purge(id);
 
-        DraftArchive.Entry rebuilt = archive.reconstruct(numbered(0), played, "16.22.1");
+        DraftArchive.Entry rebuilt = archive.reconstruct(numbered(0), played, "16.22.1", Map.of());
         assertEquals(played, rebuilt.savedAt(), "Zeitpunkt des Spiels");
         assertEquals("16.22.1", rebuilt.patch());
-        archive.record(numbered(20), "", LIMIT);
+        archive.record(numbered(20), "", Map.of(), null, LIMIT);
         assertEquals(List.of(numbered(20), numbered(0)), archive().entries(LIMIT).stream().map(DraftArchive.Entry::draft).toList(),
                 "Nach Zeitpunkt einsortiert");
-        assertThrows(IllegalArgumentException.class, () -> archive.reconstruct(new Draft(List.of(), List.of(), List.of()), played, ""));
+        assertThrows(IllegalArgumentException.class, () -> archive.reconstruct(new Draft(List.of(), List.of(), List.of()), played, "", Map.of()));
     }
 
     @Test
@@ -357,7 +358,7 @@ class DraftArchiveTest {
                 numbered(0).enemy(), List.of());
         // Für Champion 1 (fest) wird die Auto-Rolle verworfen, 99 steht nicht im Draft.
         java.util.Map<Integer, Role> shown = java.util.Map.of(1, Role.JUNGLE, 2, Role.JUNGLE, 6, Role.TOP, 99, Role.MIDDLE);
-        String id = archive.record(draft, "16.22.1", shown, LIMIT).entry().id();
+        String id = archive.record(draft, "16.22.1", shown, null, LIMIT).entry().id();
 
         DraftArchive.Entry reloaded = archive().entries(LIMIT).get(0);
         assertEquals(java.util.Map.of(2, Role.JUNGLE, 6, Role.TOP), reloaded.shownRoles(), "Nur Champions ohne feste Rolle");
@@ -365,21 +366,21 @@ class DraftArchiveTest {
         assertTrue(Files.readString(file()).contains("shownRoles"));
 
         // Alte Dateien ohne das Feld bleiben lesbar.
-        archive.record(numbered(20), "", LIMIT);
+        archive.record(numbered(20), "", Map.of(), null, LIMIT);
         assertTrue(archive().entries(LIMIT).stream().anyMatch(e -> e.shownRoles().isEmpty()));
 
         // Rollen überschreiben: die jetzt angezeigten Auto-Rollen ersetzen die gespeicherten.
         List<Slot> ally = List.of(new Slot(1, Role.TOP), new Slot(2, Role.JUNGLE), new Slot(3, null), new Slot(4, null), new Slot(5, null));
         DraftArchive.Entry updated = archive.updateRoles(id, ally, draft.enemy(), java.util.Map.of(3, Role.MIDDLE, 2, Role.TOP));
         assertEquals(java.util.Map.of(3, Role.MIDDLE), updated.shownRoles(), "2 ist jetzt fest, seine Auto-Rolle fällt weg");
-        assertTrue(archive.updateRoles(id, ally, draft.enemy()).shownRoles().isEmpty(), "Ohne Angabe: keine veralteten Rollen");
+        assertTrue(archive.updateRoles(id, ally, draft.enemy(), Map.of()).shownRoles().isEmpty(), "Ohne Angabe: keine veralteten Rollen");
     }
 
     @Test
     void matchingDraftIsReplacedWithItsIdAndDate() throws IOException {
         DraftArchive archive = archive();
-        archive.record(numbered(0), "16.22.1", LIMIT);
-        archive.record(numbered(20), "", LIMIT);
+        archive.record(numbered(0), "16.22.1", Map.of(), null, LIMIT);
+        archive.record(numbered(20), "", Map.of(), null, LIMIT);
         String id = archive.entries(LIMIT).stream().filter(e -> e.draft().ally().get(0).champion() == 1).findFirst().orElseThrow().id();
 
         Draft changed = draft(31, 2, 3, 4, 5, 6, 7, 8, 9, 10);
@@ -394,7 +395,7 @@ class DraftArchiveTest {
     @Test
     void resultIsSetByHandAndSurvivesRoleChangesAndRestarts() throws IOException {
         DraftArchive archive = archive();
-        String id = archive.record(numbered(0), "16.22.1", LIMIT).entry().id();
+        String id = archive.record(numbered(0), "16.22.1", Map.of(), null, LIMIT).entry().id();
         assertNull(archive.entries(LIMIT).get(0).result(), "Neu ohne Ergebnis");
         assertFalse(Files.readString(file()).contains("result"), "Ohne Ergebnis kein Feld (alte Dateien bleiben gleich)");
 
@@ -404,7 +405,7 @@ class DraftArchiveTest {
         assertEquals(FearlessSeries.Result.WIN, archive().entries(LIMIT).get(0).result(), "Übersteht einen Neustart");
 
         List<Slot> ally = List.of(new Slot(1, Role.TOP), new Slot(2, null), new Slot(3, null), new Slot(4, null), new Slot(5, null));
-        assertEquals(FearlessSeries.Result.WIN, archive.updateRoles(id, ally, numbered(0).enemy()).result(), "Rollen ändern lässt das Ergebnis");
+        assertEquals(FearlessSeries.Result.WIN, archive.updateRoles(id, ally, numbered(0).enemy(), Map.of()).result(), "Rollen ändern lässt das Ergebnis");
 
         assertNull(archive.updateResult(id, null).result(), "Zurück auf offen");
         assertNull(archive().entries(LIMIT).get(0).result());
@@ -414,7 +415,7 @@ class DraftArchiveTest {
     @Test
     void replacedDraftWithSwappedSidesFlipsItsResult() throws IOException {
         DraftArchive archive = archive();
-        String id = archive.record(numbered(0), "", LIMIT).entry().id();
+        String id = archive.record(numbered(0), "", Map.of(), null, LIMIT).entry().id();
         archive.updateResult(id, FearlessSeries.Result.WIN);
 
         // Das Spiel sieht 6..10 als eigenes Team; nach dem Ersetzen gilt dessen Sicht, das Ergebnis dreht sich mit.
@@ -431,13 +432,13 @@ class DraftArchiveTest {
         assertEquals(Role.JUNGLE, archive().entries(LIMIT).get(0).ownRole(), "Übersteht einen Neustart");
 
         // Ohne eigene Rolle kein Feld: alte Dateien bleiben lesbar und gleich.
-        archive.record(numbered(20), "", LIMIT);
+        archive.record(numbered(20), "", Map.of(), null, LIMIT);
         assertNull(archive().entries(LIMIT).get(0).ownRole());
         assertEquals(1, Files.readString(file()).split("ownRole", -1).length - 1);
 
         assertEquals(Role.JUNGLE, archive.updateResult(id, FearlessSeries.Result.WIN).ownRole(), "Ergebnis ändern lässt sie");
         List<Slot> ally = List.of(new Slot(1, Role.TOP), new Slot(2, null), new Slot(3, null), new Slot(4, null), new Slot(5, null));
-        assertEquals(Role.JUNGLE, archive.updateRoles(id, ally, numbered(0).enemy()).ownRole(), "Rollen ändern lässt sie");
+        assertEquals(Role.JUNGLE, archive.updateRoles(id, ally, numbered(0).enemy(), Map.of()).ownRole(), "Rollen ändern lässt sie");
 
         // Vertauschte Seiten: Die eigene Rolle gehörte zum anderen Team und wird unbekannt.
         archive.replaceMatching(draft(6, 7, 8, 9, 10, 1, 2, 3, 4, 5), draft(6, 7, 8, 9, 10, 31, 2, 3, 4, 5), java.util.Map.of());
@@ -447,7 +448,7 @@ class DraftArchiveTest {
     @Test
     void ownRoleIsSetByHandForOldEntries() throws IOException {
         DraftArchive archive = archive();
-        String id = archive.record(numbered(0), "16.22.1", LIMIT).entry().id();
+        String id = archive.record(numbered(0), "16.22.1", Map.of(), null, LIMIT).entry().id();
         archive.updateResult(id, FearlessSeries.Result.LOSS);
 
         DraftArchive.Entry mine = archive.updateOwnRole(id, Role.MIDDLE);

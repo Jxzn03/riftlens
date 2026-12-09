@@ -10,30 +10,30 @@ import java.util.regex.Pattern;
 
 /** Wert des Angreifers, mit dem eine Fähigkeit skaliert (z. B. "50% AP" → {@link #AP}). */
 public enum ScalingStat {
-    AP(DamageInput::ap),
-    AD(DamageInput::totalAd),
-    BONUS_AD(DamageInput::bonusAd),
-    MAX_HEALTH(DamageInput::maxHealth),
-    BONUS_HEALTH(DamageInput::bonusHealth),
-    ARMOR(DamageInput::armor),
-    BONUS_ARMOR(DamageInput::bonusArmor),
-    MAGIC_RESIST(DamageInput::magicResist),
-    BONUS_MAGIC_RESIST(DamageInput::bonusMagicResist),
+    AP(FinalStats::abilityPower),
+    AD(FinalStats::totalAd),
+    BONUS_AD(FinalStats::bonusAd),
+    MAX_HEALTH(FinalStats::maxHealth),
+    BONUS_HEALTH(FinalStats::bonusHealth),
+    ARMOR(FinalStats::armor),
+    BONUS_ARMOR(FinalStats::bonusArmor),
+    MAGIC_RESIST(FinalStats::magicResist),
+    BONUS_MAGIC_RESIST(FinalStats::bonusMagicResist),
     /** Champion-Level; die Ratio ist dann ein Wert pro Level (z. B. 10 pro Level). */
-    LEVEL(DamageInput::level);
+    LEVEL(FinalStats::level);
 
     private static final Pattern LEADING_RATIO = Pattern.compile("^[+(\\s]*\\d+(?:\\.\\d+)?\\s*%?\\s*");
     private static final Map<String, ScalingStat> NAMES = buildNames();
 
-    private final ToDoubleFunction<DamageInput> getter;
+    private final ToDoubleFunction<FinalStats> getter;
 
-    ScalingStat(ToDoubleFunction<DamageInput> getter) {
+    ScalingStat(ToDoubleFunction<FinalStats> getter) {
         this.getter = getter;
     }
 
-    /** Wert dieses Stats im {@code input}. */
-    public double valueFrom(DamageInput input) {
-        return getter.applyAsDouble(input);
+    /** Wert dieses Stats in den Werten des Angreifers. */
+    public double valueFrom(FinalStats stats) {
+        return getter.applyAsDouble(stats);
     }
 
     /**

@@ -11,7 +11,7 @@
 # - Requires a JDK >= 21 for the Maven build.
 # - You can pin a JDK for this project without changing your global environment:
 #     export RIFTLENS_JAVA_HOME=/path/to/jdk-21
-# - Headless screenshot output path can be overridden via RIFTLENS_HEADLESS_OUT (default: /tmp/opencode/riftlens-headless.png)
+# - Headless screenshot output path can be overridden via RIFTLENS_HEADLESS_OUT (default: /tmp/riftlens-headless.png)
 
 set -euo pipefail
 
@@ -74,7 +74,7 @@ open_browser() {
 
   # Headless mode: try playwright/chromium or chromium --headless
   if [[ "$HEADLESS" -eq 1 ]]; then
-    local out="${RIFTLENS_HEADLESS_OUT:-/tmp/opencode/riftlens-headless.png}"
+    local out="${RIFTLENS_HEADLESS_OUT:-/tmp/riftlens-headless.png}"
     if command -v playwright >/dev/null 2>&1; then
       (playwright open --timeout 10000 --device "Desktop Chrome" "$url" >/dev/null 2>&1 &)
       return 0

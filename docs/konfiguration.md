@@ -38,9 +38,10 @@ stammen. Dabei wird nichts abgerufen.
 | `cache/_global/item-passives/` | Stand und Verlauf der automatischen Item-Passiv-Updates |
 | `modern-ui/` | UI-Zustand (`ui-state.json`, u. a. Favoriten und Marvins-Liste des Draft-Tabs) und Browserprofil |
 
-Grenzen je Ordner (kein Cache wächst unbegrenzt): [`nutzung-speicher.md`](nutzung-speicher.md).
 | `draft-archive.json` | Draft-Archiv (nur Champions, Rollen, Bans; Anzahl in den Einstellungen) |
 | `update/` | Automatisches Update: `update.log`, Updater-Skript mit Auftrag (`update-params.json`), Sperrdatei; Download und entpackte Version nur während eines Updates |
+
+Grenzen je Ordner (kein Cache wächst unbegrenzt): [`nutzung-speicher.md`](nutzung-speicher.md).
 
 ### Offline-Betrieb
 
@@ -73,15 +74,17 @@ Pakete unter `com.leaguetool`:
 | `data.ddragon` | Data-Dragon-Client und -Parser (versions, champion, champion/{id}, item, runesReforged, summoner) |
 | `data.wiki` | MediaWiki-Client (`wiki.leagueoflegends.com/en-us/api.php`): Base-Stats, Ability-Details |
 | `data.riot` | Riot-API-Client (league-v4, summoner-v4, account-v1, match-v5, champion-mastery-v4, spectator-v5), Rate-Limiter, Verifizierung |
+| `data.lolalytics` | Lolalytics-Abruf mit Cache (gedrosselt) und Einlesen der Antworten |
 | `data.http` | HTTP-Abstraktion (testbar mit Fakes), Offline-Schalter |
 | `data.lcu` | Lesender Abgleich mit der Champion-Auswahl des League-Clients |
 | `cache` | Datei-Cache pro Patch-Version |
 | `model` | Records: Champion, Ability, Item, RuneTree/Rune, SummonerSpell, … |
 | `calc` | Stats nach Level, Item-Stat-Summen, Cooldowns mit Ability Haste, Schadensvorschau |
 | `draft` | Draft-Bewertung und Vorschläge, Rollen-Vorhersage, Datenbeschaffung aus Lolalytics |
-| `stats` | Datenformen der Statistik-Anzeige (Ranglisten, Wilson-Intervall, Bayes-Ranking) und Item-Einordnung |
+| `stats` | Datenformen der Statistik-Anzeige (Ranglisten, Wilson-Intervall, Bayes-Ranking) und Item-Einordnung; `stats.lolalytics` wertet die Lolalytics-Daten aus (Champion-Seite, Counters, Pairing, Runen, Builds) |
 | `update` | Automatisches Update: neuestes GitHub-Release prüfen, ZIP laden, Ed25519-Signatur und Inhalt prüfen, Programmordner austauschen (mit Rückfall) |
 | `web` | Oberfläche: lokaler Server und JSON-API (Frontend in `src/main/resources/com/leaguetool/web`) |
+| `summoner` | Summoner-Tab: Riot-Abfrage, Match-Historie, Auswertung, Empfehlungen |
 | `config`, `util` | Einstellungen, Text-/Patch-Hilfen |
 
 ## Bekannte Einschränkungen

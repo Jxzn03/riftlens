@@ -29,7 +29,7 @@ class ChampionBuildCalculatorTest {
 
     @Test
     void withoutBonusMatchesLevelStats() {
-        FinalStats f = ChampionBuildCalculator.compute(AHRI, 18, StatBlock.EMPTY);
+        FinalStats f = TestBuilds.compute(AHRI, 18, StatBlock.EMPTY);
         ChampionLevelStats lvl = StatCalculator.atLevel(AHRI, 18);
         assertEquals(18, f.level());
         assertEquals(lvl.hp(), f.maxHealth(), EPS);
@@ -38,7 +38,7 @@ class ChampionBuildCalculatorTest {
         assertEquals(0, f.bonusAd(), EPS);
         assertEquals(lvl.armor(), f.armor(), EPS);
         assertEquals(lvl.magicResist(), f.magicResist(), EPS);
-        assertEquals(lvl.attackSpeed(), f.attackSpeed(), EPS);
+        assertEquals(StatCalculator.attackSpeedAtLevel(AHRI.attackSpeed(), AHRI.attackSpeedPerLevel(), 18), f.attackSpeed(), EPS);
         assertEquals(lvl.hpRegen(), f.healthRegen(), EPS);
         assertEquals(330, f.moveSpeed(), EPS);
         assertEquals(550, f.attackRange(), EPS);
@@ -52,7 +52,7 @@ class ChampionBuildCalculatorTest {
                 .with(StatType.MANA, 200)
                 .with(StatType.ATTACK_DAMAGE, 20)
                 .with(StatType.MAGIC_RESIST, 40);
-        FinalStats f = ChampionBuildCalculator.compute(AHRI, 1, bonus);
+        FinalStats f = TestBuilds.compute(AHRI, 1, bonus);
         assertEquals(890, f.maxHealth(), EPS);
         assertEquals(300, f.bonusHealth(), EPS);
         assertEquals(618, f.maxMana(), EPS);
@@ -77,14 +77,14 @@ class ChampionBuildCalculatorTest {
                 .with(StatType.MANA, 1000).with(StatType.AP_PER_BONUS_MANA, 1)
                 .with(StatType.ABILITY_POWER_AMP, 30);
         // (100 + 500 × 2 % + 1000 × 1 %) × 1,3
-        assertEquals(156, ChampionBuildCalculator.compute(flat(330, 0.625), 1, bonus).abilityPower(), EPS);
+        assertEquals(156, TestBuilds.compute(flat(330, 0.625), 1, bonus).abilityPower(), EPS);
     }
 
     @Test
     void healthAmpAppliesToItemHealthAndManaConversionAddsToBonusHealth() {
         StatBlock bonus = StatBlock.of(StatType.HEALTH, 1000).with(StatType.ITEM_HEALTH_AMP, 12)
                 .with(StatType.MANA, 1000).with(StatType.HEALTH_PER_BONUS_MANA, 15);
-        FinalStats f = ChampionBuildCalculator.compute(flat(330, 0.625), 1, bonus);
+        FinalStats f = TestBuilds.compute(flat(330, 0.625), 1, bonus);
         assertEquals(1270, f.bonusHealth(), EPS);
         assertEquals(2270, f.maxHealth(), EPS);
     }
@@ -94,7 +94,7 @@ class ChampionBuildCalculatorTest {
         StatBlock bonus = StatBlock.of(StatType.ATTACK_DAMAGE, 35)
                 .with(StatType.HEALTH, 400).with(StatType.AD_PER_BONUS_HEALTH, 2.5)
                 .with(StatType.MANA, 1000).with(StatType.AD_PER_MAX_MANA, 2);
-        FinalStats f = ChampionBuildCalculator.compute(flat(330, 0.625), 1, bonus);
+        FinalStats f = TestBuilds.compute(flat(330, 0.625), 1, bonus);
         assertEquals(35 + 10 + 30, f.bonusAd(), EPS);   // 400 × 2,5 % + (500 + 1000) × 2 %
         assertEquals(60 + 75, f.totalAd(), EPS);
     }
@@ -105,7 +105,7 @@ class ChampionBuildCalculatorTest {
                 5, 0, 7, 0, 0, 0, 60, 4, 0.625, 0);
         StatBlock bonus = StatBlock.of(StatType.AD_PER_BASE_AD, 50);
         double level18Ad = StatCalculator.statAtLevel(60, 4, 18);
-        FinalStats f = ChampionBuildCalculator.compute(growing, 18, bonus);
+        FinalStats f = TestBuilds.compute(growing, 18, bonus);
         assertEquals(level18Ad * 0.5, f.bonusAd(), EPS);
         assertEquals(level18Ad * 1.5, f.totalAd(), EPS);
     }
@@ -115,7 +115,7 @@ class ChampionBuildCalculatorTest {
         StatBlock bonus = StatBlock.of(StatType.ABILITY_POWER, 45).with(StatType.HEAL_SHIELD_POWER, 16)
                 .with(StatType.MANA_REGEN, 125)
                 .with(StatType.AP_PER_100_BASE_MANA_REGEN, 15).with(StatType.HSP_PER_100_BASE_MANA_REGEN, 2);
-        FinalStats f = ChampionBuildCalculator.compute(flat(330, 0.625), 1, bonus);
+        FinalStats f = TestBuilds.compute(flat(330, 0.625), 1, bonus);
         assertEquals(45 + 18.75, f.abilityPower(), EPS);
         assertEquals(16 + 2.5, f.healShieldPower(), EPS);
     }
@@ -124,7 +124,7 @@ class ChampionBuildCalculatorTest {
     void bonusManaConvertsToHealShieldPower() {
         StatBlock bonus = StatBlock.of(StatType.HEAL_SHIELD_POWER, 8).with(StatType.MANA, 1000)
                 .with(StatType.HSP_PER_BONUS_MANA, 0.5);
-        assertEquals(13, ChampionBuildCalculator.compute(flat(330, 0.625), 1, bonus).healShieldPower(), EPS);
+        assertEquals(13, TestBuilds.compute(flat(330, 0.625), 1, bonus).healShieldPower(), EPS);
     }
 
     @Test
@@ -133,8 +133,8 @@ class ChampionBuildCalculatorTest {
                 .with(StatType.HASTE_PER_BONUS_AD_MELEE, 13).with(StatType.HASTE_PER_BONUS_AD_RANGED, 10);
         BaseStats ranged = new BaseStats(1000, 0, 500, 0, 330, 50, 0, 40, 0, 550,
                 5, 0, 7, 0, 0, 0, 60, 0, 0.625, 0);
-        assertEquals(18, ChampionBuildCalculator.compute(flat(330, 0.625), 1, bonus).abilityHaste(), EPS);
-        assertEquals(15, ChampionBuildCalculator.compute(ranged, 1, bonus).abilityHaste(), EPS);
+        assertEquals(18, TestBuilds.compute(flat(330, 0.625), 1, bonus).abilityHaste(), EPS);
+        assertEquals(15, TestBuilds.compute(ranged, 1, bonus).abilityHaste(), EPS);
     }
 
     // --- Adaptive Kraft und Haste je Fähigkeit -------------------------------------------------------
@@ -178,7 +178,7 @@ class ChampionBuildCalculatorTest {
     void specificHasteAppliesOnlyToItsAbilities() {
         StatBlock bonus = StatBlock.of(StatType.ABILITY_HASTE, 10).with(StatType.BASIC_ABILITY_HASTE, 25)
                 .with(StatType.ULTIMATE_HASTE, 30).with(StatType.IMMOBILIZE_ABILITY_HASTE, 20);
-        FinalStats f = ChampionBuildCalculator.compute(flat(330, 0.625), 1, bonus);
+        FinalStats f = TestBuilds.compute(flat(330, 0.625), 1, bonus);
         assertEquals(10, f.abilityHaste(), EPS);
         assertEquals(35, f.abilityHaste(AbilitySlot.Q, false), EPS);
         assertEquals(55, f.abilityHaste(AbilitySlot.E, true), EPS);
@@ -194,7 +194,7 @@ class ChampionBuildCalculatorTest {
                 .with(StatType.RUNE_HEALTH, 50).with(StatType.MAX_HEALTH_PERCENT, 3.5)
                 .with(StatType.ARMOR, 8).with(StatType.MAGIC_RESIST, 8).with(StatType.RESIST_PERCENT, 3)
                 .with(StatType.MOVE_SPEED_PERCENT, 10).with(StatType.MOVE_BONUS_AMP, 7);
-        FinalStats f = ChampionBuildCalculator.compute(flat(330, 0.625), 1, bonus);
+        FinalStats f = TestBuilds.compute(flat(330, 0.625), 1, bonus);
         assertEquals((1000 + 110 + 50) * 1.035, f.maxHealth(), EPS, "Warmog's nur aufs Item-Leben, Overgrowth aufs ganze");
         assertEquals(f.maxHealth() - 1000, f.bonusHealth(), EPS);
         assertEquals(58 * 1.03, f.armor(), EPS, "Conditioning: +8, dann +3 % auf die gesamte Rüstung");
@@ -206,30 +206,24 @@ class ChampionBuildCalculatorTest {
     void totalHasteIsCappedAt500ButSummonerSpellHasteIsSeparate() {
         StatBlock bonus = StatBlock.of(StatType.ABILITY_HASTE, 480).with(StatType.ULTIMATE_HASTE, 50)
                 .with(StatType.SUMMONER_SPELL_HASTE, 20);
-        FinalStats f = ChampionBuildCalculator.compute(flat(330, 0.625), 1, bonus);
+        FinalStats f = TestBuilds.compute(flat(330, 0.625), 1, bonus);
         assertEquals(480, f.abilityHaste(AbilitySlot.Q, false), EPS);
         assertEquals(500, f.abilityHaste(AbilitySlot.R, false), EPS, "Ability + Ultimate Haste zusammen gekappt");
         assertEquals(20, f.summonerSpellHaste(), EPS);
-    }
-
-    @Test
-    void nullBonusMeansNoBonus() {
-        assertEquals(ChampionBuildCalculator.compute(AHRI, 5, StatBlock.EMPTY),
-                ChampionBuildCalculator.compute(AHRI, 5, null));
     }
 
     // --- Angriffstempo ------------------------------------------------------------------------------
 
     @Test
     void attackSpeedWithDefaultRatioEqualsMultiplicativeFormula() {
-        FinalStats f = ChampionBuildCalculator.compute(AHRI, 18, StatBlock.of(StatType.ATTACK_SPEED, 40));
+        FinalStats f = TestBuilds.compute(AHRI, 18, StatBlock.of(StatType.ATTACK_SPEED, 40));
         assertEquals(2.2 * 17 + 40, f.bonusAttackSpeed(), EPS);
         assertEquals(0.668 * (1 + (2.2 * 17 + 40) / 100), f.attackSpeed(), EPS);
     }
 
     @Test
     void attackSpeedUsesExplicitRatio() {
-        FinalStats f = ChampionBuildCalculator.compute(flat(330, 0.658), 1, StatBlock.of(StatType.ATTACK_SPEED, 40),
+        FinalStats f = TestBuilds.compute(flat(330, 0.658), 1, StatBlock.of(StatType.ATTACK_SPEED, 40),
                 0.625);
         assertEquals(0.658 + 0.625 * 0.4, f.attackSpeed(), EPS);
     }
@@ -237,14 +231,14 @@ class ChampionBuildCalculatorTest {
     @Test
     void invalidRatioFallsBackToBaseAttackSpeed() {
         StatBlock bonus = StatBlock.of(StatType.ATTACK_SPEED, 40);
-        FinalStats expected = ChampionBuildCalculator.compute(flat(330, 0.658), 1, bonus);
-        assertEquals(expected, ChampionBuildCalculator.compute(flat(330, 0.658), 1, bonus, 0));
-        assertEquals(expected, ChampionBuildCalculator.compute(flat(330, 0.658), 1, bonus, Double.NaN));
+        FinalStats expected = TestBuilds.compute(flat(330, 0.658), 1, bonus);
+        assertEquals(expected, TestBuilds.compute(flat(330, 0.658), 1, bonus, 0));
+        assertEquals(expected, TestBuilds.compute(flat(330, 0.658), 1, bonus, Double.NaN));
     }
 
     @Test
     void attackSpeedIsCappedButRawValueIsKept() {
-        FinalStats f = ChampionBuildCalculator.compute(flat(330, 0.625), 1, StatBlock.of(StatType.ATTACK_SPEED, 500));
+        FinalStats f = TestBuilds.compute(flat(330, 0.625), 1, StatBlock.of(StatType.ATTACK_SPEED, 500));
         assertEquals(0.625 * 6, f.attackSpeedRaw(), EPS);
         assertEquals(ChampionBuildCalculator.ATTACK_SPEED_CAP, f.attackSpeed(), EPS);
         assertEquals(3.003, ChampionBuildCalculator.ATTACK_SPEED_CAP, 1e-3);
@@ -272,7 +266,7 @@ class ChampionBuildCalculatorTest {
     @Test
     void moveSpeedAddsFlatBeforePercentThenCaps() {
         StatBlock bonus = StatBlock.of(StatType.MOVE_SPEED, 45).with(StatType.MOVE_SPEED_PERCENT, 10);
-        FinalStats f = ChampionBuildCalculator.compute(flat(345, 0.625), 1, bonus);
+        FinalStats f = TestBuilds.compute(flat(345, 0.625), 1, bonus);
         assertEquals((345 + 45) * 1.1, f.moveSpeedRaw(), EPS);
         assertEquals((345 + 45) * 1.1 * 0.8 + 83, f.moveSpeed(), EPS);
         assertEquals(390 * 1.1, ChampionBuildCalculator.rawMoveSpeed(345, 45, 10), EPS);
@@ -282,16 +276,16 @@ class ChampionBuildCalculatorTest {
 
     @Test
     void hundredAbilityHasteIsFiftyPercentCooldownReduction() {
-        FinalStats f = ChampionBuildCalculator.compute(AHRI, 1, StatBlock.of(StatType.ABILITY_HASTE, 100));
+        FinalStats f = TestBuilds.compute(AHRI, 1, StatBlock.of(StatType.ABILITY_HASTE, 100));
         assertEquals(100, f.abilityHaste(), EPS);
         assertEquals(0.5, f.cooldownReduction(), EPS);
     }
 
     @Test
     void critChanceIsCappedAtHundredPercent() {
-        assertEquals(100, ChampionBuildCalculator.compute(AHRI, 1, StatBlock.of(StatType.CRIT_CHANCE, 125))
+        assertEquals(100, TestBuilds.compute(AHRI, 1, StatBlock.of(StatType.CRIT_CHANCE, 125))
                 .critChance(), EPS);
-        assertEquals(25, ChampionBuildCalculator.compute(AHRI, 1, StatBlock.of(StatType.CRIT_CHANCE, 25))
+        assertEquals(25, TestBuilds.compute(AHRI, 1, StatBlock.of(StatType.CRIT_CHANCE, 25))
                 .critChance(), EPS);
     }
 
@@ -299,7 +293,7 @@ class ChampionBuildCalculatorTest {
     void regenerationUsesBasePercentAndFlatBonus() {
         StatBlock bonus = StatBlock.of(StatType.HEALTH_REGEN, 100).with(StatType.HEALTH_REGEN_FLAT, 5)
                 .with(StatType.MANA_REGEN, 50);
-        FinalStats f = ChampionBuildCalculator.compute(flat(330, 0.625), 1, bonus);
+        FinalStats f = TestBuilds.compute(flat(330, 0.625), 1, bonus);
         assertEquals(5 * 2 + 5, f.healthRegen(), EPS);
         assertEquals(7 * 1.5, f.manaRegen(), EPS);
     }
@@ -307,7 +301,7 @@ class ChampionBuildCalculatorTest {
     @Test
     void effectiveHealthAgainstPhysicalAndMagicDamage() {
         StatBlock bonus = StatBlock.of(StatType.HEALTH, 1000).with(StatType.ARMOR, 50).with(StatType.MAGIC_RESIST, 10);
-        FinalStats f = ChampionBuildCalculator.compute(flat(330, 0.625), 1, bonus);
+        FinalStats f = TestBuilds.compute(flat(330, 0.625), 1, bonus);
         assertEquals(2000, f.maxHealth(), EPS);
         assertEquals(100, f.armor(), EPS);
         assertEquals(50, f.magicResist(), EPS);

@@ -4,25 +4,28 @@ import com.leaguetool.cache.FileCache;
 import com.leaguetool.config.AppSettings;
 import com.leaguetool.data.GameData;
 import com.leaguetool.data.GameDataService;
-import com.leaguetool.data.UpdateReport;
+import com.leaguetool.data.PatchTracker;
+import com.leaguetool.calc.sync.UpdateReport;
 import com.leaguetool.data.ddragon.DDragonClient;
 import com.leaguetool.data.ddragon.ImageRef;
 import com.leaguetool.data.http.HttpFetcher;
 import com.leaguetool.data.http.JavaHttpFetcher;
 import com.leaguetool.data.http.OfflineAwareFetcher;
-import com.leaguetool.data.PatchTracker;
-import com.leaguetool.data.itempassives.ItemPassiveUpdater;
-import com.leaguetool.data.runeeffects.RuneEffectUpdater;
+import com.leaguetool.calc.sync.ItemPassiveUpdater;
 import com.leaguetool.data.lcu.LcuHttpTransport;
 import com.leaguetool.data.lcu.LcuLocator;
 import com.leaguetool.data.lcu.LcuSync;
 import com.leaguetool.data.lolalytics.LolalyticsClient;
 import com.leaguetool.data.riot.Platform;
 import com.leaguetool.data.riot.RateLimiter;
-import com.leaguetool.data.riot.RiotApi;
 import com.leaguetool.data.riot.RiotApiClient;
+import com.leaguetool.calc.sync.RuneEffectUpdater;
 import com.leaguetool.data.wiki.WikiClient;
+import com.leaguetool.summoner.MatchParticipants;
+import com.leaguetool.summoner.SummonerFavorites;
+import com.leaguetool.summoner.SummonerHistory;
 import com.leaguetool.update.UpdateService;
+import com.leaguetool.util.Errors;
 import com.leaguetool.util.Json;
 
 import java.io.IOException;
@@ -37,7 +40,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
@@ -106,6 +108,22 @@ public final class WebContext implements AutoCloseable {
      */
     record Snapshot(long generation, GameData data, int version, String locale, UpdateReport passives,
                     UpdateReport runes, PatchTracker.Change patchChange, CompletableFuture<byte[]> bootstrap) {
+
+        /** Gleicher Datenstand mit neuen Berichten; die Startdaten sind noch zu serialisieren. */
+        Snapshot withReports(UpdateReport newPassives, UpdateReport newRunes) {
+            return new Snapshot(generation, data, version, locale, newPassives, newRunes, patchChange, new CompletableFuture<>());
+        }
+
+        Snapshot withVersion(int newVersion) {
+            return new Snapshot(generation, data, newVersion, locale, passives, runes, patchChange, new CompletableFuture<>());
+        }
+    }
+
+    /** Ein neuerer Ladevorgang hat den laufenden überholt. */
+    private static final class Superseded extends RuntimeException {
+        private Superseded() {
+            super(null, null, false, false);
+        }
     }
 
     public WebContext(AppSettings settings) {
@@ -135,7 +153,7 @@ public final class WebContext implements AutoCloseable {
             long until = System.currentTimeMillis() + nanos / 1_000_000L;
             long previous = lastUntil.get();
             if (Math.abs(until - previous) >= 1000 && lastUntil.compareAndSet(previous, until)) {
-                publish("riot-wait", Dto.obj("until", until, "seconds", (int) Math.ceil(nanos / 1e9)));
+                publish("riot-wait", Json.obj("until", until, "seconds", (int) Math.ceil(nanos / 1e9)));
             }
         });
         rebuildServices();
@@ -235,16 +253,10 @@ public final class WebContext implements AutoCloseable {
     private void load(long gen, GameDataService service, String locale, boolean checkVersions,
                       CompletableFuture<GameData> future) {
         try {
-            if (!isCurrent(gen)) {
-                followLatest(future);
-                return;
-            }
+            requireCurrent(gen);
             GameData data = service.loadLatest(checkVersions);
             versionsChecked = true;
-            if (!isCurrent(gen)) {
-                followLatest(future);
-                return;
-            }
+            requireCurrent(gen);
             PatchTracker.Change change = patchTracker.observe(data.patch(), data.offline());
             if (change.isNew()) {
                 synchronized (this) {
@@ -253,10 +265,7 @@ public final class WebContext implements AutoCloseable {
             }
             lastPatchChange = change.isNew() ? change : lastPatchChange;
             WikiClient wikiClient = wiki().orElse(null);
-            if (!isCurrent(gen)) {
-                followLatest(future);
-                return;
-            }
+            requireCurrent(gen);
             // Am selben Patch nie auf das Wiki warten (sonst einmal am Tag bis zu den Timeouts); offline wie bisher.
             boolean refreshItemData;
             if (wikiClient != null && !change.isNew() && !settings.offline()) {
@@ -265,10 +274,7 @@ public final class WebContext implements AutoCloseable {
                 itemPassives.update(data, wikiClient);
                 refreshItemData = false;
             }
-            if (!isCurrent(gen)) {
-                followLatest(future);
-                return;
-            }
+            requireCurrent(gen);
             runeEffects.update(data, wikiClient, change.isNew());
             if (change.isNew() && wikiClient != null) {
                 prefetchWiki(wikiClient);
@@ -277,19 +283,17 @@ public final class WebContext implements AutoCloseable {
                 background.execute(() -> pruneCache(data.patch()));
             }
             Snapshot s = install(gen, data, locale);
-            if (s == null) {
-                followLatest(future);
-                return;
-            }
             try {
                 future.complete(data);
             } finally {
                 prepareBootstrap(s); // muss immer enden: bootstrap wartet darauf
             }
-            publish("data-changed", Dto.obj("version", s.version()));
+            publish("data-changed", Json.obj("version", s.version()));
             if (refreshItemData) {
                 refreshItemDataLater(wikiClient);
             }
+        } catch (Superseded e) {
+            followLatest(future);
         } catch (IOException e) {
             future.completeExceptionally(new UncheckedIOException(e));
         } catch (RuntimeException | Error e) {
@@ -297,8 +301,11 @@ public final class WebContext implements AutoCloseable {
         }
     }
 
-    private synchronized boolean isCurrent(long gen) {
-        return gen == generation;
+    /** Vor jedem Seiteneffekt eines Ladevorgangs: bricht einen überholten Lauf ab. */
+    private synchronized void requireCurrent(long gen) {
+        if (gen != generation) {
+            throw new Superseded();
+        }
     }
 
     /** Überholter Lauf: endet mit dem Ergebnis des neuesten Ladevorgangs. */
@@ -316,11 +323,9 @@ public final class WebContext implements AutoCloseable {
         });
     }
 
-    /** Setzt Daten, Version und Berichte in einem Schritt; {@code null}, wenn der Lauf inzwischen überholt ist. */
+    /** Setzt Daten, Version und Berichte in einem Schritt, sofern der Lauf noch der neueste ist. */
     private synchronized Snapshot install(long gen, GameData data, String locale) {
-        if (gen != generation) {
-            return null;
-        }
+        requireCurrent(gen);
         snapshot = new Snapshot(gen, data, ++dataVersion, locale, itemPassives.latest(), runeEffects.latest(),
                 patchChange(), new CompletableFuture<>());
         return snapshot;
@@ -334,7 +339,7 @@ public final class WebContext implements AutoCloseable {
         try {
             s.bootstrap().complete(bootstrapBytes(s));
         } catch (IOException | RuntimeException e) {
-            System.err.println("Startdaten nicht serialisierbar: " + message(e));
+            System.err.println("Startdaten nicht serialisierbar: " + Errors.message(e));
             e.printStackTrace();
             s.bootstrap().completeExceptionally(e);
         }
@@ -393,8 +398,7 @@ public final class WebContext implements AutoCloseable {
         }
         // Trifft jetzt den erneuerten Stand (Speicher oder Datei); schlug der Abruf fehl, gilt der alte ohne neuen Abruf.
         itemPassives.updateCachedFirst(s.data(), client);
-        Snapshot next = new Snapshot(s.generation(), s.data(), s.version(), s.locale(), itemPassives.latest(),
-                runeEffects.latest(), s.patchChange(), new CompletableFuture<>());
+        Snapshot next = s.withReports(itemPassives.latest(), runeEffects.latest());
         byte[] before = s.bootstrap().isDone() && !s.bootstrap().isCompletedExceptionally() ? s.bootstrap().join() : null;
         prepareBootstrap(next);
         byte[] after = next.bootstrap().isCompletedExceptionally() ? null : next.bootstrap().join();
@@ -405,12 +409,11 @@ public final class WebContext implements AutoCloseable {
             if (snapshot != s) {
                 return;
             }
-            next = new Snapshot(s.generation(), s.data(), ++dataVersion, s.locale(), next.passives(), next.runes(),
-                    s.patchChange(), new CompletableFuture<>());
+            next = next.withVersion(++dataVersion);
             snapshot = next;
         }
         prepareBootstrap(next);
-        publish("data-changed", Dto.obj("version", next.version()));
+        publish("data-changed", Json.obj("version", next.version()));
     }
 
     /**
@@ -429,7 +432,7 @@ public final class WebContext implements AutoCloseable {
         } catch (IOException | RuntimeException e) {
             // beim nächsten Start erneut
         }
-        pruneGlobal(cache, settings, Instant.now());
+        pruneGlobal(cache, settings);
     }
 
     /**
@@ -440,35 +443,35 @@ public final class WebContext implements AutoCloseable {
      */
     static final List<FileCache.Limit> GLOBAL_LIMITS = List.of(
             // Teilnehmer je Match (~2 KB, auf der Platte 4 KB): reicht für alle Matches einiger großer Profile.
-            new FileCache.Limit(MatchParticipants.DIR, 5000, 15L << 20, null),
+            new FileCache.Limit(MatchParticipants.DIR, 5000, 15L << 20),
             // Historie je abgefragtem Spieler (bis 1200 Matches, ~0,3 MB); eigene Konten und Summoner-Favoriten bleiben immer.
-            new FileCache.Limit("riot/history", 40, 40L << 20, null),
+            new FileCache.Limit("riot/history", 40, 40L << 20),
             // Früherer Match-Cache: wird nur noch gelesen.
-            new FileCache.Limit("riot/match", 2000, 20L << 20, null),
+            new FileCache.Limit("riot/match", 2000, 20L << 20),
             // Lolalytics: zusätzlich zur Altersgrenze von 30 Tagen (LolalyticsClient.pruneCache) eine Größengrenze.
-            new FileCache.Limit("lolalytics", 3000, 150L << 20, null),
+            new FileCache.Limit("lolalytics", 3000, 150L << 20),
             // Rune-Bilder und Splash-Arts.
-            new FileCache.Limit("img", 400, 60L << 20, null),
+            new FileCache.Limit("img", 400, 60L << 20),
             // Wiki-Daten, Fähigkeiten je Champion, Patch Notes.
-            new FileCache.Limit("wiki", 500, 60L << 20, null));
+            new FileCache.Limit("wiki", 500, 60L << 20));
 
     /** Nach einer Summoner-Abfrage: Grenzen im Hintergrund prüfen, damit auch eine lange Sitzung sie einhält. */
     void pruneCacheLater() {
         try {
-            background.execute(() -> pruneGlobal(cache, settings, Instant.now()));
+            background.execute(() -> pruneGlobal(cache, settings));
         } catch (RejectedExecutionException e) {
             // beim Beenden: beim nächsten Start
         }
     }
 
-    static void pruneGlobal(FileCache cache, AppSettings settings, Instant now) {
+    static void pruneGlobal(FileCache cache, AppSettings settings) {
         Set<String> own = new HashSet<>();
         settings.ownAccounts().forEach(a -> own.add(SummonerHistory.cacheKey(a.puuid())));
         // Summoner-Favoriten (ui-state.json) wie eigene Konten: ihre Historie bleibt immer (Nutzerwunsch 05.12.2026).
         own.addAll(SummonerFavorites.protectedHistoryKeys(cache, settings.uiStateFile()));
         for (FileCache.Limit limit : GLOBAL_LIMITS) {
             try {
-                cache.prune(FileCache.GLOBAL, limit, now, own::contains);
+                cache.prune(FileCache.GLOBAL, limit, own::contains);
             } catch (IOException | RuntimeException e) {
                 // beim nächsten Start erneut
             }
@@ -505,7 +508,7 @@ public final class WebContext implements AutoCloseable {
             throw new ApiException(503, "Laden unterbrochen");
         } catch (ExecutionException | TimeoutException e) {
             if (snapshot == null) {
-                throw new ApiException(503, "Keine Daten: " + message(e)
+                throw new ApiException(503, "Keine Daten: " + Errors.message(e)
                         + " – Netzwerk prüfen oder Offline-Modus mit vorhandenem Cache nutzen.");
             }
         }
@@ -535,7 +538,7 @@ public final class WebContext implements AutoCloseable {
     }
 
     /** Riot-API-Client der eingestellten Plattform, sofern die Riot-API aktiviert ist. */
-    Optional<RiotApi> riotApi() {
+    Optional<RiotApiClient> riotApi() {
         if (!settings.riotEnabled()) {
             return Optional.empty();
         }
@@ -591,18 +594,8 @@ public final class WebContext implements AutoCloseable {
             Thread.currentThread().interrupt();
             throw new IOException("Unterbrochen", e);
         } catch (ExecutionException | TimeoutException e) {
-            throw new IOException(message(e), e);
+            throw new IOException(Errors.message(e), e);
         }
-    }
-
-    /** Verständlichste Meldung einer (ggf. verpackten) Ausnahme. */
-    static String message(Throwable error) {
-        Throwable t = error;
-        while ((t instanceof CompletionException || t instanceof ExecutionException
-                || t instanceof UncheckedIOException) && t.getCause() != null) {
-            t = t.getCause();
-        }
-        return t.getMessage() == null || t.getMessage().isBlank() ? t.getClass().getSimpleName() : t.getMessage();
     }
 
     @Override

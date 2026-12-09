@@ -21,10 +21,6 @@ public final class RoleOrder {
     private RoleOrder() {
     }
 
-    public static List<Slot> sort(List<Slot> team) {
-        return sort(team, Map.of());
-    }
-
     public static List<Slot> sort(List<Slot> team, Map<Integer, Role> shownRoles) {
         List<Role> roles = team.stream()
                 .map(slot -> slot.forcedRole() != null ? slot.forcedRole() : shownRoles.get(slot.champion())).toList();

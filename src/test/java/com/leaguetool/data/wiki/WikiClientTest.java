@@ -80,7 +80,6 @@ class WikiClientTest {
         assertTrue(c.champion("Unbekannt").isEmpty());
         assertSame(data, c.championData());
         assertEquals(List.of(CHAMPION_URL), http.requests());
-        assertFalse(c.isStale());
         assertTrue(cache.contains(FileCache.GLOBAL, "wiki/championdata.json"));
 
         // neue Instanz: frischer Datei-Cache, kein Netz nötig
@@ -99,7 +98,9 @@ class WikiClientTest {
 
         WikiClient c = client();
         assertEquals(103, c.champion("Ahri").orElseThrow().id());
-        assertTrue(c.isStale());
+        assertEquals(List.of(CHAMPION_URL), http.requests());
+        // der veraltete Stand bleibt kurz im Speicher: kein erneuter Abruf und kein neues Parsen je Anfrage
+        assertSame(c.championData(), c.championData());
         assertEquals(List.of(CHAMPION_URL), http.requests());
     }
 
@@ -116,7 +117,6 @@ class WikiClientTest {
         WikiClient c = client();
         assertEquals(5, c.championData().size());
         assertFalse(c.championData().containsKey("Alt"));
-        assertFalse(c.isStale());
         assertEquals(Fixtures.read("wiki/championdata.json"),
                 cache.readText(FileCache.GLOBAL, "wiki/championdata.json").orElseThrow());
     }
@@ -133,7 +133,6 @@ class WikiClientTest {
         makeOld("wiki/championdata.json");
         WikiClient c = new WikiClient(failing, cache, API);
         assertEquals(5, c.championData().size());
-        assertTrue(c.isStale());
     }
 
     @Test
@@ -191,7 +190,6 @@ class WikiClientTest {
         WikiClient c = client();
         assertEquals(5, c.championData().size());
         assertEquals(5, c.abilities("Ahri").size());
-        assertFalse(c.isStale());
         assertEquals(List.of(CHAMPION_URL, AHRI_URL), http.requests());
         assertEquals(Fixtures.read("wiki/championdata.json"),
                 cache.readText(FileCache.GLOBAL, "wiki/championdata.json").orElseThrow());
@@ -217,14 +215,12 @@ class WikiClientTest {
         offline.setOffline(true);
         WikiClient offlineClient = new WikiClient(offline, cache, API);
         assertEquals(List.of("Stone Skin"), offlineClient.abilities("MonkeyKing").stream().map(WikiAbility::name).toList());
-        assertTrue(offlineClient.isStale());
         assertEquals(List.of(WUKONG_URL), offline.requests());
 
         http.respond(WUKONG_URL, WUKONG_RESPONSE);
         WikiClient online = client();
         assertEquals(List.of("Stone Skin", "Nimbus Strike"),
                 online.abilities("MonkeyKing").stream().map(WikiAbility::name).toList());
-        assertFalse(online.isStale());
         assertTrue(cache.readText(FileCache.GLOBAL, "wiki/abilities/MonkeyKing.json").orElseThrow()
                 .contains("Nimbus Strike"));
     }
@@ -320,7 +316,7 @@ class WikiClientTest {
             Thread.sleep(150);
             release.countDown();
             var a = first.get(5, java.util.concurrent.TimeUnit.SECONDS);
-            assertFalse(a.isEmpty());
+            assertFalse(a.value().isEmpty());
             assertSame(a, second.get(5, java.util.concurrent.TimeUnit.SECONDS));
             assertEquals(1, http.requests().stream().filter(PATCH_URL::equals).count());
         } finally {
@@ -338,27 +334,26 @@ class WikiClientTest {
         makeOld("wiki/abilities/Ahri.json");
         http.setOffline(true);
 
-        var notes = c.patchNotesLoaded("V26.23", true);
+        var notes = c.patchNotes("V26.23", true);
         assertFalse(notes.stale(), "frische Patch-Seite aus dem Cache");
         assertEquals(5, c.abilities("Ahri").size()); // veralteter Eintrag ohne Netz
-        assertTrue(c.isStale(), "gemeinsames Feld wurde überschrieben");
-        assertFalse(c.patchNotesLoaded("V26.23", true).stale(), "je Ladevorgang: weiterhin aktuell");
+        assertFalse(c.patchNotes("V26.23", true).stale(), "je Ladevorgang: weiterhin aktuell");
 
         // umgekehrt: veraltete Patch-Seite ohne Netz, danach ein frischer Ladevorgang
         makeOld("wiki/patch/V26.23.json");
-        assertTrue(c.patchNotesLoaded("V26.23", true).stale());
+        assertTrue(c.patchNotes("V26.23", true).stale());
         c.championData();
-        assertTrue(c.patchNotesLoaded("V26.23", true).stale());
+        assertTrue(c.patchNotes("V26.23", true).stale());
     }
 
     @Test
     void parsedPatchHistoryIsKeptWhileTheCacheFileIsUnchanged() throws Exception {
         http.respond(AHRI_HISTORY_URL, WikiTestPages.queryResponse("Ahri/Patch history", "\n;[[V26.06]]\n* Charm range increased.\n"));
         WikiClient c = client();
-        var first = c.championPatchHistory("Ahri");
+        var first = c.championPatchHistory("Ahri").value();
         assertEquals(1, first.size());
-        assertSame(first, c.championPatchHistory("Ahri"));
-        assertSame(first, c.championPatchHistoryLoaded("Ahri").value());
+        assertSame(first, c.championPatchHistory("Ahri").value());
+        assertSame(first, c.championPatchHistory("Ahri").value());
         assertEquals(1, http.requests().stream().filter(AHRI_HISTORY_URL::equals).count());
 
         // Datei wurde von außen ersetzt (andere Änderungszeit): neu lesen und parsen
@@ -366,7 +361,7 @@ class WikiClientTest {
                 WikiTestPages.queryResponse("Ahri/Patch history", "\n;[[V26.07]]\n* Charm range reduced.\n"));
         Files.setLastModifiedTime(cache.pathFor(FileCache.GLOBAL, "wiki/patchhistory/Ahri.json"),
                 FileTime.from(Instant.now().minus(Duration.ofHours(1))));
-        var second = c.championPatchHistory("Ahri");
+        var second = c.championPatchHistory("Ahri").value();
         assertEquals("V26.07", second.get(0).patch());
         assertEquals(1, http.requests().stream().filter(AHRI_HISTORY_URL::equals).count());
     }

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.leaguetool.util.Json;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -126,7 +127,7 @@ class WikiPatchNotesTest {
         assertEquals(List.of("November 18th Hotfix", "Game", "Champions", "Items", "Bugfixes"),
                 sections.stream().map(WikiPatchNotes.Section::title).toList());
         assertEquals(List.of("hotfix", "patch", "patch", "patch", "bugfix"),
-                sections.stream().map(WikiPatchNotes.Section::kind).toList());
+                sections.stream().map(s -> s.kind().id()).toList());
     }
 
     @Test
@@ -141,7 +142,7 @@ class WikiPatchNotesTest {
         WikiPatchNotes.Group fixes = sections.get(4).groups().get(0);
         assertEquals("Ahri - Gameplay Update", fixes.heading());
         assertEquals("Ahri", fixes.ref());
-        assertEquals("champion", fixes.kind());
+        assertEquals(WikiPatchNotes.GroupKind.CHAMPION, fixes.kind());
         assertEquals(List.of("Charm", "Bug Fix: Charm now works.", "Orb of Deception", "Bug Fix: Orb returns properly.",
                 "Detail of the fix."), fixes.lines().stream().map(WikiPatchNotes.Line::text).toList());
         assertEquals(3, fixes.lines().get(4).depth());
@@ -152,7 +153,7 @@ class WikiPatchNotesTest {
         List<WikiPatchNotes.Section> sections = WikiPatchNotes.parsePatchPage(PATCH_PAGE);
         WikiPatchNotes.Group annie = sections.get(2).groups().get(0);
         assertEquals("Annie", annie.heading());
-        assertEquals("champion", annie.kind());
+        assertEquals(WikiPatchNotes.GroupKind.CHAMPION, annie.kind());
         assertEquals(1, annie.lines().get(0).depth());
         assertEquals(List.of(new WikiPatchNotes.Part("Summon: Tibbers", "ability", "Annie|Summon: Tibbers")),
                 annie.lines().get(0).parts());
@@ -160,7 +161,7 @@ class WikiPatchNotesTest {
         assertEquals("Tibbers aura base damage per tick increased to 2.5 – 5 from 2 – 4.", annie.lines().get(1).text());
 
         WikiPatchNotes.Group item = sections.get(3).groups().get(0);
-        assertEquals("item", item.kind());
+        assertEquals(WikiPatchNotes.GroupKind.ITEM, item.kind());
         assertEquals("Firmament damage reduced to 8% melee / 6% ranged of target's current health from 9% melee / 7% ranged.",
                 item.lines().get(0).text());
     }
@@ -185,12 +186,12 @@ class WikiPatchNotesTest {
 
     @Test
     void trendFollowsTheChangedValue() {
-        assertEquals("buff", WikiPatchNotes.trendOf("AP ratio increased to 100% AP from 80% AP."));
-        assertEquals("nerf", WikiPatchNotes.trendOf("Base damage per hit reduced to 35 – 135 from 40 – 140."));
-        assertEquals("buff", WikiPatchNotes.trendOf("Cooldown reduced to 9 – 5 seconds from 10 – 6."));
-        assertEquals("nerf", WikiPatchNotes.trendOf("Mana cost increased to 60 from 50."));
-        assertEquals("buff", WikiPatchNotes.trendOf("New Effect: Tibbers health now also scales with bonus health."));
-        assertEquals("nerf", WikiPatchNotes.trendOf("Removed: Bonus movement speed."));
+        assertEquals(WikiPatchNotes.Trend.BUFF, WikiPatchNotes.trendOf("AP ratio increased to 100% AP from 80% AP."));
+        assertEquals(WikiPatchNotes.Trend.NERF, WikiPatchNotes.trendOf("Base damage per hit reduced to 35 – 135 from 40 – 140."));
+        assertEquals(WikiPatchNotes.Trend.BUFF, WikiPatchNotes.trendOf("Cooldown reduced to 9 – 5 seconds from 10 – 6."));
+        assertEquals(WikiPatchNotes.Trend.NERF, WikiPatchNotes.trendOf("Mana cost increased to 60 from 50."));
+        assertEquals(WikiPatchNotes.Trend.BUFF, WikiPatchNotes.trendOf("New Effect: Tibbers health now also scales with bonus health."));
+        assertEquals(WikiPatchNotes.Trend.NERF, WikiPatchNotes.trendOf("Removed: Bonus movement speed."));
         assertNull(WikiPatchNotes.trendOf("Bug Fix: Healing is now properly granted."));
         assertNull(WikiPatchNotes.trendOf("Summon: Tibbers"));
     }
@@ -251,5 +252,16 @@ class WikiPatchNotesTest {
         assertEquals("scale", WikiPatchNotes.statStyle("something else", null));
         // wie zuvor String.matches: ".*" überspringt keine Zeilenumbrüche
         assertEquals("scale", WikiPatchNotes.statStyle("bonus\nAP", null));
+    }
+
+    @Test
+    void kindsAndTrendAreWrittenLowercaseForTheFrontend() throws Exception {
+        var line = new WikiPatchNotes.Line(1, "AP ratio increased to 100% AP from 80% AP.");
+        var group = new WikiPatchNotes.Group("Annie", WikiPatchNotes.GroupKind.CHAMPION, "Annie", List.of(line));
+        var section = new WikiPatchNotes.Section("Champions", WikiPatchNotes.SectionKind.HOTFIX, List.of(group));
+        String json = Json.MAPPER.writeValueAsString(section);
+        assertTrue(json.contains("\"kind\":\"hotfix\""), json);
+        assertTrue(json.contains("\"kind\":\"champion\""), json);
+        assertTrue(json.contains("\"trend\":\"buff\""), json);
     }
 }

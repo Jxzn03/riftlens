@@ -7,8 +7,9 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.security.DigestOutputStream;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import java.security.PublicKey;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HexFormat;
@@ -43,6 +44,37 @@ final class UpdatePackage {
     }
 
     /**
+     * Beschafft die neue Version: Signatur und ZIP laden, Signatur prüfen, entpacken und die Version im Jar mit dem
+     * Release vergleichen.
+     *
+     * @param downloaded wird nach dem Download aufgerufen, bevor geprüft und entpackt wird
+     * @return der entpackte App-Ordner
+     */
+    static Path fetch(Download download, PublicKey releaseKey, GitHubRelease release, UpdateWorkspace workspace,
+            DoubleConsumer progress, Runnable downloaded) throws IOException {
+        GitHubRelease.Asset asset = release.asset();
+        byte[] signature = downloadSignature(download, asset.signatureUrl());
+        Path zip = workspace.dir().resolve(asset.name());
+        String sha = download(download, asset, zip, progress);
+        downloaded.run();
+        try {
+            ReleaseSignature.verify(releaseKey, asset.name(), sha, signature);
+        } catch (IOException e) {
+            Files.deleteIfExists(zip);
+            throw e;
+        }
+        workspace.log("Signatur geprüft (SHA-256 " + sha + ")");
+        Path app = extract(zip, workspace.staging());
+        Files.deleteIfExists(zip);
+        Version packaged = jarVersion(app.resolve(JAR))
+                .orElseThrow(() -> new IOException("Version im Update-Paket nicht lesbar"));
+        if (!packaged.equals(release.version())) {
+            throw new IOException("Update-Paket enthält Version " + packaged + " statt " + release.version());
+        }
+        return app;
+    }
+
+    /**
      * Lädt {@code asset} nach {@code target} (über eine {@code .part}-Datei) und prüft die Größe und, falls GitHub
      * eine angibt, die SHA-256.
      *
@@ -53,23 +85,18 @@ final class UpdatePackage {
     static String download(Download download, GitHubRelease.Asset asset, Path target, DoubleConsumer progress) throws IOException {
         Files.createDirectories(target.getParent());
         Path part = target.resolveSibling(target.getFileName() + ".part");
-        MessageDigest sha = sha256();
-        long total = 0;
-        try (InputStream in = download.open(asset.url()); OutputStream out = Files.newOutputStream(part)) {
-            byte[] buffer = new byte[64 * 1024];
-            int n;
-            while ((n = in.read(buffer)) > 0) {
-                total += n;
-                if (total > asset.size() || total > MAX_DOWNLOAD) {
+        MessageDigest sha = ReleaseSignature.newSha256();
+        long total;
+        try (InputStream in = download.open(asset.url()); OutputStream out = new DigestOutputStream(Files.newOutputStream(part), sha)) {
+            total = copy(in, out, copied -> {
+                if (copied > asset.size() || copied > MAX_DOWNLOAD) {
                     throw new IOException("Download größer als angekündigt (" + asset.size() + " Bytes)");
                 }
                 if (Thread.currentThread().isInterrupted()) {
                     throw new IOException("Download abgebrochen");
                 }
-                sha.update(buffer, 0, n);
-                out.write(buffer, 0, n);
-                progress.accept((double) total / asset.size());
-            }
+                progress.accept((double) copied / asset.size());
+            });
         } catch (IOException e) {
             Files.deleteIfExists(part);
             throw e;
@@ -127,8 +154,13 @@ final class UpdatePackage {
                     continue;
                 }
                 Files.createDirectories(out.getParent());
-                try (InputStream in = file.getInputStream(entry)) {
-                    extracted += copyLimited(in, out, MAX_EXTRACTED - extracted);
+                long budget = MAX_EXTRACTED - extracted;
+                try (InputStream in = file.getInputStream(entry); OutputStream os = Files.newOutputStream(out)) {
+                    extracted += copy(in, os, copied -> {
+                        if (copied > budget) {
+                            throw new IOException("Update-Paket entpackt zu groß");
+                        }
+                    });
                 }
             }
         }
@@ -166,20 +198,21 @@ final class UpdatePackage {
         }
     }
 
-    private static long copyLimited(InputStream in, Path out, long budget) throws IOException {
-        long written = 0;
-        try (OutputStream os = Files.newOutputStream(out)) {
-            byte[] buffer = new byte[64 * 1024];
-            int n;
-            while ((n = in.read(buffer)) > 0) {
-                written += n;
-                if (written > budget) {
-                    throw new IOException("Update-Paket entpackt zu groß");
-                }
-                os.write(buffer, 0, n);
-            }
+    /** Prüft vor jedem Schreiben die bis dahin gelesene Menge. */
+    private interface CopyCheck {
+        void check(long copied) throws IOException;
+    }
+
+    private static long copy(InputStream in, OutputStream out, CopyCheck check) throws IOException {
+        byte[] buffer = new byte[64 * 1024];
+        long copied = 0;
+        int n;
+        while ((n = in.read(buffer)) > 0) {
+            copied += n;
+            check.check(copied);
+            out.write(buffer, 0, n);
         }
-        return written;
+        return copied;
     }
 
     /** Löscht einen Ordner samt Inhalt; fehlt er, passiert nichts. */
@@ -194,11 +227,4 @@ final class UpdatePackage {
         }
     }
 
-    private static MessageDigest sha256() {
-        try {
-            return MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
-    }
 }

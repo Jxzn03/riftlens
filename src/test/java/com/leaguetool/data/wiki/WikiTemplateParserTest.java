@@ -12,6 +12,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class WikiTemplateParserTest {
 
+    /** Benannte Top-Level-Parameter der Seite. */
+    private static Map<String, String> params(String wikitext) {
+        return WikiTemplateParser.parseCall(wikitext).params();
+    }
+
     @Test
     void parsesTopLevelParametersOfRealPage() {
         WikiTemplateParser.TemplateCall call = WikiTemplateParser.parseCall(
@@ -33,7 +38,7 @@ class WikiTemplateParserTest {
 
     @Test
     void pipesInsideNestedTemplatesDoNotSplit() {
-        Map<String, String> p = WikiTemplateParser.parse(
+        Map<String, String> p = params(
                 WikiTestPages.page(WikiTestPages.AHRI, "Template:Data Ahri/Orb of Deception"));
         String details = p.get("damagedetails");
         assertTrue(details.startsWith("{{Infobox damage"), details);
@@ -50,7 +55,7 @@ class WikiTemplateParserTest {
 
     @Test
     void multilineValues() {
-        Map<String, String> p = WikiTemplateParser.parse(
+        Map<String, String> p = params(
                 WikiTestPages.page(WikiTestPages.AHRI, "Template:Data Ahri/Charm"));
         assertEquals("{{st|Magic Damage|{{ap|80 to 240}} {{as|(+ 85% AP)}}}}\n"
                 + "{{st|Disable Duration|{{ap|1.2 to 1.8}} seconds}}", p.get("leveling"));
@@ -74,7 +79,7 @@ class WikiTemplateParserTest {
 
     @Test
     void syntheticTemplate() {
-        Map<String, String> p = WikiTemplateParser.parse("""
+        Map<String, String> p = params("""
                 <!-- Kommentar -->{{#vardefine:x|5}}{{Foo|positional
                 | key one  = [[Seite|Text]] und {{t|a|b=c}}
                 |zahl={{#var:x}}
@@ -98,7 +103,7 @@ class WikiTemplateParserTest {
         assertEquals("3", WikiTemplateParser.resolveVariables("{{#vardefine:a|3}}{{#vardefine:b|{{#var:a}}}}{{#var:b}}"));
         assertEquals("echo5", WikiTemplateParser.resolveVariables("echo{{#vardefineecho:z|5}}"));
 
-        Map<String, String> p = WikiTemplateParser.parse(
+        Map<String, String> p = params(
                 "{{#vardefine:x|1}}{{Foo\n|a = {{#var:x}}{{#vardefine:x|2}}\n|b = {{#var:x}}\n}}");
         assertEquals("1", p.get("a"));
         assertEquals("2", p.get("b"));
@@ -106,7 +111,7 @@ class WikiTemplateParserTest {
 
     @Test
     void keysAreLowercaseLikeInWikiMarkup() {
-        Map<String, String> p = WikiTemplateParser.parse("{{Foo|Cooldown = 7|Cast Time=0.25|x=1}}");
+        Map<String, String> p = params("{{Foo|Cooldown = 7|Cast Time=0.25|x=1}}");
         assertEquals(List.of("cooldown", "cast time", "x"), List.copyOf(p.keySet()));
         assertEquals("", WikiMarkup.toPlain("{{tip|cr|IconOnly = true}}"));
     }
@@ -114,9 +119,9 @@ class WikiTemplateParserTest {
     @Test
     void rejectsRedirectsAndPagesWithoutTemplate() {
         assertThrows(IllegalArgumentException.class,
-                () -> WikiTemplateParser.parse("#REDIRECT [[Template:Data Aatrox/The Darkin Blade]]"));
-        assertThrows(IllegalArgumentException.class, () -> WikiTemplateParser.parse("nur Text"));
-        assertThrows(IllegalArgumentException.class, () -> WikiTemplateParser.parse("{{offen|a=1"));
-        assertThrows(IllegalArgumentException.class, () -> WikiTemplateParser.parse(""));
+                () -> params("#REDIRECT [[Template:Data Aatrox/The Darkin Blade]]"));
+        assertThrows(IllegalArgumentException.class, () -> params("nur Text"));
+        assertThrows(IllegalArgumentException.class, () -> params("{{offen|a=1"));
+        assertThrows(IllegalArgumentException.class, () -> params(""));
     }
 }

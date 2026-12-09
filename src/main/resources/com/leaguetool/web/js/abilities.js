@@ -1,11 +1,12 @@
 // Ansicht "Abilities": Fähigkeiten je Rang, Abklingzeit mit Ability Haste, Wiki-Details, Schadensvorschau.
 import { html, useMemo, useEffect, useState } from '/vendor/htm-preact.js';
 import {
-  useStore, useViewState, useFetch, useSettled, select, go, normalize, matchesChampion, number, percent, setPref, useBuildQuery, useBuildItems, runePageRunes,
+  useStore, useViewState, useFetch, useSettled, select, go, normalize, matchesChampion, number, percent, setPref, 
 } from './core.js';
 import {
   Img, Card, Button, Select, SearchInput, Slider, DataGrid, VirtualTable, MasterDetail, Empty, Skeleton, ErrorNote,
 } from './ui.js';
+import { useBuildQuery, useBuildItems, runePageRunes } from './build.js';
 
 const DEFAULTS = { q: '' };
 /** Wartezeit vor dem ersten Wiki-Abruf eines noch nicht geladenen Champions (Durchklicken der Liste). */

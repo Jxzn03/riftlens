@@ -1,5 +1,31 @@
 [
   {
+    "version": "2.6.2",
+    "date": "2026-12-09",
+    "title": "Stabilität: Fehlerkorrekturen und Aufräumarbeiten",
+    "sections": [
+      {
+        "kind": "fixed",
+        "items": [
+          "Champions: Die durchschnittliche Spieldauer konnte „29:60“ statt „30:00“ zeigen",
+          "Champions: Der Hinweis unter den Ranglisten nennt jetzt die Bayes-Untergrenze, nach der tatsächlich sortiert wird",
+          "Summoner: Eine späte Antwort von „Alle meine Konten“ konnte eine inzwischen gestartete Einzelabfrage überschreiben",
+          "Summoner: Die Anzeige aus dem Cache wartet nicht mehr auf Riot, um fehlende Mitspieler-Namen nachzutragen",
+          "Draft: Der Abgleich mit dem League-Client meldet einen Verbindungsfehler als „nicht erreichbar“ und fragt weiter ab, statt still zu stoppen",
+          "Update: Scheitert der Neustart nach einem bereits gestarteten Updater, bleibt die Vormerkung erhalten, sodass die neue Version nicht ungeprüft als gestartet gilt"
+        ]
+      },
+      {
+        "kind": "improved",
+        "items": [
+          "Draft: Der Abgleich liest die spielbaren Champions einmal je Auswahl statt bei jeder Abfrage neu",
+          "Champions: Eine Wiki-Anfrage weniger je Champion",
+          "Intern: Code in übersichtlichere Bereiche aufgeteilt, ohne Änderung der Bedienung"
+        ]
+      }
+    ]
+  },
+  {
     "version": "2.6.1",
     "date": "2026-12-05",
     "title": "Summoner: Favoriten",

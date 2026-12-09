@@ -1,0 +1,1813 @@
+=== record -> id1
+{
+  "version" : 1,
+  "entries" : [ {
+    "id" : "id1",
+    "savedAt" : "2026-11-16T18:00:00Z",
+    "patch" : "16.22",
+    "ally" : [ {
+      "champion" : 1,
+      "role" : null
+    }, {
+      "champion" : 2,
+      "role" : null
+    }, {
+      "champion" : 3,
+      "role" : null
+    }, {
+      "champion" : 4,
+      "role" : null
+    }, {
+      "champion" : 5,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 6,
+      "role" : null
+    }, {
+      "champion" : 7,
+      "role" : null
+    }, {
+      "champion" : 8,
+      "role" : null
+    }, {
+      "champion" : 9,
+      "role" : null
+    }, {
+      "champion" : 10,
+      "role" : null
+    } ],
+    "bans" : [ 90 ],
+    "shownRoles" : {
+      "1" : "TOP"
+    },
+    "ownRole" : "MIDDLE"
+  } ],
+  "trash" : [ ]
+}
+=== variante -> false
+{
+  "version" : 1,
+  "entries" : [ {
+    "id" : "id1",
+    "savedAt" : "2026-11-16T18:00:00Z",
+    "patch" : "16.22",
+    "ally" : [ {
+      "champion" : 1,
+      "role" : null
+    }, {
+      "champion" : 2,
+      "role" : null
+    }, {
+      "champion" : 3,
+      "role" : null
+    }, {
+      "champion" : 4,
+      "role" : null
+    }, {
+      "champion" : 5,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 6,
+      "role" : null
+    }, {
+      "champion" : 7,
+      "role" : null
+    }, {
+      "champion" : 8,
+      "role" : null
+    }, {
+      "champion" : 9,
+      "role" : null
+    }, {
+      "champion" : 10,
+      "role" : null
+    } ],
+    "bans" : [ 90 ],
+    "shownRoles" : {
+      "1" : "TOP"
+    },
+    "ownRole" : "MIDDLE"
+  } ],
+  "trash" : [ ]
+}
+=== record -> id2
+{
+  "version" : 1,
+  "entries" : [ {
+    "id" : "id2",
+    "savedAt" : "2026-11-16T18:02:00Z",
+    "patch" : "",
+    "ally" : [ {
+      "champion" : 11,
+      "role" : null
+    }, {
+      "champion" : 12,
+      "role" : null
+    }, {
+      "champion" : 13,
+      "role" : null
+    }, {
+      "champion" : 14,
+      "role" : null
+    }, {
+      "champion" : 15,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 16,
+      "role" : null
+    }, {
+      "champion" : 17,
+      "role" : null
+    }, {
+      "champion" : 18,
+      "role" : null
+    }, {
+      "champion" : 19,
+      "role" : null
+    }, {
+      "champion" : 20,
+      "role" : null
+    } ],
+    "bans" : [ ]
+  }, {
+    "id" : "id1",
+    "savedAt" : "2026-11-16T18:00:00Z",
+    "patch" : "16.22",
+    "ally" : [ {
+      "champion" : 1,
+      "role" : null
+    }, {
+      "champion" : 2,
+      "role" : null
+    }, {
+      "champion" : 3,
+      "role" : null
+    }, {
+      "champion" : 4,
+      "role" : null
+    }, {
+      "champion" : 5,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 6,
+      "role" : null
+    }, {
+      "champion" : 7,
+      "role" : null
+    }, {
+      "champion" : 8,
+      "role" : null
+    }, {
+      "champion" : 9,
+      "role" : null
+    }, {
+      "champion" : 10,
+      "role" : null
+    } ],
+    "bans" : [ 90 ],
+    "shownRoles" : {
+      "1" : "TOP"
+    },
+    "ownRole" : "MIDDLE"
+  } ],
+  "trash" : [ ]
+}
+=== result -> Entry[id=id1, savedAt=2026-11-16T18:00:00Z, patch=16.22, draft=Draft[ally=[Slot[champion=1, forcedRole=null], Slot[champion=2, forcedRole=null], Slot[champion=3, forcedRole=null], Slot[champion=4, forcedRole=null], Slot[champion=5, forcedRole=null]], enemy=[Slot[champion=6, forcedRole=null], Slot[champion=7, forcedRole=null], Slot[champion=8, forcedRole=null], Slot[champion=9, forcedRole=null], Slot[champion=10, forcedRole=null]], bans=[90]], shownRoles={1=Top}, result=WIN, ownRole=Mid]
+{
+  "version" : 1,
+  "entries" : [ {
+    "id" : "id2",
+    "savedAt" : "2026-11-16T18:02:00Z",
+    "patch" : "",
+    "ally" : [ {
+      "champion" : 11,
+      "role" : null
+    }, {
+      "champion" : 12,
+      "role" : null
+    }, {
+      "champion" : 13,
+      "role" : null
+    }, {
+      "champion" : 14,
+      "role" : null
+    }, {
+      "champion" : 15,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 16,
+      "role" : null
+    }, {
+      "champion" : 17,
+      "role" : null
+    }, {
+      "champion" : 18,
+      "role" : null
+    }, {
+      "champion" : 19,
+      "role" : null
+    }, {
+      "champion" : 20,
+      "role" : null
+    } ],
+    "bans" : [ ]
+  }, {
+    "id" : "id1",
+    "savedAt" : "2026-11-16T18:00:00Z",
+    "patch" : "16.22",
+    "ally" : [ {
+      "champion" : 1,
+      "role" : null
+    }, {
+      "champion" : 2,
+      "role" : null
+    }, {
+      "champion" : 3,
+      "role" : null
+    }, {
+      "champion" : 4,
+      "role" : null
+    }, {
+      "champion" : 5,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 6,
+      "role" : null
+    }, {
+      "champion" : 7,
+      "role" : null
+    }, {
+      "champion" : 8,
+      "role" : null
+    }, {
+      "champion" : 9,
+      "role" : null
+    }, {
+      "champion" : 10,
+      "role" : null
+    } ],
+    "bans" : [ 90 ],
+    "shownRoles" : {
+      "1" : "TOP"
+    },
+    "result" : "WIN",
+    "ownRole" : "MIDDLE"
+  } ],
+  "trash" : [ ]
+}
+=== result gleich -> Entry[id=id1, savedAt=2026-11-16T18:00:00Z, patch=16.22, draft=Draft[ally=[Slot[champion=1, forcedRole=null], Slot[champion=2, forcedRole=null], Slot[champion=3, forcedRole=null], Slot[champion=4, forcedRole=null], Slot[champion=5, forcedRole=null]], enemy=[Slot[champion=6, forcedRole=null], Slot[champion=7, forcedRole=null], Slot[champion=8, forcedRole=null], Slot[champion=9, forcedRole=null], Slot[champion=10, forcedRole=null]], bans=[90]], shownRoles={1=Top}, result=WIN, ownRole=Mid]
+{
+  "version" : 1,
+  "entries" : [ {
+    "id" : "id2",
+    "savedAt" : "2026-11-16T18:02:00Z",
+    "patch" : "",
+    "ally" : [ {
+      "champion" : 11,
+      "role" : null
+    }, {
+      "champion" : 12,
+      "role" : null
+    }, {
+      "champion" : 13,
+      "role" : null
+    }, {
+      "champion" : 14,
+      "role" : null
+    }, {
+      "champion" : 15,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 16,
+      "role" : null
+    }, {
+      "champion" : 17,
+      "role" : null
+    }, {
+      "champion" : 18,
+      "role" : null
+    }, {
+      "champion" : 19,
+      "role" : null
+    }, {
+      "champion" : 20,
+      "role" : null
+    } ],
+    "bans" : [ ]
+  }, {
+    "id" : "id1",
+    "savedAt" : "2026-11-16T18:00:00Z",
+    "patch" : "16.22",
+    "ally" : [ {
+      "champion" : 1,
+      "role" : null
+    }, {
+      "champion" : 2,
+      "role" : null
+    }, {
+      "champion" : 3,
+      "role" : null
+    }, {
+      "champion" : 4,
+      "role" : null
+    }, {
+      "champion" : 5,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 6,
+      "role" : null
+    }, {
+      "champion" : 7,
+      "role" : null
+    }, {
+      "champion" : 8,
+      "role" : null
+    }, {
+      "champion" : 9,
+      "role" : null
+    }, {
+      "champion" : 10,
+      "role" : null
+    } ],
+    "bans" : [ 90 ],
+    "shownRoles" : {
+      "1" : "TOP"
+    },
+    "result" : "WIN",
+    "ownRole" : "MIDDLE"
+  } ],
+  "trash" : [ ]
+}
+=== eigene Rolle -> Entry[id=id2, savedAt=2026-11-16T18:02:00Z, patch=, draft=Draft[ally=[Slot[champion=11, forcedRole=null], Slot[champion=12, forcedRole=null], Slot[champion=13, forcedRole=null], Slot[champion=14, forcedRole=null], Slot[champion=15, forcedRole=null]], enemy=[Slot[champion=16, forcedRole=null], Slot[champion=17, forcedRole=null], Slot[champion=18, forcedRole=null], Slot[champion=19, forcedRole=null], Slot[champion=20, forcedRole=null]], bans=[]], shownRoles={}, result=null, ownRole=Top]
+{
+  "version" : 1,
+  "entries" : [ {
+    "id" : "id2",
+    "savedAt" : "2026-11-16T18:02:00Z",
+    "patch" : "",
+    "ally" : [ {
+      "champion" : 11,
+      "role" : null
+    }, {
+      "champion" : 12,
+      "role" : null
+    }, {
+      "champion" : 13,
+      "role" : null
+    }, {
+      "champion" : 14,
+      "role" : null
+    }, {
+      "champion" : 15,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 16,
+      "role" : null
+    }, {
+      "champion" : 17,
+      "role" : null
+    }, {
+      "champion" : 18,
+      "role" : null
+    }, {
+      "champion" : 19,
+      "role" : null
+    }, {
+      "champion" : 20,
+      "role" : null
+    } ],
+    "bans" : [ ],
+    "ownRole" : "TOP"
+  }, {
+    "id" : "id1",
+    "savedAt" : "2026-11-16T18:00:00Z",
+    "patch" : "16.22",
+    "ally" : [ {
+      "champion" : 1,
+      "role" : null
+    }, {
+      "champion" : 2,
+      "role" : null
+    }, {
+      "champion" : 3,
+      "role" : null
+    }, {
+      "champion" : 4,
+      "role" : null
+    }, {
+      "champion" : 5,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 6,
+      "role" : null
+    }, {
+      "champion" : 7,
+      "role" : null
+    }, {
+      "champion" : 8,
+      "role" : null
+    }, {
+      "champion" : 9,
+      "role" : null
+    }, {
+      "champion" : 10,
+      "role" : null
+    } ],
+    "bans" : [ 90 ],
+    "shownRoles" : {
+      "1" : "TOP"
+    },
+    "result" : "WIN",
+    "ownRole" : "MIDDLE"
+  } ],
+  "trash" : [ ]
+}
+=== rollen -> Entry[id=id1, savedAt=2026-11-16T18:00:00Z, patch=16.22, draft=Draft[ally=[Slot[champion=1, forcedRole=Top], Slot[champion=2, forcedRole=Jungle], Slot[champion=3, forcedRole=Mid], Slot[champion=4, forcedRole=ADC], Slot[champion=5, forcedRole=Support]], enemy=[Slot[champion=6, forcedRole=Top], Slot[champion=7, forcedRole=Jungle], Slot[champion=8, forcedRole=Mid], Slot[champion=9, forcedRole=ADC], Slot[champion=10, forcedRole=Support]], bans=[90]], shownRoles={}, result=WIN, ownRole=Mid]
+{
+  "version" : 1,
+  "entries" : [ {
+    "id" : "id2",
+    "savedAt" : "2026-11-16T18:02:00Z",
+    "patch" : "",
+    "ally" : [ {
+      "champion" : 11,
+      "role" : null
+    }, {
+      "champion" : 12,
+      "role" : null
+    }, {
+      "champion" : 13,
+      "role" : null
+    }, {
+      "champion" : 14,
+      "role" : null
+    }, {
+      "champion" : 15,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 16,
+      "role" : null
+    }, {
+      "champion" : 17,
+      "role" : null
+    }, {
+      "champion" : 18,
+      "role" : null
+    }, {
+      "champion" : 19,
+      "role" : null
+    }, {
+      "champion" : 20,
+      "role" : null
+    } ],
+    "bans" : [ ],
+    "ownRole" : "TOP"
+  }, {
+    "id" : "id1",
+    "savedAt" : "2026-11-16T18:00:00Z",
+    "patch" : "16.22",
+    "ally" : [ {
+      "champion" : 1,
+      "role" : "TOP"
+    }, {
+      "champion" : 2,
+      "role" : "JUNGLE"
+    }, {
+      "champion" : 3,
+      "role" : "MIDDLE"
+    }, {
+      "champion" : 4,
+      "role" : "BOTTOM"
+    }, {
+      "champion" : 5,
+      "role" : "UTILITY"
+    } ],
+    "enemy" : [ {
+      "champion" : 6,
+      "role" : "TOP"
+    }, {
+      "champion" : 7,
+      "role" : "JUNGLE"
+    }, {
+      "champion" : 8,
+      "role" : "MIDDLE"
+    }, {
+      "champion" : 9,
+      "role" : "BOTTOM"
+    }, {
+      "champion" : 10,
+      "role" : "UTILITY"
+    } ],
+    "bans" : [ 90 ],
+    "result" : "WIN",
+    "ownRole" : "MIDDLE"
+  } ],
+  "trash" : [ ]
+}
+=== rollen passend -> 1
+{
+  "version" : 1,
+  "entries" : [ {
+    "id" : "id2",
+    "savedAt" : "2026-11-16T18:02:00Z",
+    "patch" : "",
+    "ally" : [ {
+      "champion" : 11,
+      "role" : "TOP"
+    }, {
+      "champion" : 12,
+      "role" : "JUNGLE"
+    }, {
+      "champion" : 13,
+      "role" : "MIDDLE"
+    }, {
+      "champion" : 14,
+      "role" : "BOTTOM"
+    }, {
+      "champion" : 15,
+      "role" : "UTILITY"
+    } ],
+    "enemy" : [ {
+      "champion" : 16,
+      "role" : "TOP"
+    }, {
+      "champion" : 17,
+      "role" : "JUNGLE"
+    }, {
+      "champion" : 18,
+      "role" : "MIDDLE"
+    }, {
+      "champion" : 19,
+      "role" : "BOTTOM"
+    }, {
+      "champion" : 20,
+      "role" : "UTILITY"
+    } ],
+    "bans" : [ ],
+    "ownRole" : "TOP"
+  }, {
+    "id" : "id1",
+    "savedAt" : "2026-11-16T18:00:00Z",
+    "patch" : "16.22",
+    "ally" : [ {
+      "champion" : 1,
+      "role" : "TOP"
+    }, {
+      "champion" : 2,
+      "role" : "JUNGLE"
+    }, {
+      "champion" : 3,
+      "role" : "MIDDLE"
+    }, {
+      "champion" : 4,
+      "role" : "BOTTOM"
+    }, {
+      "champion" : 5,
+      "role" : "UTILITY"
+    } ],
+    "enemy" : [ {
+      "champion" : 6,
+      "role" : "TOP"
+    }, {
+      "champion" : 7,
+      "role" : "JUNGLE"
+    }, {
+      "champion" : 8,
+      "role" : "MIDDLE"
+    }, {
+      "champion" : 9,
+      "role" : "BOTTOM"
+    }, {
+      "champion" : 10,
+      "role" : "UTILITY"
+    } ],
+    "bans" : [ 90 ],
+    "result" : "WIN",
+    "ownRole" : "MIDDLE"
+  } ],
+  "trash" : [ ]
+}
+=== rollen unveraendert -> 0
+{
+  "version" : 1,
+  "entries" : [ {
+    "id" : "id2",
+    "savedAt" : "2026-11-16T18:02:00Z",
+    "patch" : "",
+    "ally" : [ {
+      "champion" : 11,
+      "role" : "TOP"
+    }, {
+      "champion" : 12,
+      "role" : "JUNGLE"
+    }, {
+      "champion" : 13,
+      "role" : "MIDDLE"
+    }, {
+      "champion" : 14,
+      "role" : "BOTTOM"
+    }, {
+      "champion" : 15,
+      "role" : "UTILITY"
+    } ],
+    "enemy" : [ {
+      "champion" : 16,
+      "role" : "TOP"
+    }, {
+      "champion" : 17,
+      "role" : "JUNGLE"
+    }, {
+      "champion" : 18,
+      "role" : "MIDDLE"
+    }, {
+      "champion" : 19,
+      "role" : "BOTTOM"
+    }, {
+      "champion" : 20,
+      "role" : "UTILITY"
+    } ],
+    "bans" : [ ],
+    "ownRole" : "TOP"
+  }, {
+    "id" : "id1",
+    "savedAt" : "2026-11-16T18:00:00Z",
+    "patch" : "16.22",
+    "ally" : [ {
+      "champion" : 1,
+      "role" : "TOP"
+    }, {
+      "champion" : 2,
+      "role" : "JUNGLE"
+    }, {
+      "champion" : 3,
+      "role" : "MIDDLE"
+    }, {
+      "champion" : 4,
+      "role" : "BOTTOM"
+    }, {
+      "champion" : 5,
+      "role" : "UTILITY"
+    } ],
+    "enemy" : [ {
+      "champion" : 6,
+      "role" : "TOP"
+    }, {
+      "champion" : 7,
+      "role" : "JUNGLE"
+    }, {
+      "champion" : 8,
+      "role" : "MIDDLE"
+    }, {
+      "champion" : 9,
+      "role" : "BOTTOM"
+    }, {
+      "champion" : 10,
+      "role" : "UTILITY"
+    } ],
+    "bans" : [ 90 ],
+    "result" : "WIN",
+    "ownRole" : "MIDDLE"
+  } ],
+  "trash" : [ ]
+}
+=== ersetzen vertauscht -> 1
+{
+  "version" : 1,
+  "entries" : [ {
+    "id" : "id2",
+    "savedAt" : "2026-11-16T18:02:00Z",
+    "patch" : "",
+    "ally" : [ {
+      "champion" : 11,
+      "role" : "TOP"
+    }, {
+      "champion" : 12,
+      "role" : "JUNGLE"
+    }, {
+      "champion" : 13,
+      "role" : "MIDDLE"
+    }, {
+      "champion" : 14,
+      "role" : "BOTTOM"
+    }, {
+      "champion" : 15,
+      "role" : "UTILITY"
+    } ],
+    "enemy" : [ {
+      "champion" : 16,
+      "role" : "TOP"
+    }, {
+      "champion" : 17,
+      "role" : "JUNGLE"
+    }, {
+      "champion" : 18,
+      "role" : "MIDDLE"
+    }, {
+      "champion" : 19,
+      "role" : "BOTTOM"
+    }, {
+      "champion" : 20,
+      "role" : "UTILITY"
+    } ],
+    "bans" : [ ],
+    "ownRole" : "TOP"
+  }, {
+    "id" : "id1",
+    "savedAt" : "2026-11-16T18:00:00Z",
+    "patch" : "16.22",
+    "ally" : [ {
+      "champion" : 21,
+      "role" : null
+    }, {
+      "champion" : 22,
+      "role" : null
+    }, {
+      "champion" : 23,
+      "role" : null
+    }, {
+      "champion" : 24,
+      "role" : null
+    }, {
+      "champion" : 25,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 26,
+      "role" : null
+    }, {
+      "champion" : 27,
+      "role" : null
+    }, {
+      "champion" : 28,
+      "role" : null
+    }, {
+      "champion" : 29,
+      "role" : null
+    }, {
+      "champion" : 30,
+      "role" : null
+    } ],
+    "bans" : [ ],
+    "result" : "LOSS"
+  } ],
+  "trash" : [ ]
+}
+=== rekonstruieren -> Entry[id=id3, savedAt=2026-11-01T00:00:00Z, patch=16.21, draft=Draft[ally=[Slot[champion=31, forcedRole=null], Slot[champion=32, forcedRole=null], Slot[champion=33, forcedRole=null], Slot[champion=34, forcedRole=null], Slot[champion=35, forcedRole=null]], enemy=[Slot[champion=36, forcedRole=null], Slot[champion=37, forcedRole=null], Slot[champion=38, forcedRole=null], Slot[champion=39, forcedRole=null], Slot[champion=40, forcedRole=null]], bans=[]], shownRoles={}, result=null, ownRole=null]
+{
+  "version" : 1,
+  "entries" : [ {
+    "id" : "id2",
+    "savedAt" : "2026-11-16T18:02:00Z",
+    "patch" : "",
+    "ally" : [ {
+      "champion" : 11,
+      "role" : "TOP"
+    }, {
+      "champion" : 12,
+      "role" : "JUNGLE"
+    }, {
+      "champion" : 13,
+      "role" : "MIDDLE"
+    }, {
+      "champion" : 14,
+      "role" : "BOTTOM"
+    }, {
+      "champion" : 15,
+      "role" : "UTILITY"
+    } ],
+    "enemy" : [ {
+      "champion" : 16,
+      "role" : "TOP"
+    }, {
+      "champion" : 17,
+      "role" : "JUNGLE"
+    }, {
+      "champion" : 18,
+      "role" : "MIDDLE"
+    }, {
+      "champion" : 19,
+      "role" : "BOTTOM"
+    }, {
+      "champion" : 20,
+      "role" : "UTILITY"
+    } ],
+    "bans" : [ ],
+    "ownRole" : "TOP"
+  }, {
+    "id" : "id1",
+    "savedAt" : "2026-11-16T18:00:00Z",
+    "patch" : "16.22",
+    "ally" : [ {
+      "champion" : 21,
+      "role" : null
+    }, {
+      "champion" : 22,
+      "role" : null
+    }, {
+      "champion" : 23,
+      "role" : null
+    }, {
+      "champion" : 24,
+      "role" : null
+    }, {
+      "champion" : 25,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 26,
+      "role" : null
+    }, {
+      "champion" : 27,
+      "role" : null
+    }, {
+      "champion" : 28,
+      "role" : null
+    }, {
+      "champion" : 29,
+      "role" : null
+    }, {
+      "champion" : 30,
+      "role" : null
+    } ],
+    "bans" : [ ],
+    "result" : "LOSS"
+  }, {
+    "id" : "id3",
+    "savedAt" : "2026-11-01T00:00:00Z",
+    "patch" : "16.21",
+    "ally" : [ {
+      "champion" : 31,
+      "role" : null
+    }, {
+      "champion" : 32,
+      "role" : null
+    }, {
+      "champion" : 33,
+      "role" : null
+    }, {
+      "champion" : 34,
+      "role" : null
+    }, {
+      "champion" : 35,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 36,
+      "role" : null
+    }, {
+      "champion" : 37,
+      "role" : null
+    }, {
+      "champion" : 38,
+      "role" : null
+    }, {
+      "champion" : 39,
+      "role" : null
+    }, {
+      "champion" : 40,
+      "role" : null
+    } ],
+    "bans" : [ ]
+  } ],
+  "trash" : [ ]
+}
+=== rekonstruieren vorhanden -> null
+{
+  "version" : 1,
+  "entries" : [ {
+    "id" : "id2",
+    "savedAt" : "2026-11-16T18:02:00Z",
+    "patch" : "",
+    "ally" : [ {
+      "champion" : 11,
+      "role" : "TOP"
+    }, {
+      "champion" : 12,
+      "role" : "JUNGLE"
+    }, {
+      "champion" : 13,
+      "role" : "MIDDLE"
+    }, {
+      "champion" : 14,
+      "role" : "BOTTOM"
+    }, {
+      "champion" : 15,
+      "role" : "UTILITY"
+    } ],
+    "enemy" : [ {
+      "champion" : 16,
+      "role" : "TOP"
+    }, {
+      "champion" : 17,
+      "role" : "JUNGLE"
+    }, {
+      "champion" : 18,
+      "role" : "MIDDLE"
+    }, {
+      "champion" : 19,
+      "role" : "BOTTOM"
+    }, {
+      "champion" : 20,
+      "role" : "UTILITY"
+    } ],
+    "bans" : [ ],
+    "ownRole" : "TOP"
+  }, {
+    "id" : "id1",
+    "savedAt" : "2026-11-16T18:00:00Z",
+    "patch" : "16.22",
+    "ally" : [ {
+      "champion" : 21,
+      "role" : null
+    }, {
+      "champion" : 22,
+      "role" : null
+    }, {
+      "champion" : 23,
+      "role" : null
+    }, {
+      "champion" : 24,
+      "role" : null
+    }, {
+      "champion" : 25,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 26,
+      "role" : null
+    }, {
+      "champion" : 27,
+      "role" : null
+    }, {
+      "champion" : 28,
+      "role" : null
+    }, {
+      "champion" : 29,
+      "role" : null
+    }, {
+      "champion" : 30,
+      "role" : null
+    } ],
+    "bans" : [ ],
+    "result" : "LOSS"
+  }, {
+    "id" : "id3",
+    "savedAt" : "2026-11-01T00:00:00Z",
+    "patch" : "16.21",
+    "ally" : [ {
+      "champion" : 31,
+      "role" : null
+    }, {
+      "champion" : 32,
+      "role" : null
+    }, {
+      "champion" : 33,
+      "role" : null
+    }, {
+      "champion" : 34,
+      "role" : null
+    }, {
+      "champion" : 35,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 36,
+      "role" : null
+    }, {
+      "champion" : 37,
+      "role" : null
+    }, {
+      "champion" : 38,
+      "role" : null
+    }, {
+      "champion" : 39,
+      "role" : null
+    }, {
+      "champion" : 40,
+      "role" : null
+    } ],
+    "bans" : [ ]
+  } ],
+  "trash" : [ ]
+}
+=== delete -> true
+{
+  "version" : 1,
+  "entries" : [ {
+    "id" : "id1",
+    "savedAt" : "2026-11-16T18:00:00Z",
+    "patch" : "16.22",
+    "ally" : [ {
+      "champion" : 21,
+      "role" : null
+    }, {
+      "champion" : 22,
+      "role" : null
+    }, {
+      "champion" : 23,
+      "role" : null
+    }, {
+      "champion" : 24,
+      "role" : null
+    }, {
+      "champion" : 25,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 26,
+      "role" : null
+    }, {
+      "champion" : 27,
+      "role" : null
+    }, {
+      "champion" : 28,
+      "role" : null
+    }, {
+      "champion" : 29,
+      "role" : null
+    }, {
+      "champion" : 30,
+      "role" : null
+    } ],
+    "bans" : [ ],
+    "result" : "LOSS"
+  }, {
+    "id" : "id3",
+    "savedAt" : "2026-11-01T00:00:00Z",
+    "patch" : "16.21",
+    "ally" : [ {
+      "champion" : 31,
+      "role" : null
+    }, {
+      "champion" : 32,
+      "role" : null
+    }, {
+      "champion" : 33,
+      "role" : null
+    }, {
+      "champion" : 34,
+      "role" : null
+    }, {
+      "champion" : 35,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 36,
+      "role" : null
+    }, {
+      "champion" : 37,
+      "role" : null
+    }, {
+      "champion" : 38,
+      "role" : null
+    }, {
+      "champion" : 39,
+      "role" : null
+    }, {
+      "champion" : 40,
+      "role" : null
+    } ],
+    "bans" : [ ]
+  } ],
+  "trash" : [ {
+    "id" : "id2",
+    "savedAt" : "2026-11-16T18:02:00Z",
+    "patch" : "",
+    "ally" : [ {
+      "champion" : 11,
+      "role" : "TOP"
+    }, {
+      "champion" : 12,
+      "role" : "JUNGLE"
+    }, {
+      "champion" : 13,
+      "role" : "MIDDLE"
+    }, {
+      "champion" : 14,
+      "role" : "BOTTOM"
+    }, {
+      "champion" : 15,
+      "role" : "UTILITY"
+    } ],
+    "enemy" : [ {
+      "champion" : 16,
+      "role" : "TOP"
+    }, {
+      "champion" : 17,
+      "role" : "JUNGLE"
+    }, {
+      "champion" : 18,
+      "role" : "MIDDLE"
+    }, {
+      "champion" : 19,
+      "role" : "BOTTOM"
+    }, {
+      "champion" : 20,
+      "role" : "UTILITY"
+    } ],
+    "bans" : [ ],
+    "ownRole" : "TOP",
+    "deletedAt" : "2026-11-16T18:12:00Z"
+  } ]
+}
+=== restore -> true
+{
+  "version" : 1,
+  "entries" : [ {
+    "id" : "id2",
+    "savedAt" : "2026-11-16T18:02:00Z",
+    "patch" : "",
+    "ally" : [ {
+      "champion" : 11,
+      "role" : "TOP"
+    }, {
+      "champion" : 12,
+      "role" : "JUNGLE"
+    }, {
+      "champion" : 13,
+      "role" : "MIDDLE"
+    }, {
+      "champion" : 14,
+      "role" : "BOTTOM"
+    }, {
+      "champion" : 15,
+      "role" : "UTILITY"
+    } ],
+    "enemy" : [ {
+      "champion" : 16,
+      "role" : "TOP"
+    }, {
+      "champion" : 17,
+      "role" : "JUNGLE"
+    }, {
+      "champion" : 18,
+      "role" : "MIDDLE"
+    }, {
+      "champion" : 19,
+      "role" : "BOTTOM"
+    }, {
+      "champion" : 20,
+      "role" : "UTILITY"
+    } ],
+    "bans" : [ ],
+    "ownRole" : "TOP"
+  }, {
+    "id" : "id1",
+    "savedAt" : "2026-11-16T18:00:00Z",
+    "patch" : "16.22",
+    "ally" : [ {
+      "champion" : 21,
+      "role" : null
+    }, {
+      "champion" : 22,
+      "role" : null
+    }, {
+      "champion" : 23,
+      "role" : null
+    }, {
+      "champion" : 24,
+      "role" : null
+    }, {
+      "champion" : 25,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 26,
+      "role" : null
+    }, {
+      "champion" : 27,
+      "role" : null
+    }, {
+      "champion" : 28,
+      "role" : null
+    }, {
+      "champion" : 29,
+      "role" : null
+    }, {
+      "champion" : 30,
+      "role" : null
+    } ],
+    "bans" : [ ],
+    "result" : "LOSS"
+  }, {
+    "id" : "id3",
+    "savedAt" : "2026-11-01T00:00:00Z",
+    "patch" : "16.21",
+    "ally" : [ {
+      "champion" : 31,
+      "role" : null
+    }, {
+      "champion" : 32,
+      "role" : null
+    }, {
+      "champion" : 33,
+      "role" : null
+    }, {
+      "champion" : 34,
+      "role" : null
+    }, {
+      "champion" : 35,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 36,
+      "role" : null
+    }, {
+      "champion" : 37,
+      "role" : null
+    }, {
+      "champion" : 38,
+      "role" : null
+    }, {
+      "champion" : 39,
+      "role" : null
+    }, {
+      "champion" : 40,
+      "role" : null
+    } ],
+    "bans" : [ ]
+  } ],
+  "trash" : [ ]
+}
+=== delete passend -> 2
+{
+  "version" : 1,
+  "entries" : [ {
+    "id" : "id1",
+    "savedAt" : "2026-11-16T18:00:00Z",
+    "patch" : "16.22",
+    "ally" : [ {
+      "champion" : 21,
+      "role" : null
+    }, {
+      "champion" : 22,
+      "role" : null
+    }, {
+      "champion" : 23,
+      "role" : null
+    }, {
+      "champion" : 24,
+      "role" : null
+    }, {
+      "champion" : 25,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 26,
+      "role" : null
+    }, {
+      "champion" : 27,
+      "role" : null
+    }, {
+      "champion" : 28,
+      "role" : null
+    }, {
+      "champion" : 29,
+      "role" : null
+    }, {
+      "champion" : 30,
+      "role" : null
+    } ],
+    "bans" : [ ],
+    "result" : "LOSS"
+  } ],
+  "trash" : [ {
+    "id" : "id2",
+    "savedAt" : "2026-11-16T18:02:00Z",
+    "patch" : "",
+    "ally" : [ {
+      "champion" : 11,
+      "role" : "TOP"
+    }, {
+      "champion" : 12,
+      "role" : "JUNGLE"
+    }, {
+      "champion" : 13,
+      "role" : "MIDDLE"
+    }, {
+      "champion" : 14,
+      "role" : "BOTTOM"
+    }, {
+      "champion" : 15,
+      "role" : "UTILITY"
+    } ],
+    "enemy" : [ {
+      "champion" : 16,
+      "role" : "TOP"
+    }, {
+      "champion" : 17,
+      "role" : "JUNGLE"
+    }, {
+      "champion" : 18,
+      "role" : "MIDDLE"
+    }, {
+      "champion" : 19,
+      "role" : "BOTTOM"
+    }, {
+      "champion" : 20,
+      "role" : "UTILITY"
+    } ],
+    "bans" : [ ],
+    "ownRole" : "TOP",
+    "deletedAt" : "2026-11-16T18:14:00Z"
+  }, {
+    "id" : "id3",
+    "savedAt" : "2026-11-01T00:00:00Z",
+    "patch" : "16.21",
+    "ally" : [ {
+      "champion" : 31,
+      "role" : null
+    }, {
+      "champion" : 32,
+      "role" : null
+    }, {
+      "champion" : 33,
+      "role" : null
+    }, {
+      "champion" : 34,
+      "role" : null
+    }, {
+      "champion" : 35,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 36,
+      "role" : null
+    }, {
+      "champion" : 37,
+      "role" : null
+    }, {
+      "champion" : 38,
+      "role" : null
+    }, {
+      "champion" : 39,
+      "role" : null
+    }, {
+      "champion" : 40,
+      "role" : null
+    } ],
+    "bans" : [ ],
+    "deletedAt" : "2026-11-16T18:14:00Z"
+  } ]
+}
+=== restore passend -> 1
+{
+  "version" : 1,
+  "entries" : [ {
+    "id" : "id1",
+    "savedAt" : "2026-11-16T18:00:00Z",
+    "patch" : "16.22",
+    "ally" : [ {
+      "champion" : 21,
+      "role" : null
+    }, {
+      "champion" : 22,
+      "role" : null
+    }, {
+      "champion" : 23,
+      "role" : null
+    }, {
+      "champion" : 24,
+      "role" : null
+    }, {
+      "champion" : 25,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 26,
+      "role" : null
+    }, {
+      "champion" : 27,
+      "role" : null
+    }, {
+      "champion" : 28,
+      "role" : null
+    }, {
+      "champion" : 29,
+      "role" : null
+    }, {
+      "champion" : 30,
+      "role" : null
+    } ],
+    "bans" : [ ],
+    "result" : "LOSS"
+  }, {
+    "id" : "id3",
+    "savedAt" : "2026-11-01T00:00:00Z",
+    "patch" : "16.21",
+    "ally" : [ {
+      "champion" : 31,
+      "role" : null
+    }, {
+      "champion" : 32,
+      "role" : null
+    }, {
+      "champion" : 33,
+      "role" : null
+    }, {
+      "champion" : 34,
+      "role" : null
+    }, {
+      "champion" : 35,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 36,
+      "role" : null
+    }, {
+      "champion" : 37,
+      "role" : null
+    }, {
+      "champion" : 38,
+      "role" : null
+    }, {
+      "champion" : 39,
+      "role" : null
+    }, {
+      "champion" : 40,
+      "role" : null
+    } ],
+    "bans" : [ ]
+  } ],
+  "trash" : [ {
+    "id" : "id2",
+    "savedAt" : "2026-11-16T18:02:00Z",
+    "patch" : "",
+    "ally" : [ {
+      "champion" : 11,
+      "role" : "TOP"
+    }, {
+      "champion" : 12,
+      "role" : "JUNGLE"
+    }, {
+      "champion" : 13,
+      "role" : "MIDDLE"
+    }, {
+      "champion" : 14,
+      "role" : "BOTTOM"
+    }, {
+      "champion" : 15,
+      "role" : "UTILITY"
+    } ],
+    "enemy" : [ {
+      "champion" : 16,
+      "role" : "TOP"
+    }, {
+      "champion" : 17,
+      "role" : "JUNGLE"
+    }, {
+      "champion" : 18,
+      "role" : "MIDDLE"
+    }, {
+      "champion" : 19,
+      "role" : "BOTTOM"
+    }, {
+      "champion" : 20,
+      "role" : "UTILITY"
+    } ],
+    "bans" : [ ],
+    "ownRole" : "TOP",
+    "deletedAt" : "2026-11-16T18:14:00Z"
+  } ]
+}
+=== purge -> true
+{
+  "version" : 1,
+  "entries" : [ {
+    "id" : "id1",
+    "savedAt" : "2026-11-16T18:00:00Z",
+    "patch" : "16.22",
+    "ally" : [ {
+      "champion" : 21,
+      "role" : null
+    }, {
+      "champion" : 22,
+      "role" : null
+    }, {
+      "champion" : 23,
+      "role" : null
+    }, {
+      "champion" : 24,
+      "role" : null
+    }, {
+      "champion" : 25,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 26,
+      "role" : null
+    }, {
+      "champion" : 27,
+      "role" : null
+    }, {
+      "champion" : 28,
+      "role" : null
+    }, {
+      "champion" : 29,
+      "role" : null
+    }, {
+      "champion" : 30,
+      "role" : null
+    } ],
+    "bans" : [ ],
+    "result" : "LOSS"
+  }, {
+    "id" : "id3",
+    "savedAt" : "2026-11-01T00:00:00Z",
+    "patch" : "16.21",
+    "ally" : [ {
+      "champion" : 31,
+      "role" : null
+    }, {
+      "champion" : 32,
+      "role" : null
+    }, {
+      "champion" : 33,
+      "role" : null
+    }, {
+      "champion" : 34,
+      "role" : null
+    }, {
+      "champion" : 35,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 36,
+      "role" : null
+    }, {
+      "champion" : 37,
+      "role" : null
+    }, {
+      "champion" : 38,
+      "role" : null
+    }, {
+      "champion" : 39,
+      "role" : null
+    }, {
+      "champion" : 40,
+      "role" : null
+    } ],
+    "bans" : [ ]
+  } ],
+  "trash" : [ ]
+}
+=== record -> true
+{
+  "version" : 1,
+  "entries" : [ {
+    "id" : "id4",
+    "savedAt" : "2026-11-16T18:17:00Z",
+    "patch" : "16.23",
+    "ally" : [ {
+      "champion" : 41,
+      "role" : null
+    }, {
+      "champion" : 42,
+      "role" : null
+    }, {
+      "champion" : 43,
+      "role" : null
+    }, {
+      "champion" : 44,
+      "role" : null
+    }, {
+      "champion" : 45,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 46,
+      "role" : null
+    }, {
+      "champion" : 47,
+      "role" : null
+    }, {
+      "champion" : 48,
+      "role" : null
+    }, {
+      "champion" : 49,
+      "role" : null
+    }, {
+      "champion" : 50,
+      "role" : null
+    } ],
+    "bans" : [ ]
+  }, {
+    "id" : "id1",
+    "savedAt" : "2026-11-16T18:00:00Z",
+    "patch" : "16.22",
+    "ally" : [ {
+      "champion" : 21,
+      "role" : null
+    }, {
+      "champion" : 22,
+      "role" : null
+    }, {
+      "champion" : 23,
+      "role" : null
+    }, {
+      "champion" : 24,
+      "role" : null
+    }, {
+      "champion" : 25,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 26,
+      "role" : null
+    }, {
+      "champion" : 27,
+      "role" : null
+    }, {
+      "champion" : 28,
+      "role" : null
+    }, {
+      "champion" : 29,
+      "role" : null
+    }, {
+      "champion" : 30,
+      "role" : null
+    } ],
+    "bans" : [ ],
+    "result" : "LOSS"
+  } ],
+  "trash" : [ ]
+}
+=== delete -> true
+{
+  "version" : 1,
+  "entries" : [ {
+    "id" : "id4",
+    "savedAt" : "2026-11-16T18:17:00Z",
+    "patch" : "16.23",
+    "ally" : [ {
+      "champion" : 41,
+      "role" : null
+    }, {
+      "champion" : 42,
+      "role" : null
+    }, {
+      "champion" : 43,
+      "role" : null
+    }, {
+      "champion" : 44,
+      "role" : null
+    }, {
+      "champion" : 45,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 46,
+      "role" : null
+    }, {
+      "champion" : 47,
+      "role" : null
+    }, {
+      "champion" : 48,
+      "role" : null
+    }, {
+      "champion" : 49,
+      "role" : null
+    }, {
+      "champion" : 50,
+      "role" : null
+    } ],
+    "bans" : [ ]
+  } ],
+  "trash" : [ {
+    "id" : "id1",
+    "savedAt" : "2026-11-16T18:00:00Z",
+    "patch" : "16.22",
+    "ally" : [ {
+      "champion" : 21,
+      "role" : null
+    }, {
+      "champion" : 22,
+      "role" : null
+    }, {
+      "champion" : 23,
+      "role" : null
+    }, {
+      "champion" : 24,
+      "role" : null
+    }, {
+      "champion" : 25,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 26,
+      "role" : null
+    }, {
+      "champion" : 27,
+      "role" : null
+    }, {
+      "champion" : 28,
+      "role" : null
+    }, {
+      "champion" : 29,
+      "role" : null
+    }, {
+      "champion" : 30,
+      "role" : null
+    } ],
+    "bans" : [ ],
+    "result" : "LOSS",
+    "deletedAt" : "2026-11-16T18:18:00Z"
+  } ]
+}
+=== abgelaufen -> []
+{
+  "version" : 1,
+  "entries" : [ {
+    "id" : "id4",
+    "savedAt" : "2026-11-16T18:17:00Z",
+    "patch" : "16.23",
+    "ally" : [ {
+      "champion" : 41,
+      "role" : null
+    }, {
+      "champion" : 42,
+      "role" : null
+    }, {
+      "champion" : 43,
+      "role" : null
+    }, {
+      "champion" : 44,
+      "role" : null
+    }, {
+      "champion" : 45,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 46,
+      "role" : null
+    }, {
+      "champion" : 47,
+      "role" : null
+    }, {
+      "champion" : 48,
+      "role" : null
+    }, {
+      "champion" : 49,
+      "role" : null
+    }, {
+      "champion" : 50,
+      "role" : null
+    } ],
+    "bans" : [ ]
+  } ],
+  "trash" : [ ]
+}
+=== leeren -> 0
+{
+  "version" : 1,
+  "entries" : [ {
+    "id" : "id4",
+    "savedAt" : "2026-11-16T18:17:00Z",
+    "patch" : "16.23",
+    "ally" : [ {
+      "champion" : 41,
+      "role" : null
+    }, {
+      "champion" : 42,
+      "role" : null
+    }, {
+      "champion" : 43,
+      "role" : null
+    }, {
+      "champion" : 44,
+      "role" : null
+    }, {
+      "champion" : 45,
+      "role" : null
+    } ],
+    "enemy" : [ {
+      "champion" : 46,
+      "role" : null
+    }, {
+      "champion" : 47,
+      "role" : null
+    }, {
+      "champion" : 48,
+      "role" : null
+    }, {
+      "champion" : 49,
+      "role" : null
+    }, {
+      "champion" : 50,
+      "role" : null
+    } ],
+    "bans" : [ ]
+  } ],
+  "trash" : [ ]
+}

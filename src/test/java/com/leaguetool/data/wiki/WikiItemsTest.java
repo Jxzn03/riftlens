@@ -48,7 +48,7 @@ class WikiItemsTest {
         assertEquals(2, items.size());
         WikiItems.Entry hunger = items.get(2517);
         assertEquals("Endless Hunger", hunger.name());
-        assertEquals(List.of(new WikiItems.Passive("Famine", List.of("Gain 5 (+ 13%/10% bonus AD) ability haste."))),
+        assertEquals(List.of(new WikiItems.Passive("Famine", List.of("Gain 5 (+ 13%/10% bonus AD) ability haste."), "")),
                 hunger.passives());
         assertEquals(List.of("Grants heal and shield power equal to 0.5% bonus mana."),
                 items.get(2526).passives().get(0).lines());
@@ -62,7 +62,7 @@ class WikiItemsTest {
                     ["Upgrade"] = { ["id"] = 2, ["effects"] = { ["pass"] = "=>Base" } },
                 }
                 """);
-        assertEquals(List.of(new WikiItems.Passive("Awe", List.of("Text."))), items.get(2).passives());
+        assertEquals(List.of(new WikiItems.Passive("Awe", List.of("Text."), "")), items.get(2).passives());
     }
 
     @Test

@@ -6,7 +6,6 @@ package com.leaguetool.calc;
  * @param level       Level 1..18 (bereits begrenzt)
  * @param hpRegen     Lebensregeneration pro 5 Sekunden
  * @param mpRegen     Manaregeneration pro 5 Sekunden
- * @param attackSpeed Angriffe pro Sekunde
  * @param critChance  kritische Trefferchance in Prozent
  */
 public record ChampionLevelStats(
@@ -18,8 +17,6 @@ public record ChampionLevelStats(
         double armor,
         double magicResist,
         double attackDamage,
-        double attackSpeed,
         double attackRange,
-        double moveSpeed,
         double critChance) {
 }

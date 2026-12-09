@@ -9,6 +9,7 @@ import java.io.UncheckedIOException;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 /**
  * Versionshinweise der App aus {@code release-notes.json} im Jar (offline, mit dem Jar signiert, kein Netzzugriff).
@@ -22,8 +23,12 @@ public final class ReleaseNotes {
     }
 
     public record Release(String version, String date, String title, List<Section> sections) {
-    }
 
+        /** Nur für Einträge aus {@link ReleaseNotes#all()}, deren Version gültig ist. */
+        Version parsedVersion() {
+            return Version.parse(version).orElseThrow();
+        }
+    }
     private static volatile List<Release> cached;
 
     private ReleaseNotes() {
@@ -47,7 +52,7 @@ public final class ReleaseNotes {
         List<Release> raw = new ObjectMapper().readValue(in, new TypeReference<List<Release>>() { });
         return raw.stream()
                 .filter(r -> Version.parse(r.version()).isPresent())
-                .sorted(Comparator.comparing((Release r) -> Version.parse(r.version()).orElseThrow()).reversed())
+                .sorted(Comparator.comparing(Release::parsedVersion).reversed())
                 .toList();
     }
 
@@ -62,17 +67,15 @@ public final class ReleaseNotes {
             return List.of(); // Start ohne Maven-Version (IDE): keine Hinweise
         }
         Optional<Version> last = Version.parse(seen);
-        if (last.isEmpty()) {
-            return existingUser
-                    ? all.stream().map(Release::version).filter(v -> Version.parse(v).orElseThrow().equals(now.get())).toList()
-                    : List.of();
+        if (last.isEmpty() && !existingUser) {
+            return List.of();
         }
+        Predicate<Version> wanted = last.isEmpty()
+                ? now.get()::equals
+                : v -> v.isNewerThan(last.get()) && !v.isNewerThan(now.get());
         return all.stream()
+                .filter(r -> wanted.test(r.parsedVersion()))
                 .map(Release::version)
-                .filter(v -> {
-                    Version version = Version.parse(v).orElseThrow();
-                    return version.isNewerThan(last.get()) && !version.isNewerThan(now.get());
-                })
                 .toList();
     }
 }

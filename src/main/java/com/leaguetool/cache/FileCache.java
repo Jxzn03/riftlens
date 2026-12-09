@@ -42,9 +42,8 @@ public final class FileCache {
 
     /** Pfad eines Eintrags (unabhängig davon, ob er existiert). */
     public Path pathFor(String scope, String key) {
-        String safeScope = sanitizeSegment(scope == null || scope.isBlank() ? GLOBAL : scope);
         String safeKey = UNSAFE_CHARS.matcher(key).replaceAll("_");
-        Path p = root.resolve(safeScope);
+        Path p = scopeDir(scope);
         for (String part : safeKey.split("/")) {
             if (part.isEmpty() || part.equals(".") || part.equals("..")) {
                 throw new IllegalArgumentException("Ungültiger Cache-Schlüssel: " + key);
@@ -56,6 +55,10 @@ public final class FileCache {
             throw new IllegalArgumentException("Cache-Schlüssel verlässt das Cache-Verzeichnis: " + key);
         }
         return normalized;
+    }
+
+    private Path scopeDir(String scope) {
+        return root.resolve(sanitizeSegment(scope == null || scope.isBlank() ? GLOBAL : scope));
     }
 
     public boolean contains(String scope, String key) {
@@ -133,26 +136,25 @@ public final class FileCache {
     }
 
     /**
-     * Obergrenze für einen Unterordner: höchstens {@code maxFiles} Dateien und {@code maxBytes} Bytes, keine Datei
-     * älter als {@code maxAge} ({@code null} = ohne Altersgrenze).
+     * Obergrenze für einen Unterordner: höchstens {@code maxFiles} Dateien und {@code maxBytes} Bytes.
      */
-    public record Limit(String dir, int maxFiles, long maxBytes, Duration maxAge) {
+    public record Limit(String dir, int maxFiles, long maxBytes) {
     }
 
     /**
      * Hält einen Unterordner (mit seinen Unterordnern) in seiner {@link Limit Grenze}: Die zuletzt geschriebenen
-     * Dateien bleiben, ältere werden gelöscht, sobald Anzahl, Größe oder Alter überschritten sind. {@code keep}
+     * Dateien bleiben, ältere werden gelöscht, sobald Anzahl oder Größe überschritten sind. {@code keep}
      * schützt Schlüssel (relativ zum Scope, z. B. die Historie eigener Konten); sie zählen nicht mit. Temporäre Dateien
      * eines laufenden Schreibvorgangs und nicht löschbare Dateien bleiben liegen.
      *
      * @return Anzahl gelöschter Dateien
      */
-    public int prune(String scope, Limit limit, Instant now, Predicate<String> keep) throws IOException {
+    public int prune(String scope, Limit limit, Predicate<String> keep) throws IOException {
         Path base = pathFor(scope, limit.dir());
         if (!Files.isDirectory(base)) {
             return 0;
         }
-        Path scopeRoot = pathFor(scope, "x").getParent();
+        Path scopeRoot = scopeDir(scope);
         record Entry(Path path, String key, long modified, long size) {
         }
         List<Entry> entries = new ArrayList<>();
@@ -170,7 +172,6 @@ public final class FileCache {
             }
         }
         entries.sort(Comparator.comparingLong(Entry::modified).reversed());
-        long oldest = limit.maxAge() == null ? Long.MIN_VALUE : now.minus(limit.maxAge()).toEpochMilli();
         int files = 0;
         long bytes = 0;
         int removed = 0;
@@ -178,7 +179,7 @@ public final class FileCache {
             if (keep.test(e.key())) {
                 continue;
             }
-            if (files < limit.maxFiles() && bytes + e.size() <= limit.maxBytes() && e.modified() >= oldest) {
+            if (files < limit.maxFiles() && bytes + e.size() <= limit.maxBytes()) {
                 files++;
                 bytes += e.size();
                 continue;

@@ -1,8 +1,9 @@
 package com.leaguetool.web;
 
+import com.leaguetool.cache.FileCache;
 import com.leaguetool.data.ddragon.DDragonClient;
 import com.leaguetool.data.ddragon.ImageRef;
-import com.leaguetool.cache.FileCache;
+import com.leaguetool.util.Errors;
 import com.leaguetool.util.Json;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -65,7 +66,7 @@ public final class WebServer implements AutoCloseable {
 
     private WebServer(WebContext ctx, int port) throws IOException {
         this.ctx = ctx;
-        this.routes = new ApiRoutes(ctx, Json.MAPPER);
+        this.routes = new ApiRoutes(ctx);
         this.events = new EventHub(Json.MAPPER);
         byte[] random = new byte[32];
         new SecureRandom().nextBytes(random);
@@ -151,7 +152,7 @@ public final class WebServer implements AutoCloseable {
             ex.close();
         } catch (Exception e) {
             e.printStackTrace();
-            sendError(ex, 500, WebContext.message(e));
+            sendError(ex, 500, Errors.message(e));
         }
     }
 
@@ -195,7 +196,7 @@ public final class WebServer implements AutoCloseable {
         } catch (IOException e) {
             // Fehler beim Abruf externer Daten: Meldung an die Oberfläche statt abgebrochener Verbindung. Ungültige
             // Anfragen (400) und lokale Dateifehler (500) melden die Endpunkte selbst als ApiException.
-            throw new ApiException(502, WebContext.message(e));
+            throw new ApiException(502, Errors.message(e));
         }
         byte[] bytes = responseBytes(result, ex.getRequestMethod() + " " + path);
         ex.getResponseHeaders().set("Cache-Control", "no-store");
@@ -212,7 +213,7 @@ public final class WebServer implements AutoCloseable {
         } catch (IOException e) {
             System.err.println("Antwort auf " + request + " nicht serialisierbar");
             e.printStackTrace();
-            throw new ApiException(500, "Antwort konnte nicht erzeugt werden: " + WebContext.message(e));
+            throw new ApiException(500, "Antwort konnte nicht erzeugt werden: " + Errors.message(e));
         }
     }
 

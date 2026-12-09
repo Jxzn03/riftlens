@@ -1,15 +1,21 @@
 // App-Rahmen: Navigation, Filterleiste, Schnellsuche, Dialoge, Statuszeile.
 import { html, useState, useEffect, useMemo, useRef } from '/vendor/htm-preact.js';
-import { store, useStore, useFetch, useStatsUrl, api, go, normalize, percent, toast, setPref, clearFavorites, TIERS, gamePatch,
-  checkUpdate, installUpdate, updateLabel, showReleaseHistory, closeReleaseNotes, clearResponseCache, loadData, cancelSummonerLoad, flashStatus, useRiotWait, waitText } from './core.js';
-import { Icon, Img, Button, Select, Segmented, Switch, Spinner, Loading, ErrorNote, ConfirmHost, confirmDialog } from './ui.js';
+import { store, useStore, useFetch, useStatsUrl, api, go, normalize, percent, toast, setPref, TIERS, gamePatch,
+  clearResponseCache, cancelSummonerLoad, flashStatus, useRiotWait, waitText,
+  useAdvancedTips,
+} from './core.js';
+import { Icon, Img, Button, Select, Segmented, Switch, Spinner, Loading, ErrorNote, ConfirmHost, confirmDialog, Dialog } from './ui.js';
 import { ChampionsView } from './champions.js';
-import { ItemsView, BuildRoleSync } from './items.js';
+import { ItemsView } from './items.js';
 import { RunesView } from './runes.js';
 import { AbilitiesView } from './abilities.js';
 import { SummonerView, summonerProgressText, rateLimited, RATE_LIMIT_TIP } from './summoner.js';
 import { DraftView } from './draft.js';
 import { PatchNotesView } from './patch.js';
+import { clearFavorites } from './favorites.js';
+import { loadData } from './startup.js';
+import { checkUpdate, installUpdate, updateLabel, showReleaseHistory, closeReleaseNotes } from './update.js';
+import { BuildRoleSync } from './build.js';
 
 const NAV = [
   { view: 'draft', label: 'Draft', icon: 'target' },
@@ -101,7 +107,7 @@ function TopBar({ data, view }) {
   const filter = useStore((s) => s.filter);
   const dataSource = useStore((s) => s.dataSource);
   const theme = useStore((s) => s.theme);
-  const advancedTips = useStore((s) => Boolean(s.prefs.advancedTips));
+  const advancedTips = useAdvancedTips();
   const metaUrl = useStatsUrl('/api/stats/meta');
   const meta = useFetch(metaUrl, { keep: true });
   const setFilter = (patch) => store.set({ filter: { ...store.get().filter, ...patch } });
@@ -365,13 +371,10 @@ function Modal({ title, children, onClose, footer, cls = '' }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  return html`<div class="overlay" onMouseDown=${(e) => e.target === e.currentTarget && onClose()}>
-    <div class=${`modal ${cls}`} role="dialog" aria-modal="true" aria-label=${title}>
-      <header class="modal-head"><h2>${title}</h2><${Button} icon="x" kind="icon" title="Schließen" onClick=${onClose} /></header>
-      <div class="modal-body">${children}</div>
-      ${footer ? html`<footer class="modal-foot">${footer}</footer>` : null}
-    </div>
-  </div>`;
+  return html`<${Dialog} title=${title} cls=${cls} onClose=${onClose}>
+    <div class="modal-body">${children}</div>
+    ${footer ? html`<footer class="modal-foot">${footer}</footer>` : null}
+  <//>`;
 }
 
 const closeDialog = () => store.set({ dialog: null });
@@ -397,7 +400,7 @@ function SettingsDialog() {
   const [key, setKey] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
-  const advancedTips = useStore((s) => Boolean(s.prefs.advancedTips));
+  const advancedTips = useAdvancedTips();
 
   useEffect(() => {
     if (loaded.data && !form) {

@@ -1,0 +1,4459 @@
+=== start A -> id1
+{
+  "version" : 2,
+  "active" : {
+    "id" : "id1",
+    "label" : "A",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : null,
+    "games" : [ ]
+  },
+  "finished" : [ ],
+  "trash" : [ ]
+}
+=== game -> FearlessSeries[id=id1, label=A, format=BO3, maxGames=3, startedAt=2026-11-16T18:00:00Z, endedAt=null, games=[Game[number=1, playedAt=2026-11-16T18:01:00Z, patch=16.22, draft=Draft[ally=[Slot[champion=1, forcedRole=null], Slot[champion=2, forcedRole=null], Slot[champion=3, forcedRole=null], Slot[champion=4, forcedRole=null], Slot[champion=5, forcedRole=null]], enemy=[Slot[champion=6, forcedRole=null], Slot[champion=7, forcedRole=null], Slot[champion=8, forcedRole=null], Slot[champion=9, forcedRole=null], Slot[champion=10, forcedRole=null]], bans=[90]], result=WIN, shownRoles={1=Top}]]]
+{
+  "version" : 2,
+  "active" : {
+    "id" : "id1",
+    "label" : "A",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : null,
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:01:00Z",
+      "patch" : "16.22",
+      "result" : "WIN",
+      "ally" : [ {
+        "champion" : 1,
+        "role" : null
+      }, {
+        "champion" : 2,
+        "role" : null
+      }, {
+        "champion" : 3,
+        "role" : null
+      }, {
+        "champion" : 4,
+        "role" : null
+      }, {
+        "champion" : 5,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 6,
+        "role" : null
+      }, {
+        "champion" : 7,
+        "role" : null
+      }, {
+        "champion" : 8,
+        "role" : null
+      }, {
+        "champion" : 9,
+        "role" : null
+      }, {
+        "champion" : 10,
+        "role" : null
+      } ],
+      "bans" : [ 90 ],
+      "shownRoles" : {
+        "1" : "TOP"
+      }
+    } ]
+  },
+  "finished" : [ ],
+  "trash" : [ ]
+}
+=== game -> FearlessSeries[id=id1, label=A, format=BO3, maxGames=3, startedAt=2026-11-16T18:00:00Z, endedAt=null, games=[Game[number=1, playedAt=2026-11-16T18:01:00Z, patch=16.22, draft=Draft[ally=[Slot[champion=1, forcedRole=null], Slot[champion=2, forcedRole=null], Slot[champion=3, forcedRole=null], Slot[champion=4, forcedRole=null], Slot[champion=5, forcedRole=null]], enemy=[Slot[champion=6, forcedRole=null], Slot[champion=7, forcedRole=null], Slot[champion=8, forcedRole=null], Slot[champion=9, forcedRole=null], Slot[champion=10, forcedRole=null]], bans=[90]], result=WIN, shownRoles={1=Top}], Game[number=2, playedAt=2026-11-16T18:02:00Z, patch=16.22, draft=Draft[ally=[Slot[champion=11, forcedRole=null], Slot[champion=12, forcedRole=null], Slot[champion=13, forcedRole=null], Slot[champion=14, forcedRole=null], Slot[champion=15, forcedRole=null]], enemy=[Slot[champion=16, forcedRole=null], Slot[champion=17, forcedRole=null], Slot[champion=18, forcedRole=null], Slot[champion=19, forcedRole=null], Slot[champion=20, forcedRole=null]], bans=[]], result=null, shownRoles={}]]]
+{
+  "version" : 2,
+  "active" : {
+    "id" : "id1",
+    "label" : "A",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : null,
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:01:00Z",
+      "patch" : "16.22",
+      "result" : "WIN",
+      "ally" : [ {
+        "champion" : 1,
+        "role" : null
+      }, {
+        "champion" : 2,
+        "role" : null
+      }, {
+        "champion" : 3,
+        "role" : null
+      }, {
+        "champion" : 4,
+        "role" : null
+      }, {
+        "champion" : 5,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 6,
+        "role" : null
+      }, {
+        "champion" : 7,
+        "role" : null
+      }, {
+        "champion" : 8,
+        "role" : null
+      }, {
+        "champion" : 9,
+        "role" : null
+      }, {
+        "champion" : 10,
+        "role" : null
+      } ],
+      "bans" : [ 90 ],
+      "shownRoles" : {
+        "1" : "TOP"
+      }
+    }, {
+      "number" : 2,
+      "playedAt" : "2026-11-16T18:02:00Z",
+      "patch" : "16.22",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 11,
+        "role" : null
+      }, {
+        "champion" : 12,
+        "role" : null
+      }, {
+        "champion" : 13,
+        "role" : null
+      }, {
+        "champion" : 14,
+        "role" : null
+      }, {
+        "champion" : 15,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 16,
+        "role" : null
+      }, {
+        "champion" : 17,
+        "role" : null
+      }, {
+        "champion" : 18,
+        "role" : null
+      }, {
+        "champion" : 19,
+        "role" : null
+      }, {
+        "champion" : 20,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  },
+  "finished" : [ ],
+  "trash" : [ ]
+}
+=== result entscheidet -> ResultChange[series=FearlessSeries[id=id1, label=A, format=BO3, maxGames=3, startedAt=2026-11-16T18:00:00Z, endedAt=2026-11-16T18:03:00Z, games=[Game[number=1, playedAt=2026-11-16T18:01:00Z, patch=16.22, draft=Draft[ally=[Slot[champion=1, forcedRole=null], Slot[champion=2, forcedRole=null], Slot[champion=3, forcedRole=null], Slot[champion=4, forcedRole=null], Slot[champion=5, forcedRole=null]], enemy=[Slot[champion=6, forcedRole=null], Slot[champion=7, forcedRole=null], Slot[champion=8, forcedRole=null], Slot[champion=9, forcedRole=null], Slot[champion=10, forcedRole=null]], bans=[90]], result=WIN, shownRoles={1=Top}], Game[number=2, playedAt=2026-11-16T18:02:00Z, patch=16.22, draft=Draft[ally=[Slot[champion=11, forcedRole=null], Slot[champion=12, forcedRole=null], Slot[champion=13, forcedRole=null], Slot[champion=14, forcedRole=null], Slot[champion=15, forcedRole=null]], enemy=[Slot[champion=16, forcedRole=null], Slot[champion=17, forcedRole=null], Slot[champion=18, forcedRole=null], Slot[champion=19, forcedRole=null], Slot[champion=20, forcedRole=null]], bans=[]], result=WIN, shownRoles={}]]], reopened=false, blocked=false]
+{
+  "version" : 2,
+  "active" : null,
+  "finished" : [ {
+    "id" : "id1",
+    "label" : "A",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : "2026-11-16T18:03:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:01:00Z",
+      "patch" : "16.22",
+      "result" : "WIN",
+      "ally" : [ {
+        "champion" : 1,
+        "role" : null
+      }, {
+        "champion" : 2,
+        "role" : null
+      }, {
+        "champion" : 3,
+        "role" : null
+      }, {
+        "champion" : 4,
+        "role" : null
+      }, {
+        "champion" : 5,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 6,
+        "role" : null
+      }, {
+        "champion" : 7,
+        "role" : null
+      }, {
+        "champion" : 8,
+        "role" : null
+      }, {
+        "champion" : 9,
+        "role" : null
+      }, {
+        "champion" : 10,
+        "role" : null
+      } ],
+      "bans" : [ 90 ],
+      "shownRoles" : {
+        "1" : "TOP"
+      }
+    }, {
+      "number" : 2,
+      "playedAt" : "2026-11-16T18:02:00Z",
+      "patch" : "16.22",
+      "result" : "WIN",
+      "ally" : [ {
+        "champion" : 11,
+        "role" : null
+      }, {
+        "champion" : 12,
+        "role" : null
+      }, {
+        "champion" : 13,
+        "role" : null
+      }, {
+        "champion" : 14,
+        "role" : null
+      }, {
+        "champion" : 15,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 16,
+        "role" : null
+      }, {
+        "champion" : 17,
+        "role" : null
+      }, {
+        "champion" : 18,
+        "role" : null
+      }, {
+        "champion" : 19,
+        "role" : null
+      }, {
+        "champion" : 20,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  } ],
+  "trash" : [ ]
+}
+=== result oeffnet wieder -> ResultChange[series=FearlessSeries[id=id1, label=A, format=BO3, maxGames=3, startedAt=2026-11-16T18:00:00Z, endedAt=null, games=[Game[number=1, playedAt=2026-11-16T18:01:00Z, patch=16.22, draft=Draft[ally=[Slot[champion=1, forcedRole=null], Slot[champion=2, forcedRole=null], Slot[champion=3, forcedRole=null], Slot[champion=4, forcedRole=null], Slot[champion=5, forcedRole=null]], enemy=[Slot[champion=6, forcedRole=null], Slot[champion=7, forcedRole=null], Slot[champion=8, forcedRole=null], Slot[champion=9, forcedRole=null], Slot[champion=10, forcedRole=null]], bans=[90]], result=WIN, shownRoles={1=Top}], Game[number=2, playedAt=2026-11-16T18:02:00Z, patch=16.22, draft=Draft[ally=[Slot[champion=11, forcedRole=null], Slot[champion=12, forcedRole=null], Slot[champion=13, forcedRole=null], Slot[champion=14, forcedRole=null], Slot[champion=15, forcedRole=null]], enemy=[Slot[champion=16, forcedRole=null], Slot[champion=17, forcedRole=null], Slot[champion=18, forcedRole=null], Slot[champion=19, forcedRole=null], Slot[champion=20, forcedRole=null]], bans=[]], result=LOSS, shownRoles={}]]], reopened=true, blocked=false]
+{
+  "version" : 2,
+  "active" : {
+    "id" : "id1",
+    "label" : "A",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : null,
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:01:00Z",
+      "patch" : "16.22",
+      "result" : "WIN",
+      "ally" : [ {
+        "champion" : 1,
+        "role" : null
+      }, {
+        "champion" : 2,
+        "role" : null
+      }, {
+        "champion" : 3,
+        "role" : null
+      }, {
+        "champion" : 4,
+        "role" : null
+      }, {
+        "champion" : 5,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 6,
+        "role" : null
+      }, {
+        "champion" : 7,
+        "role" : null
+      }, {
+        "champion" : 8,
+        "role" : null
+      }, {
+        "champion" : 9,
+        "role" : null
+      }, {
+        "champion" : 10,
+        "role" : null
+      } ],
+      "bans" : [ 90 ],
+      "shownRoles" : {
+        "1" : "TOP"
+      }
+    }, {
+      "number" : 2,
+      "playedAt" : "2026-11-16T18:02:00Z",
+      "patch" : "16.22",
+      "result" : "LOSS",
+      "ally" : [ {
+        "champion" : 11,
+        "role" : null
+      }, {
+        "champion" : 12,
+        "role" : null
+      }, {
+        "champion" : 13,
+        "role" : null
+      }, {
+        "champion" : 14,
+        "role" : null
+      }, {
+        "champion" : 15,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 16,
+        "role" : null
+      }, {
+        "champion" : 17,
+        "role" : null
+      }, {
+        "champion" : 18,
+        "role" : null
+      }, {
+        "champion" : 19,
+        "role" : null
+      }, {
+        "champion" : 20,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  },
+  "finished" : [ ],
+  "trash" : [ ]
+}
+=== undo -> Game[number=2, playedAt=2026-11-16T18:02:00Z, patch=16.22, draft=Draft[ally=[Slot[champion=11, forcedRole=null], Slot[champion=12, forcedRole=null], Slot[champion=13, forcedRole=null], Slot[champion=14, forcedRole=null], Slot[champion=15, forcedRole=null]], enemy=[Slot[champion=16, forcedRole=null], Slot[champion=17, forcedRole=null], Slot[champion=18, forcedRole=null], Slot[champion=19, forcedRole=null], Slot[champion=20, forcedRole=null]], bans=[]], result=LOSS, shownRoles={}]
+{
+  "version" : 2,
+  "active" : {
+    "id" : "id1",
+    "label" : "A",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : null,
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:01:00Z",
+      "patch" : "16.22",
+      "result" : "WIN",
+      "ally" : [ {
+        "champion" : 1,
+        "role" : null
+      }, {
+        "champion" : 2,
+        "role" : null
+      }, {
+        "champion" : 3,
+        "role" : null
+      }, {
+        "champion" : 4,
+        "role" : null
+      }, {
+        "champion" : 5,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 6,
+        "role" : null
+      }, {
+        "champion" : 7,
+        "role" : null
+      }, {
+        "champion" : 8,
+        "role" : null
+      }, {
+        "champion" : 9,
+        "role" : null
+      }, {
+        "champion" : 10,
+        "role" : null
+      } ],
+      "bans" : [ 90 ],
+      "shownRoles" : {
+        "1" : "TOP"
+      }
+    } ]
+  },
+  "finished" : [ ],
+  "trash" : [ ]
+}
+=== end -> true
+{
+  "version" : 2,
+  "active" : null,
+  "finished" : [ {
+    "id" : "id1",
+    "label" : "A",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : "2026-11-16T18:06:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:01:00Z",
+      "patch" : "16.22",
+      "result" : "WIN",
+      "ally" : [ {
+        "champion" : 1,
+        "role" : null
+      }, {
+        "champion" : 2,
+        "role" : null
+      }, {
+        "champion" : 3,
+        "role" : null
+      }, {
+        "champion" : 4,
+        "role" : null
+      }, {
+        "champion" : 5,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 6,
+        "role" : null
+      }, {
+        "champion" : 7,
+        "role" : null
+      }, {
+        "champion" : 8,
+        "role" : null
+      }, {
+        "champion" : 9,
+        "role" : null
+      }, {
+        "champion" : 10,
+        "role" : null
+      } ],
+      "bans" : [ 90 ],
+      "shownRoles" : {
+        "1" : "TOP"
+      }
+    } ]
+  } ],
+  "trash" : [ ]
+}
+=== undo beendete -> Game[number=1, playedAt=2026-11-16T18:01:00Z, patch=16.22, draft=Draft[ally=[Slot[champion=1, forcedRole=null], Slot[champion=2, forcedRole=null], Slot[champion=3, forcedRole=null], Slot[champion=4, forcedRole=null], Slot[champion=5, forcedRole=null]], enemy=[Slot[champion=6, forcedRole=null], Slot[champion=7, forcedRole=null], Slot[champion=8, forcedRole=null], Slot[champion=9, forcedRole=null], Slot[champion=10, forcedRole=null]], bans=[90]], result=WIN, shownRoles={1=Top}]
+{
+  "version" : 2,
+  "active" : {
+    "id" : "id1",
+    "label" : "A",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : null,
+    "games" : [ ]
+  },
+  "finished" : [ ],
+  "trash" : [ ]
+}
+=== game -> FearlessSeries[id=id1, label=A, format=BO3, maxGames=3, startedAt=2026-11-16T18:00:00Z, endedAt=null, games=[Game[number=1, playedAt=2026-11-16T18:08:00Z, patch=16.22, draft=Draft[ally=[Slot[champion=11, forcedRole=null], Slot[champion=12, forcedRole=null], Slot[champion=13, forcedRole=null], Slot[champion=14, forcedRole=null], Slot[champion=15, forcedRole=null]], enemy=[Slot[champion=16, forcedRole=null], Slot[champion=17, forcedRole=null], Slot[champion=18, forcedRole=null], Slot[champion=19, forcedRole=null], Slot[champion=20, forcedRole=null]], bans=[]], result=LOSS, shownRoles={}]]]
+{
+  "version" : 2,
+  "active" : {
+    "id" : "id1",
+    "label" : "A",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : null,
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:08:00Z",
+      "patch" : "16.22",
+      "result" : "LOSS",
+      "ally" : [ {
+        "champion" : 11,
+        "role" : null
+      }, {
+        "champion" : 12,
+        "role" : null
+      }, {
+        "champion" : 13,
+        "role" : null
+      }, {
+        "champion" : 14,
+        "role" : null
+      }, {
+        "champion" : 15,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 16,
+        "role" : null
+      }, {
+        "champion" : 17,
+        "role" : null
+      }, {
+        "champion" : 18,
+        "role" : null
+      }, {
+        "champion" : 19,
+        "role" : null
+      }, {
+        "champion" : 20,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  },
+  "finished" : [ ],
+  "trash" : [ ]
+}
+=== end -> true
+{
+  "version" : 2,
+  "active" : null,
+  "finished" : [ {
+    "id" : "id1",
+    "label" : "A",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : "2026-11-16T18:09:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:08:00Z",
+      "patch" : "16.22",
+      "result" : "LOSS",
+      "ally" : [ {
+        "champion" : 11,
+        "role" : null
+      }, {
+        "champion" : 12,
+        "role" : null
+      }, {
+        "champion" : 13,
+        "role" : null
+      }, {
+        "champion" : 14,
+        "role" : null
+      }, {
+        "champion" : 15,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 16,
+        "role" : null
+      }, {
+        "champion" : 17,
+        "role" : null
+      }, {
+        "champion" : 18,
+        "role" : null
+      }, {
+        "champion" : 19,
+        "role" : null
+      }, {
+        "champion" : 20,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  } ],
+  "trash" : [ ]
+}
+=== start B -> id2
+{
+  "version" : 2,
+  "active" : {
+    "id" : "id2",
+    "label" : "B",
+    "format" : "OPEN",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:10:00Z",
+    "endedAt" : null,
+    "games" : [ ]
+  },
+  "finished" : [ {
+    "id" : "id1",
+    "label" : "A",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : "2026-11-16T18:09:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:08:00Z",
+      "patch" : "16.22",
+      "result" : "LOSS",
+      "ally" : [ {
+        "champion" : 11,
+        "role" : null
+      }, {
+        "champion" : 12,
+        "role" : null
+      }, {
+        "champion" : 13,
+        "role" : null
+      }, {
+        "champion" : 14,
+        "role" : null
+      }, {
+        "champion" : 15,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 16,
+        "role" : null
+      }, {
+        "champion" : 17,
+        "role" : null
+      }, {
+        "champion" : 18,
+        "role" : null
+      }, {
+        "champion" : 19,
+        "role" : null
+      }, {
+        "champion" : 20,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  } ],
+  "trash" : [ ]
+}
+=== game -> FearlessSeries[id=id2, label=B, format=OPEN, maxGames=3, startedAt=2026-11-16T18:10:00Z, endedAt=null, games=[Game[number=1, playedAt=2026-11-16T18:11:00Z, patch=16.23, draft=Draft[ally=[Slot[champion=21, forcedRole=null], Slot[champion=22, forcedRole=null], Slot[champion=23, forcedRole=null], Slot[champion=24, forcedRole=null], Slot[champion=25, forcedRole=null]], enemy=[Slot[champion=26, forcedRole=null], Slot[champion=27, forcedRole=null], Slot[champion=28, forcedRole=null], Slot[champion=29, forcedRole=null], Slot[champion=30, forcedRole=null]], bans=[]], result=null, shownRoles={}]]]
+{
+  "version" : 2,
+  "active" : {
+    "id" : "id2",
+    "label" : "B",
+    "format" : "OPEN",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:10:00Z",
+    "endedAt" : null,
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:11:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 21,
+        "role" : null
+      }, {
+        "champion" : 22,
+        "role" : null
+      }, {
+        "champion" : 23,
+        "role" : null
+      }, {
+        "champion" : 24,
+        "role" : null
+      }, {
+        "champion" : 25,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 26,
+        "role" : null
+      }, {
+        "champion" : 27,
+        "role" : null
+      }, {
+        "champion" : 28,
+        "role" : null
+      }, {
+        "champion" : 29,
+        "role" : null
+      }, {
+        "champion" : 30,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  },
+  "finished" : [ {
+    "id" : "id1",
+    "label" : "A",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : "2026-11-16T18:09:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:08:00Z",
+      "patch" : "16.22",
+      "result" : "LOSS",
+      "ally" : [ {
+        "champion" : 11,
+        "role" : null
+      }, {
+        "champion" : 12,
+        "role" : null
+      }, {
+        "champion" : 13,
+        "role" : null
+      }, {
+        "champion" : 14,
+        "role" : null
+      }, {
+        "champion" : 15,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 16,
+        "role" : null
+      }, {
+        "champion" : 17,
+        "role" : null
+      }, {
+        "champion" : 18,
+        "role" : null
+      }, {
+        "champion" : 19,
+        "role" : null
+      }, {
+        "champion" : 20,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  } ],
+  "trash" : [ ]
+}
+=== game -> FearlessSeries[id=id2, label=B, format=OPEN, maxGames=3, startedAt=2026-11-16T18:10:00Z, endedAt=null, games=[Game[number=1, playedAt=2026-11-16T18:11:00Z, patch=16.23, draft=Draft[ally=[Slot[champion=21, forcedRole=null], Slot[champion=22, forcedRole=null], Slot[champion=23, forcedRole=null], Slot[champion=24, forcedRole=null], Slot[champion=25, forcedRole=null]], enemy=[Slot[champion=26, forcedRole=null], Slot[champion=27, forcedRole=null], Slot[champion=28, forcedRole=null], Slot[champion=29, forcedRole=null], Slot[champion=30, forcedRole=null]], bans=[]], result=null, shownRoles={}], Game[number=2, playedAt=2026-11-16T18:12:00Z, patch=16.23, draft=Draft[ally=[Slot[champion=31, forcedRole=null], Slot[champion=32, forcedRole=null], Slot[champion=33, forcedRole=null], Slot[champion=34, forcedRole=null], Slot[champion=35, forcedRole=null]], enemy=[Slot[champion=36, forcedRole=null], Slot[champion=37, forcedRole=null], Slot[champion=38, forcedRole=null], Slot[champion=39, forcedRole=null], Slot[champion=40, forcedRole=null]], bans=[]], result=null, shownRoles={}]]]
+{
+  "version" : 2,
+  "active" : {
+    "id" : "id2",
+    "label" : "B",
+    "format" : "OPEN",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:10:00Z",
+    "endedAt" : null,
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:11:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 21,
+        "role" : null
+      }, {
+        "champion" : 22,
+        "role" : null
+      }, {
+        "champion" : 23,
+        "role" : null
+      }, {
+        "champion" : 24,
+        "role" : null
+      }, {
+        "champion" : 25,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 26,
+        "role" : null
+      }, {
+        "champion" : 27,
+        "role" : null
+      }, {
+        "champion" : 28,
+        "role" : null
+      }, {
+        "champion" : 29,
+        "role" : null
+      }, {
+        "champion" : 30,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    }, {
+      "number" : 2,
+      "playedAt" : "2026-11-16T18:12:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 31,
+        "role" : null
+      }, {
+        "champion" : 32,
+        "role" : null
+      }, {
+        "champion" : 33,
+        "role" : null
+      }, {
+        "champion" : 34,
+        "role" : null
+      }, {
+        "champion" : 35,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 36,
+        "role" : null
+      }, {
+        "champion" : 37,
+        "role" : null
+      }, {
+        "champion" : 38,
+        "role" : null
+      }, {
+        "champion" : 39,
+        "role" : null
+      }, {
+        "champion" : 40,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  },
+  "finished" : [ {
+    "id" : "id1",
+    "label" : "A",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : "2026-11-16T18:09:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:08:00Z",
+      "patch" : "16.22",
+      "result" : "LOSS",
+      "ally" : [ {
+        "champion" : 11,
+        "role" : null
+      }, {
+        "champion" : 12,
+        "role" : null
+      }, {
+        "champion" : 13,
+        "role" : null
+      }, {
+        "champion" : 14,
+        "role" : null
+      }, {
+        "champion" : 15,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 16,
+        "role" : null
+      }, {
+        "champion" : 17,
+        "role" : null
+      }, {
+        "champion" : 18,
+        "role" : null
+      }, {
+        "champion" : 19,
+        "role" : null
+      }, {
+        "champion" : 20,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  } ],
+  "trash" : [ ]
+}
+=== maxGames voll -> ResultChange[series=FearlessSeries[id=id2, label=B2, format=OPEN, maxGames=2, startedAt=2026-11-16T18:10:00Z, endedAt=2026-11-16T18:13:00Z, games=[Game[number=1, playedAt=2026-11-16T18:11:00Z, patch=16.23, draft=Draft[ally=[Slot[champion=21, forcedRole=null], Slot[champion=22, forcedRole=null], Slot[champion=23, forcedRole=null], Slot[champion=24, forcedRole=null], Slot[champion=25, forcedRole=null]], enemy=[Slot[champion=26, forcedRole=null], Slot[champion=27, forcedRole=null], Slot[champion=28, forcedRole=null], Slot[champion=29, forcedRole=null], Slot[champion=30, forcedRole=null]], bans=[]], result=null, shownRoles={}], Game[number=2, playedAt=2026-11-16T18:12:00Z, patch=16.23, draft=Draft[ally=[Slot[champion=31, forcedRole=null], Slot[champion=32, forcedRole=null], Slot[champion=33, forcedRole=null], Slot[champion=34, forcedRole=null], Slot[champion=35, forcedRole=null]], enemy=[Slot[champion=36, forcedRole=null], Slot[champion=37, forcedRole=null], Slot[champion=38, forcedRole=null], Slot[champion=39, forcedRole=null], Slot[champion=40, forcedRole=null]], bans=[]], result=null, shownRoles={}]]], reopened=false, blocked=false]
+{
+  "version" : 2,
+  "active" : null,
+  "finished" : [ {
+    "id" : "id2",
+    "label" : "B2",
+    "format" : "OPEN",
+    "maxGames" : 2,
+    "startedAt" : "2026-11-16T18:10:00Z",
+    "endedAt" : "2026-11-16T18:13:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:11:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 21,
+        "role" : null
+      }, {
+        "champion" : 22,
+        "role" : null
+      }, {
+        "champion" : 23,
+        "role" : null
+      }, {
+        "champion" : 24,
+        "role" : null
+      }, {
+        "champion" : 25,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 26,
+        "role" : null
+      }, {
+        "champion" : 27,
+        "role" : null
+      }, {
+        "champion" : 28,
+        "role" : null
+      }, {
+        "champion" : 29,
+        "role" : null
+      }, {
+        "champion" : 30,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    }, {
+      "number" : 2,
+      "playedAt" : "2026-11-16T18:12:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 31,
+        "role" : null
+      }, {
+        "champion" : 32,
+        "role" : null
+      }, {
+        "champion" : 33,
+        "role" : null
+      }, {
+        "champion" : 34,
+        "role" : null
+      }, {
+        "champion" : 35,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 36,
+        "role" : null
+      }, {
+        "champion" : 37,
+        "role" : null
+      }, {
+        "champion" : 38,
+        "role" : null
+      }, {
+        "champion" : 39,
+        "role" : null
+      }, {
+        "champion" : 40,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  }, {
+    "id" : "id1",
+    "label" : "A",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : "2026-11-16T18:09:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:08:00Z",
+      "patch" : "16.22",
+      "result" : "LOSS",
+      "ally" : [ {
+        "champion" : 11,
+        "role" : null
+      }, {
+        "champion" : 12,
+        "role" : null
+      }, {
+        "champion" : 13,
+        "role" : null
+      }, {
+        "champion" : 14,
+        "role" : null
+      }, {
+        "champion" : 15,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 16,
+        "role" : null
+      }, {
+        "champion" : 17,
+        "role" : null
+      }, {
+        "champion" : 18,
+        "role" : null
+      }, {
+        "champion" : 19,
+        "role" : null
+      }, {
+        "champion" : 20,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  } ],
+  "trash" : [ ]
+}
+=== maxGames mehr -> ResultChange[series=FearlessSeries[id=id2, label=B2, format=OPEN, maxGames=4, startedAt=2026-11-16T18:10:00Z, endedAt=null, games=[Game[number=1, playedAt=2026-11-16T18:11:00Z, patch=16.23, draft=Draft[ally=[Slot[champion=21, forcedRole=null], Slot[champion=22, forcedRole=null], Slot[champion=23, forcedRole=null], Slot[champion=24, forcedRole=null], Slot[champion=25, forcedRole=null]], enemy=[Slot[champion=26, forcedRole=null], Slot[champion=27, forcedRole=null], Slot[champion=28, forcedRole=null], Slot[champion=29, forcedRole=null], Slot[champion=30, forcedRole=null]], bans=[]], result=null, shownRoles={}], Game[number=2, playedAt=2026-11-16T18:12:00Z, patch=16.23, draft=Draft[ally=[Slot[champion=31, forcedRole=null], Slot[champion=32, forcedRole=null], Slot[champion=33, forcedRole=null], Slot[champion=34, forcedRole=null], Slot[champion=35, forcedRole=null]], enemy=[Slot[champion=36, forcedRole=null], Slot[champion=37, forcedRole=null], Slot[champion=38, forcedRole=null], Slot[champion=39, forcedRole=null], Slot[champion=40, forcedRole=null]], bans=[]], result=null, shownRoles={}]]], reopened=true, blocked=false]
+{
+  "version" : 2,
+  "active" : {
+    "id" : "id2",
+    "label" : "B2",
+    "format" : "OPEN",
+    "maxGames" : 4,
+    "startedAt" : "2026-11-16T18:10:00Z",
+    "endedAt" : null,
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:11:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 21,
+        "role" : null
+      }, {
+        "champion" : 22,
+        "role" : null
+      }, {
+        "champion" : 23,
+        "role" : null
+      }, {
+        "champion" : 24,
+        "role" : null
+      }, {
+        "champion" : 25,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 26,
+        "role" : null
+      }, {
+        "champion" : 27,
+        "role" : null
+      }, {
+        "champion" : 28,
+        "role" : null
+      }, {
+        "champion" : 29,
+        "role" : null
+      }, {
+        "champion" : 30,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    }, {
+      "number" : 2,
+      "playedAt" : "2026-11-16T18:12:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 31,
+        "role" : null
+      }, {
+        "champion" : 32,
+        "role" : null
+      }, {
+        "champion" : 33,
+        "role" : null
+      }, {
+        "champion" : 34,
+        "role" : null
+      }, {
+        "champion" : 35,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 36,
+        "role" : null
+      }, {
+        "champion" : 37,
+        "role" : null
+      }, {
+        "champion" : 38,
+        "role" : null
+      }, {
+        "champion" : 39,
+        "role" : null
+      }, {
+        "champion" : 40,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  },
+  "finished" : [ {
+    "id" : "id1",
+    "label" : "A",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : "2026-11-16T18:09:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:08:00Z",
+      "patch" : "16.22",
+      "result" : "LOSS",
+      "ally" : [ {
+        "champion" : 11,
+        "role" : null
+      }, {
+        "champion" : 12,
+        "role" : null
+      }, {
+        "champion" : 13,
+        "role" : null
+      }, {
+        "champion" : 14,
+        "role" : null
+      }, {
+        "champion" : 15,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 16,
+        "role" : null
+      }, {
+        "champion" : 17,
+        "role" : null
+      }, {
+        "champion" : 18,
+        "role" : null
+      }, {
+        "champion" : 19,
+        "role" : null
+      }, {
+        "champion" : 20,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  } ],
+  "trash" : [ ]
+}
+=== order -> ResultChange[series=FearlessSeries[id=id2, label=B2, format=OPEN, maxGames=4, startedAt=2026-11-16T18:10:00Z, endedAt=null, games=[Game[number=1, playedAt=2026-11-16T18:12:00Z, patch=16.23, draft=Draft[ally=[Slot[champion=31, forcedRole=null], Slot[champion=32, forcedRole=null], Slot[champion=33, forcedRole=null], Slot[champion=34, forcedRole=null], Slot[champion=35, forcedRole=null]], enemy=[Slot[champion=36, forcedRole=null], Slot[champion=37, forcedRole=null], Slot[champion=38, forcedRole=null], Slot[champion=39, forcedRole=null], Slot[champion=40, forcedRole=null]], bans=[]], result=null, shownRoles={}], Game[number=2, playedAt=2026-11-16T18:11:00Z, patch=16.23, draft=Draft[ally=[Slot[champion=21, forcedRole=null], Slot[champion=22, forcedRole=null], Slot[champion=23, forcedRole=null], Slot[champion=24, forcedRole=null], Slot[champion=25, forcedRole=null]], enemy=[Slot[champion=26, forcedRole=null], Slot[champion=27, forcedRole=null], Slot[champion=28, forcedRole=null], Slot[champion=29, forcedRole=null], Slot[champion=30, forcedRole=null]], bans=[]], result=null, shownRoles={}]]], reopened=false, blocked=false]
+{
+  "version" : 2,
+  "active" : {
+    "id" : "id2",
+    "label" : "B2",
+    "format" : "OPEN",
+    "maxGames" : 4,
+    "startedAt" : "2026-11-16T18:10:00Z",
+    "endedAt" : null,
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:12:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 31,
+        "role" : null
+      }, {
+        "champion" : 32,
+        "role" : null
+      }, {
+        "champion" : 33,
+        "role" : null
+      }, {
+        "champion" : 34,
+        "role" : null
+      }, {
+        "champion" : 35,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 36,
+        "role" : null
+      }, {
+        "champion" : 37,
+        "role" : null
+      }, {
+        "champion" : 38,
+        "role" : null
+      }, {
+        "champion" : 39,
+        "role" : null
+      }, {
+        "champion" : 40,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    }, {
+      "number" : 2,
+      "playedAt" : "2026-11-16T18:11:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 21,
+        "role" : null
+      }, {
+        "champion" : 22,
+        "role" : null
+      }, {
+        "champion" : 23,
+        "role" : null
+      }, {
+        "champion" : 24,
+        "role" : null
+      }, {
+        "champion" : 25,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 26,
+        "role" : null
+      }, {
+        "champion" : 27,
+        "role" : null
+      }, {
+        "champion" : 28,
+        "role" : null
+      }, {
+        "champion" : 29,
+        "role" : null
+      }, {
+        "champion" : 30,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  },
+  "finished" : [ {
+    "id" : "id1",
+    "label" : "A",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : "2026-11-16T18:09:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:08:00Z",
+      "patch" : "16.22",
+      "result" : "LOSS",
+      "ally" : [ {
+        "champion" : 11,
+        "role" : null
+      }, {
+        "champion" : 12,
+        "role" : null
+      }, {
+        "champion" : 13,
+        "role" : null
+      }, {
+        "champion" : 14,
+        "role" : null
+      }, {
+        "champion" : 15,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 16,
+        "role" : null
+      }, {
+        "champion" : 17,
+        "role" : null
+      }, {
+        "champion" : 18,
+        "role" : null
+      }, {
+        "champion" : 19,
+        "role" : null
+      }, {
+        "champion" : 20,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  } ],
+  "trash" : [ ]
+}
+=== rename beendete -> ResultChange[series=FearlessSeries[id=id1, label=A2, format=BO3, maxGames=3, startedAt=2026-11-16T18:00:00Z, endedAt=2026-11-16T18:09:00Z, games=[Game[number=1, playedAt=2026-11-16T18:08:00Z, patch=16.22, draft=Draft[ally=[Slot[champion=11, forcedRole=null], Slot[champion=12, forcedRole=null], Slot[champion=13, forcedRole=null], Slot[champion=14, forcedRole=null], Slot[champion=15, forcedRole=null]], enemy=[Slot[champion=16, forcedRole=null], Slot[champion=17, forcedRole=null], Slot[champion=18, forcedRole=null], Slot[champion=19, forcedRole=null], Slot[champion=20, forcedRole=null]], bans=[]], result=LOSS, shownRoles={}]]], reopened=false, blocked=false]
+{
+  "version" : 2,
+  "active" : {
+    "id" : "id2",
+    "label" : "B2",
+    "format" : "OPEN",
+    "maxGames" : 4,
+    "startedAt" : "2026-11-16T18:10:00Z",
+    "endedAt" : null,
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:12:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 31,
+        "role" : null
+      }, {
+        "champion" : 32,
+        "role" : null
+      }, {
+        "champion" : 33,
+        "role" : null
+      }, {
+        "champion" : 34,
+        "role" : null
+      }, {
+        "champion" : 35,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 36,
+        "role" : null
+      }, {
+        "champion" : 37,
+        "role" : null
+      }, {
+        "champion" : 38,
+        "role" : null
+      }, {
+        "champion" : 39,
+        "role" : null
+      }, {
+        "champion" : 40,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    }, {
+      "number" : 2,
+      "playedAt" : "2026-11-16T18:11:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 21,
+        "role" : null
+      }, {
+        "champion" : 22,
+        "role" : null
+      }, {
+        "champion" : 23,
+        "role" : null
+      }, {
+        "champion" : 24,
+        "role" : null
+      }, {
+        "champion" : 25,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 26,
+        "role" : null
+      }, {
+        "champion" : 27,
+        "role" : null
+      }, {
+        "champion" : 28,
+        "role" : null
+      }, {
+        "champion" : 29,
+        "role" : null
+      }, {
+        "champion" : 30,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  },
+  "finished" : [ {
+    "id" : "id1",
+    "label" : "A2",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : "2026-11-16T18:09:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:08:00Z",
+      "patch" : "16.22",
+      "result" : "LOSS",
+      "ally" : [ {
+        "champion" : 11,
+        "role" : null
+      }, {
+        "champion" : 12,
+        "role" : null
+      }, {
+        "champion" : 13,
+        "role" : null
+      }, {
+        "champion" : 14,
+        "role" : null
+      }, {
+        "champion" : 15,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 16,
+        "role" : null
+      }, {
+        "champion" : 17,
+        "role" : null
+      }, {
+        "champion" : 18,
+        "role" : null
+      }, {
+        "champion" : 19,
+        "role" : null
+      }, {
+        "champion" : 20,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  } ],
+  "trash" : [ ]
+}
+=== rollen -> Game[number=1, playedAt=2026-11-16T18:12:00Z, patch=16.23, draft=Draft[ally=[Slot[champion=31, forcedRole=Top], Slot[champion=32, forcedRole=Jungle], Slot[champion=33, forcedRole=Mid], Slot[champion=34, forcedRole=ADC], Slot[champion=35, forcedRole=Support]], enemy=[Slot[champion=36, forcedRole=Top], Slot[champion=37, forcedRole=Jungle], Slot[champion=38, forcedRole=Mid], Slot[champion=39, forcedRole=ADC], Slot[champion=40, forcedRole=Support]], bans=[]], result=null, shownRoles={}]
+{
+  "version" : 2,
+  "active" : {
+    "id" : "id2",
+    "label" : "B2",
+    "format" : "OPEN",
+    "maxGames" : 4,
+    "startedAt" : "2026-11-16T18:10:00Z",
+    "endedAt" : null,
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:12:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 31,
+        "role" : "TOP"
+      }, {
+        "champion" : 32,
+        "role" : "JUNGLE"
+      }, {
+        "champion" : 33,
+        "role" : "MIDDLE"
+      }, {
+        "champion" : 34,
+        "role" : "BOTTOM"
+      }, {
+        "champion" : 35,
+        "role" : "UTILITY"
+      } ],
+      "enemy" : [ {
+        "champion" : 36,
+        "role" : "TOP"
+      }, {
+        "champion" : 37,
+        "role" : "JUNGLE"
+      }, {
+        "champion" : 38,
+        "role" : "MIDDLE"
+      }, {
+        "champion" : 39,
+        "role" : "BOTTOM"
+      }, {
+        "champion" : 40,
+        "role" : "UTILITY"
+      } ],
+      "bans" : [ ]
+    }, {
+      "number" : 2,
+      "playedAt" : "2026-11-16T18:11:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 21,
+        "role" : null
+      }, {
+        "champion" : 22,
+        "role" : null
+      }, {
+        "champion" : 23,
+        "role" : null
+      }, {
+        "champion" : 24,
+        "role" : null
+      }, {
+        "champion" : 25,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 26,
+        "role" : null
+      }, {
+        "champion" : 27,
+        "role" : null
+      }, {
+        "champion" : 28,
+        "role" : null
+      }, {
+        "champion" : 29,
+        "role" : null
+      }, {
+        "champion" : 30,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  },
+  "finished" : [ {
+    "id" : "id1",
+    "label" : "A2",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : "2026-11-16T18:09:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:08:00Z",
+      "patch" : "16.22",
+      "result" : "LOSS",
+      "ally" : [ {
+        "champion" : 11,
+        "role" : null
+      }, {
+        "champion" : 12,
+        "role" : null
+      }, {
+        "champion" : 13,
+        "role" : null
+      }, {
+        "champion" : 14,
+        "role" : null
+      }, {
+        "champion" : 15,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 16,
+        "role" : null
+      }, {
+        "champion" : 17,
+        "role" : null
+      }, {
+        "champion" : 18,
+        "role" : null
+      }, {
+        "champion" : 19,
+        "role" : null
+      }, {
+        "champion" : 20,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  } ],
+  "trash" : [ ]
+}
+=== rollen passend -> 1
+{
+  "version" : 2,
+  "active" : {
+    "id" : "id2",
+    "label" : "B2",
+    "format" : "OPEN",
+    "maxGames" : 4,
+    "startedAt" : "2026-11-16T18:10:00Z",
+    "endedAt" : null,
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:12:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 31,
+        "role" : "TOP"
+      }, {
+        "champion" : 32,
+        "role" : "JUNGLE"
+      }, {
+        "champion" : 33,
+        "role" : "MIDDLE"
+      }, {
+        "champion" : 34,
+        "role" : "BOTTOM"
+      }, {
+        "champion" : 35,
+        "role" : "UTILITY"
+      } ],
+      "enemy" : [ {
+        "champion" : 36,
+        "role" : "TOP"
+      }, {
+        "champion" : 37,
+        "role" : "JUNGLE"
+      }, {
+        "champion" : 38,
+        "role" : "MIDDLE"
+      }, {
+        "champion" : 39,
+        "role" : "BOTTOM"
+      }, {
+        "champion" : 40,
+        "role" : "UTILITY"
+      } ],
+      "bans" : [ ]
+    }, {
+      "number" : 2,
+      "playedAt" : "2026-11-16T18:11:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 21,
+        "role" : "TOP"
+      }, {
+        "champion" : 22,
+        "role" : "JUNGLE"
+      }, {
+        "champion" : 23,
+        "role" : "MIDDLE"
+      }, {
+        "champion" : 24,
+        "role" : "BOTTOM"
+      }, {
+        "champion" : 25,
+        "role" : "UTILITY"
+      } ],
+      "enemy" : [ {
+        "champion" : 26,
+        "role" : "TOP"
+      }, {
+        "champion" : 27,
+        "role" : "JUNGLE"
+      }, {
+        "champion" : 28,
+        "role" : "MIDDLE"
+      }, {
+        "champion" : 29,
+        "role" : "BOTTOM"
+      }, {
+        "champion" : 30,
+        "role" : "UTILITY"
+      } ],
+      "bans" : [ ]
+    } ]
+  },
+  "finished" : [ {
+    "id" : "id1",
+    "label" : "A2",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : "2026-11-16T18:09:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:08:00Z",
+      "patch" : "16.22",
+      "result" : "LOSS",
+      "ally" : [ {
+        "champion" : 11,
+        "role" : null
+      }, {
+        "champion" : 12,
+        "role" : null
+      }, {
+        "champion" : 13,
+        "role" : null
+      }, {
+        "champion" : 14,
+        "role" : null
+      }, {
+        "champion" : 15,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 16,
+        "role" : null
+      }, {
+        "champion" : 17,
+        "role" : null
+      }, {
+        "champion" : 18,
+        "role" : null
+      }, {
+        "champion" : 19,
+        "role" : null
+      }, {
+        "champion" : 20,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  } ],
+  "trash" : [ ]
+}
+=== rollen unveraendert -> 0
+{
+  "version" : 2,
+  "active" : {
+    "id" : "id2",
+    "label" : "B2",
+    "format" : "OPEN",
+    "maxGames" : 4,
+    "startedAt" : "2026-11-16T18:10:00Z",
+    "endedAt" : null,
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:12:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 31,
+        "role" : "TOP"
+      }, {
+        "champion" : 32,
+        "role" : "JUNGLE"
+      }, {
+        "champion" : 33,
+        "role" : "MIDDLE"
+      }, {
+        "champion" : 34,
+        "role" : "BOTTOM"
+      }, {
+        "champion" : 35,
+        "role" : "UTILITY"
+      } ],
+      "enemy" : [ {
+        "champion" : 36,
+        "role" : "TOP"
+      }, {
+        "champion" : 37,
+        "role" : "JUNGLE"
+      }, {
+        "champion" : 38,
+        "role" : "MIDDLE"
+      }, {
+        "champion" : 39,
+        "role" : "BOTTOM"
+      }, {
+        "champion" : 40,
+        "role" : "UTILITY"
+      } ],
+      "bans" : [ ]
+    }, {
+      "number" : 2,
+      "playedAt" : "2026-11-16T18:11:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 21,
+        "role" : "TOP"
+      }, {
+        "champion" : 22,
+        "role" : "JUNGLE"
+      }, {
+        "champion" : 23,
+        "role" : "MIDDLE"
+      }, {
+        "champion" : 24,
+        "role" : "BOTTOM"
+      }, {
+        "champion" : 25,
+        "role" : "UTILITY"
+      } ],
+      "enemy" : [ {
+        "champion" : 26,
+        "role" : "TOP"
+      }, {
+        "champion" : 27,
+        "role" : "JUNGLE"
+      }, {
+        "champion" : 28,
+        "role" : "MIDDLE"
+      }, {
+        "champion" : 29,
+        "role" : "BOTTOM"
+      }, {
+        "champion" : 30,
+        "role" : "UTILITY"
+      } ],
+      "bans" : [ ]
+    } ]
+  },
+  "finished" : [ {
+    "id" : "id1",
+    "label" : "A2",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : "2026-11-16T18:09:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:08:00Z",
+      "patch" : "16.22",
+      "result" : "LOSS",
+      "ally" : [ {
+        "champion" : 11,
+        "role" : null
+      }, {
+        "champion" : 12,
+        "role" : null
+      }, {
+        "champion" : 13,
+        "role" : null
+      }, {
+        "champion" : 14,
+        "role" : null
+      }, {
+        "champion" : 15,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 16,
+        "role" : null
+      }, {
+        "champion" : 17,
+        "role" : null
+      }, {
+        "champion" : 18,
+        "role" : null
+      }, {
+        "champion" : 19,
+        "role" : null
+      }, {
+        "champion" : 20,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  } ],
+  "trash" : [ ]
+}
+=== draft ersetzen -> Game[number=1, playedAt=2026-11-16T18:12:00Z, patch=16.23, draft=Draft[ally=[Slot[champion=31, forcedRole=Top], Slot[champion=32, forcedRole=Jungle], Slot[champion=33, forcedRole=Mid], Slot[champion=34, forcedRole=ADC], Slot[champion=35, forcedRole=Support]], enemy=[Slot[champion=36, forcedRole=Top], Slot[champion=37, forcedRole=Jungle], Slot[champion=38, forcedRole=Mid], Slot[champion=39, forcedRole=ADC], Slot[champion=40, forcedRole=Support]], bans=[]], result=null, shownRoles={}]
+{
+  "version" : 2,
+  "active" : {
+    "id" : "id2",
+    "label" : "B2",
+    "format" : "OPEN",
+    "maxGames" : 4,
+    "startedAt" : "2026-11-16T18:10:00Z",
+    "endedAt" : null,
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:12:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 41,
+        "role" : null
+      }, {
+        "champion" : 42,
+        "role" : null
+      }, {
+        "champion" : 43,
+        "role" : null
+      }, {
+        "champion" : 44,
+        "role" : null
+      }, {
+        "champion" : 45,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 46,
+        "role" : null
+      }, {
+        "champion" : 47,
+        "role" : null
+      }, {
+        "champion" : 48,
+        "role" : null
+      }, {
+        "champion" : 49,
+        "role" : null
+      }, {
+        "champion" : 50,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    }, {
+      "number" : 2,
+      "playedAt" : "2026-11-16T18:11:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 21,
+        "role" : "TOP"
+      }, {
+        "champion" : 22,
+        "role" : "JUNGLE"
+      }, {
+        "champion" : 23,
+        "role" : "MIDDLE"
+      }, {
+        "champion" : 24,
+        "role" : "BOTTOM"
+      }, {
+        "champion" : 25,
+        "role" : "UTILITY"
+      } ],
+      "enemy" : [ {
+        "champion" : 26,
+        "role" : "TOP"
+      }, {
+        "champion" : 27,
+        "role" : "JUNGLE"
+      }, {
+        "champion" : 28,
+        "role" : "MIDDLE"
+      }, {
+        "champion" : 29,
+        "role" : "BOTTOM"
+      }, {
+        "champion" : 30,
+        "role" : "UTILITY"
+      } ],
+      "bans" : [ ]
+    } ]
+  },
+  "finished" : [ {
+    "id" : "id1",
+    "label" : "A2",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : "2026-11-16T18:09:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:08:00Z",
+      "patch" : "16.22",
+      "result" : "LOSS",
+      "ally" : [ {
+        "champion" : 11,
+        "role" : null
+      }, {
+        "champion" : 12,
+        "role" : null
+      }, {
+        "champion" : 13,
+        "role" : null
+      }, {
+        "champion" : 14,
+        "role" : null
+      }, {
+        "champion" : 15,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 16,
+        "role" : null
+      }, {
+        "champion" : 17,
+        "role" : null
+      }, {
+        "champion" : 18,
+        "role" : null
+      }, {
+        "champion" : 19,
+        "role" : null
+      }, {
+        "champion" : 20,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  } ],
+  "trash" : [ ]
+}
+=== game entfernen -> Game[number=1, playedAt=2026-11-16T18:12:00Z, patch=16.23, draft=Draft[ally=[Slot[champion=41, forcedRole=null], Slot[champion=42, forcedRole=null], Slot[champion=43, forcedRole=null], Slot[champion=44, forcedRole=null], Slot[champion=45, forcedRole=null]], enemy=[Slot[champion=46, forcedRole=null], Slot[champion=47, forcedRole=null], Slot[champion=48, forcedRole=null], Slot[champion=49, forcedRole=null], Slot[champion=50, forcedRole=null]], bans=[]], result=null, shownRoles={}]
+{
+  "version" : 2,
+  "active" : {
+    "id" : "id2",
+    "label" : "B2",
+    "format" : "OPEN",
+    "maxGames" : 4,
+    "startedAt" : "2026-11-16T18:10:00Z",
+    "endedAt" : null,
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:11:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 21,
+        "role" : "TOP"
+      }, {
+        "champion" : 22,
+        "role" : "JUNGLE"
+      }, {
+        "champion" : 23,
+        "role" : "MIDDLE"
+      }, {
+        "champion" : 24,
+        "role" : "BOTTOM"
+      }, {
+        "champion" : 25,
+        "role" : "UTILITY"
+      } ],
+      "enemy" : [ {
+        "champion" : 26,
+        "role" : "TOP"
+      }, {
+        "champion" : 27,
+        "role" : "JUNGLE"
+      }, {
+        "champion" : 28,
+        "role" : "MIDDLE"
+      }, {
+        "champion" : 29,
+        "role" : "BOTTOM"
+      }, {
+        "champion" : 30,
+        "role" : "UTILITY"
+      } ],
+      "bans" : [ ]
+    } ]
+  },
+  "finished" : [ {
+    "id" : "id1",
+    "label" : "A2",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : "2026-11-16T18:09:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:08:00Z",
+      "patch" : "16.22",
+      "result" : "LOSS",
+      "ally" : [ {
+        "champion" : 11,
+        "role" : null
+      }, {
+        "champion" : 12,
+        "role" : null
+      }, {
+        "champion" : 13,
+        "role" : null
+      }, {
+        "champion" : 14,
+        "role" : null
+      }, {
+        "champion" : 15,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 16,
+        "role" : null
+      }, {
+        "champion" : 17,
+        "role" : null
+      }, {
+        "champion" : 18,
+        "role" : null
+      }, {
+        "champion" : 19,
+        "role" : null
+      }, {
+        "champion" : 20,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  } ],
+  "trash" : [ ]
+}
+=== nachtragen beendete -> FearlessSeries[id=id1, label=A2, format=BO3, maxGames=3, startedAt=2026-11-16T18:00:00Z, endedAt=2026-11-16T18:09:00Z, games=[Game[number=1, playedAt=2026-11-16T18:08:00Z, patch=16.22, draft=Draft[ally=[Slot[champion=11, forcedRole=null], Slot[champion=12, forcedRole=null], Slot[champion=13, forcedRole=null], Slot[champion=14, forcedRole=null], Slot[champion=15, forcedRole=null]], enemy=[Slot[champion=16, forcedRole=null], Slot[champion=17, forcedRole=null], Slot[champion=18, forcedRole=null], Slot[champion=19, forcedRole=null], Slot[champion=20, forcedRole=null]], bans=[]], result=LOSS, shownRoles={}], Game[number=2, playedAt=2026-11-16T18:22:00Z, patch=16.23, draft=Draft[ally=[Slot[champion=51, forcedRole=null], Slot[champion=52, forcedRole=null], Slot[champion=53, forcedRole=null], Slot[champion=54, forcedRole=null], Slot[champion=55, forcedRole=null]], enemy=[Slot[champion=56, forcedRole=null], Slot[champion=57, forcedRole=null], Slot[champion=58, forcedRole=null], Slot[champion=59, forcedRole=null], Slot[champion=60, forcedRole=null]], bans=[]], result=null, shownRoles={}]]]
+{
+  "version" : 2,
+  "active" : {
+    "id" : "id2",
+    "label" : "B2",
+    "format" : "OPEN",
+    "maxGames" : 4,
+    "startedAt" : "2026-11-16T18:10:00Z",
+    "endedAt" : null,
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:11:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 21,
+        "role" : "TOP"
+      }, {
+        "champion" : 22,
+        "role" : "JUNGLE"
+      }, {
+        "champion" : 23,
+        "role" : "MIDDLE"
+      }, {
+        "champion" : 24,
+        "role" : "BOTTOM"
+      }, {
+        "champion" : 25,
+        "role" : "UTILITY"
+      } ],
+      "enemy" : [ {
+        "champion" : 26,
+        "role" : "TOP"
+      }, {
+        "champion" : 27,
+        "role" : "JUNGLE"
+      }, {
+        "champion" : 28,
+        "role" : "MIDDLE"
+      }, {
+        "champion" : 29,
+        "role" : "BOTTOM"
+      }, {
+        "champion" : 30,
+        "role" : "UTILITY"
+      } ],
+      "bans" : [ ]
+    } ]
+  },
+  "finished" : [ {
+    "id" : "id1",
+    "label" : "A2",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : "2026-11-16T18:09:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:08:00Z",
+      "patch" : "16.22",
+      "result" : "LOSS",
+      "ally" : [ {
+        "champion" : 11,
+        "role" : null
+      }, {
+        "champion" : 12,
+        "role" : null
+      }, {
+        "champion" : 13,
+        "role" : null
+      }, {
+        "champion" : 14,
+        "role" : null
+      }, {
+        "champion" : 15,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 16,
+        "role" : null
+      }, {
+        "champion" : 17,
+        "role" : null
+      }, {
+        "champion" : 18,
+        "role" : null
+      }, {
+        "champion" : 19,
+        "role" : null
+      }, {
+        "champion" : 20,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    }, {
+      "number" : 2,
+      "playedAt" : "2026-11-16T18:22:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 51,
+        "role" : null
+      }, {
+        "champion" : 52,
+        "role" : null
+      }, {
+        "champion" : 53,
+        "role" : null
+      }, {
+        "champion" : 54,
+        "role" : null
+      }, {
+        "champion" : 55,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 56,
+        "role" : null
+      }, {
+        "champion" : 57,
+        "role" : null
+      }, {
+        "champion" : 58,
+        "role" : null
+      }, {
+        "champion" : 59,
+        "role" : null
+      }, {
+        "champion" : 60,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  } ],
+  "trash" : [ ]
+}
+=== nachtragen laufende -> FearlessSeries[id=id2, label=B2, format=OPEN, maxGames=4, startedAt=2026-11-16T18:10:00Z, endedAt=null, games=[Game[number=1, playedAt=2026-11-16T18:11:00Z, patch=16.23, draft=Draft[ally=[Slot[champion=21, forcedRole=Top], Slot[champion=22, forcedRole=Jungle], Slot[champion=23, forcedRole=Mid], Slot[champion=24, forcedRole=ADC], Slot[champion=25, forcedRole=Support]], enemy=[Slot[champion=26, forcedRole=Top], Slot[champion=27, forcedRole=Jungle], Slot[champion=28, forcedRole=Mid], Slot[champion=29, forcedRole=ADC], Slot[champion=30, forcedRole=Support]], bans=[]], result=null, shownRoles={}], Game[number=2, playedAt=2026-11-16T18:23:00Z, patch=16.23, draft=Draft[ally=[Slot[champion=61, forcedRole=null], Slot[champion=62, forcedRole=null], Slot[champion=63, forcedRole=null], Slot[champion=64, forcedRole=null], Slot[champion=65, forcedRole=null]], enemy=[Slot[champion=66, forcedRole=null], Slot[champion=67, forcedRole=null], Slot[champion=68, forcedRole=null], Slot[champion=69, forcedRole=null], Slot[champion=70, forcedRole=null]], bans=[]], result=null, shownRoles={}]]]
+{
+  "version" : 2,
+  "active" : {
+    "id" : "id2",
+    "label" : "B2",
+    "format" : "OPEN",
+    "maxGames" : 4,
+    "startedAt" : "2026-11-16T18:10:00Z",
+    "endedAt" : null,
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:11:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 21,
+        "role" : "TOP"
+      }, {
+        "champion" : 22,
+        "role" : "JUNGLE"
+      }, {
+        "champion" : 23,
+        "role" : "MIDDLE"
+      }, {
+        "champion" : 24,
+        "role" : "BOTTOM"
+      }, {
+        "champion" : 25,
+        "role" : "UTILITY"
+      } ],
+      "enemy" : [ {
+        "champion" : 26,
+        "role" : "TOP"
+      }, {
+        "champion" : 27,
+        "role" : "JUNGLE"
+      }, {
+        "champion" : 28,
+        "role" : "MIDDLE"
+      }, {
+        "champion" : 29,
+        "role" : "BOTTOM"
+      }, {
+        "champion" : 30,
+        "role" : "UTILITY"
+      } ],
+      "bans" : [ ]
+    }, {
+      "number" : 2,
+      "playedAt" : "2026-11-16T18:23:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 61,
+        "role" : null
+      }, {
+        "champion" : 62,
+        "role" : null
+      }, {
+        "champion" : 63,
+        "role" : null
+      }, {
+        "champion" : 64,
+        "role" : null
+      }, {
+        "champion" : 65,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 66,
+        "role" : null
+      }, {
+        "champion" : 67,
+        "role" : null
+      }, {
+        "champion" : 68,
+        "role" : null
+      }, {
+        "champion" : 69,
+        "role" : null
+      }, {
+        "champion" : 70,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  },
+  "finished" : [ {
+    "id" : "id1",
+    "label" : "A2",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : "2026-11-16T18:09:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:08:00Z",
+      "patch" : "16.22",
+      "result" : "LOSS",
+      "ally" : [ {
+        "champion" : 11,
+        "role" : null
+      }, {
+        "champion" : 12,
+        "role" : null
+      }, {
+        "champion" : 13,
+        "role" : null
+      }, {
+        "champion" : 14,
+        "role" : null
+      }, {
+        "champion" : 15,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 16,
+        "role" : null
+      }, {
+        "champion" : 17,
+        "role" : null
+      }, {
+        "champion" : 18,
+        "role" : null
+      }, {
+        "champion" : 19,
+        "role" : null
+      }, {
+        "champion" : 20,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    }, {
+      "number" : 2,
+      "playedAt" : "2026-11-16T18:22:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 51,
+        "role" : null
+      }, {
+        "champion" : 52,
+        "role" : null
+      }, {
+        "champion" : 53,
+        "role" : null
+      }, {
+        "champion" : 54,
+        "role" : null
+      }, {
+        "champion" : 55,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 56,
+        "role" : null
+      }, {
+        "champion" : 57,
+        "role" : null
+      }, {
+        "champion" : 58,
+        "role" : null
+      }, {
+        "champion" : 59,
+        "role" : null
+      }, {
+        "champion" : 60,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  } ],
+  "trash" : [ ]
+}
+=== andere laeuft -> ResultChange[series=FearlessSeries[id=id1, label=A2, format=BO3, maxGames=3, startedAt=2026-11-16T18:00:00Z, endedAt=2026-11-16T18:09:00Z, games=[Game[number=1, playedAt=2026-11-16T18:08:00Z, patch=16.22, draft=Draft[ally=[Slot[champion=11, forcedRole=null], Slot[champion=12, forcedRole=null], Slot[champion=13, forcedRole=null], Slot[champion=14, forcedRole=null], Slot[champion=15, forcedRole=null]], enemy=[Slot[champion=16, forcedRole=null], Slot[champion=17, forcedRole=null], Slot[champion=18, forcedRole=null], Slot[champion=19, forcedRole=null], Slot[champion=20, forcedRole=null]], bans=[]], result=LOSS, shownRoles={}], Game[number=2, playedAt=2026-11-16T18:22:00Z, patch=16.23, draft=Draft[ally=[Slot[champion=51, forcedRole=null], Slot[champion=52, forcedRole=null], Slot[champion=53, forcedRole=null], Slot[champion=54, forcedRole=null], Slot[champion=55, forcedRole=null]], enemy=[Slot[champion=56, forcedRole=null], Slot[champion=57, forcedRole=null], Slot[champion=58, forcedRole=null], Slot[champion=59, forcedRole=null], Slot[champion=60, forcedRole=null]], bans=[]], result=null, shownRoles={}]]], reopened=false, blocked=false]
+{
+  "version" : 2,
+  "active" : {
+    "id" : "id2",
+    "label" : "B2",
+    "format" : "OPEN",
+    "maxGames" : 4,
+    "startedAt" : "2026-11-16T18:10:00Z",
+    "endedAt" : null,
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:11:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 21,
+        "role" : "TOP"
+      }, {
+        "champion" : 22,
+        "role" : "JUNGLE"
+      }, {
+        "champion" : 23,
+        "role" : "MIDDLE"
+      }, {
+        "champion" : 24,
+        "role" : "BOTTOM"
+      }, {
+        "champion" : 25,
+        "role" : "UTILITY"
+      } ],
+      "enemy" : [ {
+        "champion" : 26,
+        "role" : "TOP"
+      }, {
+        "champion" : 27,
+        "role" : "JUNGLE"
+      }, {
+        "champion" : 28,
+        "role" : "MIDDLE"
+      }, {
+        "champion" : 29,
+        "role" : "BOTTOM"
+      }, {
+        "champion" : 30,
+        "role" : "UTILITY"
+      } ],
+      "bans" : [ ]
+    }, {
+      "number" : 2,
+      "playedAt" : "2026-11-16T18:23:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 61,
+        "role" : null
+      }, {
+        "champion" : 62,
+        "role" : null
+      }, {
+        "champion" : 63,
+        "role" : null
+      }, {
+        "champion" : 64,
+        "role" : null
+      }, {
+        "champion" : 65,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 66,
+        "role" : null
+      }, {
+        "champion" : 67,
+        "role" : null
+      }, {
+        "champion" : 68,
+        "role" : null
+      }, {
+        "champion" : 69,
+        "role" : null
+      }, {
+        "champion" : 70,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  },
+  "finished" : [ {
+    "id" : "id1",
+    "label" : "A2",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : "2026-11-16T18:09:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:08:00Z",
+      "patch" : "16.22",
+      "result" : "LOSS",
+      "ally" : [ {
+        "champion" : 11,
+        "role" : null
+      }, {
+        "champion" : 12,
+        "role" : null
+      }, {
+        "champion" : 13,
+        "role" : null
+      }, {
+        "champion" : 14,
+        "role" : null
+      }, {
+        "champion" : 15,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 16,
+        "role" : null
+      }, {
+        "champion" : 17,
+        "role" : null
+      }, {
+        "champion" : 18,
+        "role" : null
+      }, {
+        "champion" : 19,
+        "role" : null
+      }, {
+        "champion" : 20,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    }, {
+      "number" : 2,
+      "playedAt" : "2026-11-16T18:22:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 51,
+        "role" : null
+      }, {
+        "champion" : 52,
+        "role" : null
+      }, {
+        "champion" : 53,
+        "role" : null
+      }, {
+        "champion" : 54,
+        "role" : null
+      }, {
+        "champion" : 55,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 56,
+        "role" : null
+      }, {
+        "champion" : 57,
+        "role" : null
+      }, {
+        "champion" : 58,
+        "role" : null
+      }, {
+        "champion" : 59,
+        "role" : null
+      }, {
+        "champion" : 60,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  } ],
+  "trash" : [ ]
+}
+=== result blockiert -> ResultChange[series=FearlessSeries[id=id1, label=A2, format=BO3, maxGames=3, startedAt=2026-11-16T18:00:00Z, endedAt=2026-11-16T18:09:00Z, games=[Game[number=1, playedAt=2026-11-16T18:08:00Z, patch=16.22, draft=Draft[ally=[Slot[champion=11, forcedRole=null], Slot[champion=12, forcedRole=null], Slot[champion=13, forcedRole=null], Slot[champion=14, forcedRole=null], Slot[champion=15, forcedRole=null]], enemy=[Slot[champion=16, forcedRole=null], Slot[champion=17, forcedRole=null], Slot[champion=18, forcedRole=null], Slot[champion=19, forcedRole=null], Slot[champion=20, forcedRole=null]], bans=[]], result=LOSS, shownRoles={}], Game[number=2, playedAt=2026-11-16T18:22:00Z, patch=16.23, draft=Draft[ally=[Slot[champion=51, forcedRole=null], Slot[champion=52, forcedRole=null], Slot[champion=53, forcedRole=null], Slot[champion=54, forcedRole=null], Slot[champion=55, forcedRole=null]], enemy=[Slot[champion=56, forcedRole=null], Slot[champion=57, forcedRole=null], Slot[champion=58, forcedRole=null], Slot[champion=59, forcedRole=null], Slot[champion=60, forcedRole=null]], bans=[]], result=null, shownRoles={}]]], reopened=false, blocked=false]
+{
+  "version" : 2,
+  "active" : {
+    "id" : "id2",
+    "label" : "B2",
+    "format" : "OPEN",
+    "maxGames" : 4,
+    "startedAt" : "2026-11-16T18:10:00Z",
+    "endedAt" : null,
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:11:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 21,
+        "role" : "TOP"
+      }, {
+        "champion" : 22,
+        "role" : "JUNGLE"
+      }, {
+        "champion" : 23,
+        "role" : "MIDDLE"
+      }, {
+        "champion" : 24,
+        "role" : "BOTTOM"
+      }, {
+        "champion" : 25,
+        "role" : "UTILITY"
+      } ],
+      "enemy" : [ {
+        "champion" : 26,
+        "role" : "TOP"
+      }, {
+        "champion" : 27,
+        "role" : "JUNGLE"
+      }, {
+        "champion" : 28,
+        "role" : "MIDDLE"
+      }, {
+        "champion" : 29,
+        "role" : "BOTTOM"
+      }, {
+        "champion" : 30,
+        "role" : "UTILITY"
+      } ],
+      "bans" : [ ]
+    }, {
+      "number" : 2,
+      "playedAt" : "2026-11-16T18:23:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 61,
+        "role" : null
+      }, {
+        "champion" : 62,
+        "role" : null
+      }, {
+        "champion" : 63,
+        "role" : null
+      }, {
+        "champion" : 64,
+        "role" : null
+      }, {
+        "champion" : 65,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 66,
+        "role" : null
+      }, {
+        "champion" : 67,
+        "role" : null
+      }, {
+        "champion" : 68,
+        "role" : null
+      }, {
+        "champion" : 69,
+        "role" : null
+      }, {
+        "champion" : 70,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  },
+  "finished" : [ {
+    "id" : "id1",
+    "label" : "A2",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : "2026-11-16T18:09:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:08:00Z",
+      "patch" : "16.22",
+      "result" : "LOSS",
+      "ally" : [ {
+        "champion" : 11,
+        "role" : null
+      }, {
+        "champion" : 12,
+        "role" : null
+      }, {
+        "champion" : 13,
+        "role" : null
+      }, {
+        "champion" : 14,
+        "role" : null
+      }, {
+        "champion" : 15,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 16,
+        "role" : null
+      }, {
+        "champion" : 17,
+        "role" : null
+      }, {
+        "champion" : 18,
+        "role" : null
+      }, {
+        "champion" : 19,
+        "role" : null
+      }, {
+        "champion" : 20,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    }, {
+      "number" : 2,
+      "playedAt" : "2026-11-16T18:22:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 51,
+        "role" : null
+      }, {
+        "champion" : 52,
+        "role" : null
+      }, {
+        "champion" : 53,
+        "role" : null
+      }, {
+        "champion" : 54,
+        "role" : null
+      }, {
+        "champion" : 55,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 56,
+        "role" : null
+      }, {
+        "champion" : 57,
+        "role" : null
+      }, {
+        "champion" : 58,
+        "role" : null
+      }, {
+        "champion" : 59,
+        "role" : null
+      }, {
+        "champion" : 60,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  } ],
+  "trash" : [ ]
+}
+=== delete laufende -> true
+{
+  "version" : 2,
+  "active" : null,
+  "finished" : [ {
+    "id" : "id1",
+    "label" : "A2",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : "2026-11-16T18:09:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:08:00Z",
+      "patch" : "16.22",
+      "result" : "LOSS",
+      "ally" : [ {
+        "champion" : 11,
+        "role" : null
+      }, {
+        "champion" : 12,
+        "role" : null
+      }, {
+        "champion" : 13,
+        "role" : null
+      }, {
+        "champion" : 14,
+        "role" : null
+      }, {
+        "champion" : 15,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 16,
+        "role" : null
+      }, {
+        "champion" : 17,
+        "role" : null
+      }, {
+        "champion" : 18,
+        "role" : null
+      }, {
+        "champion" : 19,
+        "role" : null
+      }, {
+        "champion" : 20,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    }, {
+      "number" : 2,
+      "playedAt" : "2026-11-16T18:22:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 51,
+        "role" : null
+      }, {
+        "champion" : 52,
+        "role" : null
+      }, {
+        "champion" : 53,
+        "role" : null
+      }, {
+        "champion" : 54,
+        "role" : null
+      }, {
+        "champion" : 55,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 56,
+        "role" : null
+      }, {
+        "champion" : 57,
+        "role" : null
+      }, {
+        "champion" : 58,
+        "role" : null
+      }, {
+        "champion" : 59,
+        "role" : null
+      }, {
+        "champion" : 60,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  } ],
+  "trash" : [ {
+    "id" : "id2",
+    "label" : "B2",
+    "format" : "OPEN",
+    "maxGames" : 4,
+    "startedAt" : "2026-11-16T18:10:00Z",
+    "endedAt" : "2026-11-16T18:26:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:11:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 21,
+        "role" : "TOP"
+      }, {
+        "champion" : 22,
+        "role" : "JUNGLE"
+      }, {
+        "champion" : 23,
+        "role" : "MIDDLE"
+      }, {
+        "champion" : 24,
+        "role" : "BOTTOM"
+      }, {
+        "champion" : 25,
+        "role" : "UTILITY"
+      } ],
+      "enemy" : [ {
+        "champion" : 26,
+        "role" : "TOP"
+      }, {
+        "champion" : 27,
+        "role" : "JUNGLE"
+      }, {
+        "champion" : 28,
+        "role" : "MIDDLE"
+      }, {
+        "champion" : 29,
+        "role" : "BOTTOM"
+      }, {
+        "champion" : 30,
+        "role" : "UTILITY"
+      } ],
+      "bans" : [ ]
+    }, {
+      "number" : 2,
+      "playedAt" : "2026-11-16T18:23:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 61,
+        "role" : null
+      }, {
+        "champion" : 62,
+        "role" : null
+      }, {
+        "champion" : 63,
+        "role" : null
+      }, {
+        "champion" : 64,
+        "role" : null
+      }, {
+        "champion" : 65,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 66,
+        "role" : null
+      }, {
+        "champion" : 67,
+        "role" : null
+      }, {
+        "champion" : 68,
+        "role" : null
+      }, {
+        "champion" : 69,
+        "role" : null
+      }, {
+        "champion" : 70,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ],
+    "deletedAt" : "2026-11-16T18:26:00Z"
+  } ]
+}
+=== delete beendete -> true
+{
+  "version" : 2,
+  "active" : null,
+  "finished" : [ ],
+  "trash" : [ {
+    "id" : "id1",
+    "label" : "A2",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : "2026-11-16T18:09:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:08:00Z",
+      "patch" : "16.22",
+      "result" : "LOSS",
+      "ally" : [ {
+        "champion" : 11,
+        "role" : null
+      }, {
+        "champion" : 12,
+        "role" : null
+      }, {
+        "champion" : 13,
+        "role" : null
+      }, {
+        "champion" : 14,
+        "role" : null
+      }, {
+        "champion" : 15,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 16,
+        "role" : null
+      }, {
+        "champion" : 17,
+        "role" : null
+      }, {
+        "champion" : 18,
+        "role" : null
+      }, {
+        "champion" : 19,
+        "role" : null
+      }, {
+        "champion" : 20,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    }, {
+      "number" : 2,
+      "playedAt" : "2026-11-16T18:22:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 51,
+        "role" : null
+      }, {
+        "champion" : 52,
+        "role" : null
+      }, {
+        "champion" : 53,
+        "role" : null
+      }, {
+        "champion" : 54,
+        "role" : null
+      }, {
+        "champion" : 55,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 56,
+        "role" : null
+      }, {
+        "champion" : 57,
+        "role" : null
+      }, {
+        "champion" : 58,
+        "role" : null
+      }, {
+        "champion" : 59,
+        "role" : null
+      }, {
+        "champion" : 60,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ],
+    "deletedAt" : "2026-11-16T18:27:00Z"
+  }, {
+    "id" : "id2",
+    "label" : "B2",
+    "format" : "OPEN",
+    "maxGames" : 4,
+    "startedAt" : "2026-11-16T18:10:00Z",
+    "endedAt" : "2026-11-16T18:26:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:11:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 21,
+        "role" : "TOP"
+      }, {
+        "champion" : 22,
+        "role" : "JUNGLE"
+      }, {
+        "champion" : 23,
+        "role" : "MIDDLE"
+      }, {
+        "champion" : 24,
+        "role" : "BOTTOM"
+      }, {
+        "champion" : 25,
+        "role" : "UTILITY"
+      } ],
+      "enemy" : [ {
+        "champion" : 26,
+        "role" : "TOP"
+      }, {
+        "champion" : 27,
+        "role" : "JUNGLE"
+      }, {
+        "champion" : 28,
+        "role" : "MIDDLE"
+      }, {
+        "champion" : 29,
+        "role" : "BOTTOM"
+      }, {
+        "champion" : 30,
+        "role" : "UTILITY"
+      } ],
+      "bans" : [ ]
+    }, {
+      "number" : 2,
+      "playedAt" : "2026-11-16T18:23:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 61,
+        "role" : null
+      }, {
+        "champion" : 62,
+        "role" : null
+      }, {
+        "champion" : 63,
+        "role" : null
+      }, {
+        "champion" : 64,
+        "role" : null
+      }, {
+        "champion" : 65,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 66,
+        "role" : null
+      }, {
+        "champion" : 67,
+        "role" : null
+      }, {
+        "champion" : 68,
+        "role" : null
+      }, {
+        "champion" : 69,
+        "role" : null
+      }, {
+        "champion" : 70,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ],
+    "deletedAt" : "2026-11-16T18:26:00Z"
+  } ]
+}
+=== restore -> true
+{
+  "version" : 2,
+  "active" : null,
+  "finished" : [ {
+    "id" : "id1",
+    "label" : "A2",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : "2026-11-16T18:09:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:08:00Z",
+      "patch" : "16.22",
+      "result" : "LOSS",
+      "ally" : [ {
+        "champion" : 11,
+        "role" : null
+      }, {
+        "champion" : 12,
+        "role" : null
+      }, {
+        "champion" : 13,
+        "role" : null
+      }, {
+        "champion" : 14,
+        "role" : null
+      }, {
+        "champion" : 15,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 16,
+        "role" : null
+      }, {
+        "champion" : 17,
+        "role" : null
+      }, {
+        "champion" : 18,
+        "role" : null
+      }, {
+        "champion" : 19,
+        "role" : null
+      }, {
+        "champion" : 20,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    }, {
+      "number" : 2,
+      "playedAt" : "2026-11-16T18:22:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 51,
+        "role" : null
+      }, {
+        "champion" : 52,
+        "role" : null
+      }, {
+        "champion" : 53,
+        "role" : null
+      }, {
+        "champion" : 54,
+        "role" : null
+      }, {
+        "champion" : 55,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 56,
+        "role" : null
+      }, {
+        "champion" : 57,
+        "role" : null
+      }, {
+        "champion" : 58,
+        "role" : null
+      }, {
+        "champion" : 59,
+        "role" : null
+      }, {
+        "champion" : 60,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  } ],
+  "trash" : [ {
+    "id" : "id2",
+    "label" : "B2",
+    "format" : "OPEN",
+    "maxGames" : 4,
+    "startedAt" : "2026-11-16T18:10:00Z",
+    "endedAt" : "2026-11-16T18:26:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:11:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 21,
+        "role" : "TOP"
+      }, {
+        "champion" : 22,
+        "role" : "JUNGLE"
+      }, {
+        "champion" : 23,
+        "role" : "MIDDLE"
+      }, {
+        "champion" : 24,
+        "role" : "BOTTOM"
+      }, {
+        "champion" : 25,
+        "role" : "UTILITY"
+      } ],
+      "enemy" : [ {
+        "champion" : 26,
+        "role" : "TOP"
+      }, {
+        "champion" : 27,
+        "role" : "JUNGLE"
+      }, {
+        "champion" : 28,
+        "role" : "MIDDLE"
+      }, {
+        "champion" : 29,
+        "role" : "BOTTOM"
+      }, {
+        "champion" : 30,
+        "role" : "UTILITY"
+      } ],
+      "bans" : [ ]
+    }, {
+      "number" : 2,
+      "playedAt" : "2026-11-16T18:23:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 61,
+        "role" : null
+      }, {
+        "champion" : 62,
+        "role" : null
+      }, {
+        "champion" : 63,
+        "role" : null
+      }, {
+        "champion" : 64,
+        "role" : null
+      }, {
+        "champion" : 65,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 66,
+        "role" : null
+      }, {
+        "champion" : 67,
+        "role" : null
+      }, {
+        "champion" : 68,
+        "role" : null
+      }, {
+        "champion" : 69,
+        "role" : null
+      }, {
+        "champion" : 70,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ],
+    "deletedAt" : "2026-11-16T18:26:00Z"
+  } ]
+}
+=== purge -> true
+{
+  "version" : 2,
+  "active" : null,
+  "finished" : [ {
+    "id" : "id1",
+    "label" : "A2",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : "2026-11-16T18:09:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:08:00Z",
+      "patch" : "16.22",
+      "result" : "LOSS",
+      "ally" : [ {
+        "champion" : 11,
+        "role" : null
+      }, {
+        "champion" : 12,
+        "role" : null
+      }, {
+        "champion" : 13,
+        "role" : null
+      }, {
+        "champion" : 14,
+        "role" : null
+      }, {
+        "champion" : 15,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 16,
+        "role" : null
+      }, {
+        "champion" : 17,
+        "role" : null
+      }, {
+        "champion" : 18,
+        "role" : null
+      }, {
+        "champion" : 19,
+        "role" : null
+      }, {
+        "champion" : 20,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    }, {
+      "number" : 2,
+      "playedAt" : "2026-11-16T18:22:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 51,
+        "role" : null
+      }, {
+        "champion" : 52,
+        "role" : null
+      }, {
+        "champion" : 53,
+        "role" : null
+      }, {
+        "champion" : 54,
+        "role" : null
+      }, {
+        "champion" : 55,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 56,
+        "role" : null
+      }, {
+        "champion" : 57,
+        "role" : null
+      }, {
+        "champion" : 58,
+        "role" : null
+      }, {
+        "champion" : 59,
+        "role" : null
+      }, {
+        "champion" : 60,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  } ],
+  "trash" : [ ]
+}
+=== end mit Grenze -> true
+{
+  "version" : 2,
+  "active" : null,
+  "finished" : [ {
+    "id" : "id3",
+    "label" : "voll 0",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:30:00Z",
+    "endedAt" : "2026-11-16T18:30:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:30:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 1,
+        "role" : null
+      }, {
+        "champion" : 2,
+        "role" : null
+      }, {
+        "champion" : 3,
+        "role" : null
+      }, {
+        "champion" : 4,
+        "role" : null
+      }, {
+        "champion" : 5,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 6,
+        "role" : null
+      }, {
+        "champion" : 7,
+        "role" : null
+      }, {
+        "champion" : 8,
+        "role" : null
+      }, {
+        "champion" : 9,
+        "role" : null
+      }, {
+        "champion" : 10,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  }, {
+    "id" : "id1",
+    "label" : "A2",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : "2026-11-16T18:09:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:08:00Z",
+      "patch" : "16.22",
+      "result" : "LOSS",
+      "ally" : [ {
+        "champion" : 11,
+        "role" : null
+      }, {
+        "champion" : 12,
+        "role" : null
+      }, {
+        "champion" : 13,
+        "role" : null
+      }, {
+        "champion" : 14,
+        "role" : null
+      }, {
+        "champion" : 15,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 16,
+        "role" : null
+      }, {
+        "champion" : 17,
+        "role" : null
+      }, {
+        "champion" : 18,
+        "role" : null
+      }, {
+        "champion" : 19,
+        "role" : null
+      }, {
+        "champion" : 20,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    }, {
+      "number" : 2,
+      "playedAt" : "2026-11-16T18:22:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 51,
+        "role" : null
+      }, {
+        "champion" : 52,
+        "role" : null
+      }, {
+        "champion" : 53,
+        "role" : null
+      }, {
+        "champion" : 54,
+        "role" : null
+      }, {
+        "champion" : 55,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 56,
+        "role" : null
+      }, {
+        "champion" : 57,
+        "role" : null
+      }, {
+        "champion" : 58,
+        "role" : null
+      }, {
+        "champion" : 59,
+        "role" : null
+      }, {
+        "champion" : 60,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  } ],
+  "trash" : [ ]
+}
+=== end mit Grenze -> true
+{
+  "version" : 2,
+  "active" : null,
+  "finished" : [ {
+    "id" : "id4",
+    "label" : "voll 1",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:31:00Z",
+    "endedAt" : "2026-11-16T18:31:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:31:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 1,
+        "role" : null
+      }, {
+        "champion" : 2,
+        "role" : null
+      }, {
+        "champion" : 3,
+        "role" : null
+      }, {
+        "champion" : 4,
+        "role" : null
+      }, {
+        "champion" : 5,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 6,
+        "role" : null
+      }, {
+        "champion" : 7,
+        "role" : null
+      }, {
+        "champion" : 8,
+        "role" : null
+      }, {
+        "champion" : 9,
+        "role" : null
+      }, {
+        "champion" : 10,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  }, {
+    "id" : "id3",
+    "label" : "voll 0",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:30:00Z",
+    "endedAt" : "2026-11-16T18:30:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:30:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 1,
+        "role" : null
+      }, {
+        "champion" : 2,
+        "role" : null
+      }, {
+        "champion" : 3,
+        "role" : null
+      }, {
+        "champion" : 4,
+        "role" : null
+      }, {
+        "champion" : 5,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 6,
+        "role" : null
+      }, {
+        "champion" : 7,
+        "role" : null
+      }, {
+        "champion" : 8,
+        "role" : null
+      }, {
+        "champion" : 9,
+        "role" : null
+      }, {
+        "champion" : 10,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  }, {
+    "id" : "id1",
+    "label" : "A2",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:00:00Z",
+    "endedAt" : "2026-11-16T18:09:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:08:00Z",
+      "patch" : "16.22",
+      "result" : "LOSS",
+      "ally" : [ {
+        "champion" : 11,
+        "role" : null
+      }, {
+        "champion" : 12,
+        "role" : null
+      }, {
+        "champion" : 13,
+        "role" : null
+      }, {
+        "champion" : 14,
+        "role" : null
+      }, {
+        "champion" : 15,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 16,
+        "role" : null
+      }, {
+        "champion" : 17,
+        "role" : null
+      }, {
+        "champion" : 18,
+        "role" : null
+      }, {
+        "champion" : 19,
+        "role" : null
+      }, {
+        "champion" : 20,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    }, {
+      "number" : 2,
+      "playedAt" : "2026-11-16T18:22:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 51,
+        "role" : null
+      }, {
+        "champion" : 52,
+        "role" : null
+      }, {
+        "champion" : 53,
+        "role" : null
+      }, {
+        "champion" : 54,
+        "role" : null
+      }, {
+        "champion" : 55,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 56,
+        "role" : null
+      }, {
+        "champion" : 57,
+        "role" : null
+      }, {
+        "champion" : 58,
+        "role" : null
+      }, {
+        "champion" : 59,
+        "role" : null
+      }, {
+        "champion" : 60,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  } ],
+  "trash" : [ ]
+}
+=== end mit Grenze -> true
+{
+  "version" : 2,
+  "active" : null,
+  "finished" : [ {
+    "id" : "id5",
+    "label" : "voll 2",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:32:00Z",
+    "endedAt" : "2026-11-16T18:32:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:32:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 1,
+        "role" : null
+      }, {
+        "champion" : 2,
+        "role" : null
+      }, {
+        "champion" : 3,
+        "role" : null
+      }, {
+        "champion" : 4,
+        "role" : null
+      }, {
+        "champion" : 5,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 6,
+        "role" : null
+      }, {
+        "champion" : 7,
+        "role" : null
+      }, {
+        "champion" : 8,
+        "role" : null
+      }, {
+        "champion" : 9,
+        "role" : null
+      }, {
+        "champion" : 10,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  }, {
+    "id" : "id4",
+    "label" : "voll 1",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:31:00Z",
+    "endedAt" : "2026-11-16T18:31:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:31:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 1,
+        "role" : null
+      }, {
+        "champion" : 2,
+        "role" : null
+      }, {
+        "champion" : 3,
+        "role" : null
+      }, {
+        "champion" : 4,
+        "role" : null
+      }, {
+        "champion" : 5,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 6,
+        "role" : null
+      }, {
+        "champion" : 7,
+        "role" : null
+      }, {
+        "champion" : 8,
+        "role" : null
+      }, {
+        "champion" : 9,
+        "role" : null
+      }, {
+        "champion" : 10,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  }, {
+    "id" : "id3",
+    "label" : "voll 0",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:30:00Z",
+    "endedAt" : "2026-11-16T18:30:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:30:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 1,
+        "role" : null
+      }, {
+        "champion" : 2,
+        "role" : null
+      }, {
+        "champion" : 3,
+        "role" : null
+      }, {
+        "champion" : 4,
+        "role" : null
+      }, {
+        "champion" : 5,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 6,
+        "role" : null
+      }, {
+        "champion" : 7,
+        "role" : null
+      }, {
+        "champion" : 8,
+        "role" : null
+      }, {
+        "champion" : 9,
+        "role" : null
+      }, {
+        "champion" : 10,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  } ],
+  "trash" : [ ]
+}
+=== end mit Grenze -> true
+{
+  "version" : 2,
+  "active" : null,
+  "finished" : [ {
+    "id" : "id6",
+    "label" : "voll 3",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:33:00Z",
+    "endedAt" : "2026-11-16T18:33:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:33:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 1,
+        "role" : null
+      }, {
+        "champion" : 2,
+        "role" : null
+      }, {
+        "champion" : 3,
+        "role" : null
+      }, {
+        "champion" : 4,
+        "role" : null
+      }, {
+        "champion" : 5,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 6,
+        "role" : null
+      }, {
+        "champion" : 7,
+        "role" : null
+      }, {
+        "champion" : 8,
+        "role" : null
+      }, {
+        "champion" : 9,
+        "role" : null
+      }, {
+        "champion" : 10,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  }, {
+    "id" : "id5",
+    "label" : "voll 2",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:32:00Z",
+    "endedAt" : "2026-11-16T18:32:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:32:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 1,
+        "role" : null
+      }, {
+        "champion" : 2,
+        "role" : null
+      }, {
+        "champion" : 3,
+        "role" : null
+      }, {
+        "champion" : 4,
+        "role" : null
+      }, {
+        "champion" : 5,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 6,
+        "role" : null
+      }, {
+        "champion" : 7,
+        "role" : null
+      }, {
+        "champion" : 8,
+        "role" : null
+      }, {
+        "champion" : 9,
+        "role" : null
+      }, {
+        "champion" : 10,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  }, {
+    "id" : "id4",
+    "label" : "voll 1",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:31:00Z",
+    "endedAt" : "2026-11-16T18:31:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:31:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 1,
+        "role" : null
+      }, {
+        "champion" : 2,
+        "role" : null
+      }, {
+        "champion" : 3,
+        "role" : null
+      }, {
+        "champion" : 4,
+        "role" : null
+      }, {
+        "champion" : 5,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 6,
+        "role" : null
+      }, {
+        "champion" : 7,
+        "role" : null
+      }, {
+        "champion" : 8,
+        "role" : null
+      }, {
+        "champion" : 9,
+        "role" : null
+      }, {
+        "champion" : 10,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  } ],
+  "trash" : [ ]
+}
+=== delete ohne Spiel -> true
+{
+  "version" : 2,
+  "active" : null,
+  "finished" : [ {
+    "id" : "id6",
+    "label" : "voll 3",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:33:00Z",
+    "endedAt" : "2026-11-16T18:33:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:33:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 1,
+        "role" : null
+      }, {
+        "champion" : 2,
+        "role" : null
+      }, {
+        "champion" : 3,
+        "role" : null
+      }, {
+        "champion" : 4,
+        "role" : null
+      }, {
+        "champion" : 5,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 6,
+        "role" : null
+      }, {
+        "champion" : 7,
+        "role" : null
+      }, {
+        "champion" : 8,
+        "role" : null
+      }, {
+        "champion" : 9,
+        "role" : null
+      }, {
+        "champion" : 10,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  }, {
+    "id" : "id5",
+    "label" : "voll 2",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:32:00Z",
+    "endedAt" : "2026-11-16T18:32:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:32:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 1,
+        "role" : null
+      }, {
+        "champion" : 2,
+        "role" : null
+      }, {
+        "champion" : 3,
+        "role" : null
+      }, {
+        "champion" : 4,
+        "role" : null
+      }, {
+        "champion" : 5,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 6,
+        "role" : null
+      }, {
+        "champion" : 7,
+        "role" : null
+      }, {
+        "champion" : 8,
+        "role" : null
+      }, {
+        "champion" : 9,
+        "role" : null
+      }, {
+        "champion" : 10,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  }, {
+    "id" : "id4",
+    "label" : "voll 1",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:31:00Z",
+    "endedAt" : "2026-11-16T18:31:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:31:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 1,
+        "role" : null
+      }, {
+        "champion" : 2,
+        "role" : null
+      }, {
+        "champion" : 3,
+        "role" : null
+      }, {
+        "champion" : 4,
+        "role" : null
+      }, {
+        "champion" : 5,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 6,
+        "role" : null
+      }, {
+        "champion" : 7,
+        "role" : null
+      }, {
+        "champion" : 8,
+        "role" : null
+      }, {
+        "champion" : 9,
+        "role" : null
+      }, {
+        "champion" : 10,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  } ],
+  "trash" : [ ]
+}
+=== delete -> true
+{
+  "version" : 2,
+  "active" : null,
+  "finished" : [ {
+    "id" : "id5",
+    "label" : "voll 2",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:32:00Z",
+    "endedAt" : "2026-11-16T18:32:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:32:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 1,
+        "role" : null
+      }, {
+        "champion" : 2,
+        "role" : null
+      }, {
+        "champion" : 3,
+        "role" : null
+      }, {
+        "champion" : 4,
+        "role" : null
+      }, {
+        "champion" : 5,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 6,
+        "role" : null
+      }, {
+        "champion" : 7,
+        "role" : null
+      }, {
+        "champion" : 8,
+        "role" : null
+      }, {
+        "champion" : 9,
+        "role" : null
+      }, {
+        "champion" : 10,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  }, {
+    "id" : "id4",
+    "label" : "voll 1",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:31:00Z",
+    "endedAt" : "2026-11-16T18:31:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:31:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 1,
+        "role" : null
+      }, {
+        "champion" : 2,
+        "role" : null
+      }, {
+        "champion" : 3,
+        "role" : null
+      }, {
+        "champion" : 4,
+        "role" : null
+      }, {
+        "champion" : 5,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 6,
+        "role" : null
+      }, {
+        "champion" : 7,
+        "role" : null
+      }, {
+        "champion" : 8,
+        "role" : null
+      }, {
+        "champion" : 9,
+        "role" : null
+      }, {
+        "champion" : 10,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  } ],
+  "trash" : [ {
+    "id" : "id6",
+    "label" : "voll 3",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:33:00Z",
+    "endedAt" : "2026-11-16T18:33:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:33:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 1,
+        "role" : null
+      }, {
+        "champion" : 2,
+        "role" : null
+      }, {
+        "champion" : 3,
+        "role" : null
+      }, {
+        "champion" : 4,
+        "role" : null
+      }, {
+        "champion" : 5,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 6,
+        "role" : null
+      }, {
+        "champion" : 7,
+        "role" : null
+      }, {
+        "champion" : 8,
+        "role" : null
+      }, {
+        "champion" : 9,
+        "role" : null
+      }, {
+        "champion" : 10,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ],
+    "deletedAt" : "2026-11-16T18:35:00Z"
+  } ]
+}
+=== abgelaufen -> []
+{
+  "version" : 2,
+  "active" : null,
+  "finished" : [ {
+    "id" : "id5",
+    "label" : "voll 2",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:32:00Z",
+    "endedAt" : "2026-11-16T18:32:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:32:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 1,
+        "role" : null
+      }, {
+        "champion" : 2,
+        "role" : null
+      }, {
+        "champion" : 3,
+        "role" : null
+      }, {
+        "champion" : 4,
+        "role" : null
+      }, {
+        "champion" : 5,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 6,
+        "role" : null
+      }, {
+        "champion" : 7,
+        "role" : null
+      }, {
+        "champion" : 8,
+        "role" : null
+      }, {
+        "champion" : 9,
+        "role" : null
+      }, {
+        "champion" : 10,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  }, {
+    "id" : "id4",
+    "label" : "voll 1",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:31:00Z",
+    "endedAt" : "2026-11-16T18:31:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:31:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 1,
+        "role" : null
+      }, {
+        "champion" : 2,
+        "role" : null
+      }, {
+        "champion" : 3,
+        "role" : null
+      }, {
+        "champion" : 4,
+        "role" : null
+      }, {
+        "champion" : 5,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 6,
+        "role" : null
+      }, {
+        "champion" : 7,
+        "role" : null
+      }, {
+        "champion" : 8,
+        "role" : null
+      }, {
+        "champion" : 9,
+        "role" : null
+      }, {
+        "champion" : 10,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  } ],
+  "trash" : [ ]
+}
+=== leeren -> 0
+{
+  "version" : 2,
+  "active" : null,
+  "finished" : [ {
+    "id" : "id5",
+    "label" : "voll 2",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:32:00Z",
+    "endedAt" : "2026-11-16T18:32:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:32:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 1,
+        "role" : null
+      }, {
+        "champion" : 2,
+        "role" : null
+      }, {
+        "champion" : 3,
+        "role" : null
+      }, {
+        "champion" : 4,
+        "role" : null
+      }, {
+        "champion" : 5,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 6,
+        "role" : null
+      }, {
+        "champion" : 7,
+        "role" : null
+      }, {
+        "champion" : 8,
+        "role" : null
+      }, {
+        "champion" : 9,
+        "role" : null
+      }, {
+        "champion" : 10,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  }, {
+    "id" : "id4",
+    "label" : "voll 1",
+    "format" : "BO3",
+    "maxGames" : 3,
+    "startedAt" : "2026-11-16T18:31:00Z",
+    "endedAt" : "2026-11-16T18:31:00Z",
+    "games" : [ {
+      "number" : 1,
+      "playedAt" : "2026-11-16T18:31:00Z",
+      "patch" : "16.23",
+      "result" : null,
+      "ally" : [ {
+        "champion" : 1,
+        "role" : null
+      }, {
+        "champion" : 2,
+        "role" : null
+      }, {
+        "champion" : 3,
+        "role" : null
+      }, {
+        "champion" : 4,
+        "role" : null
+      }, {
+        "champion" : 5,
+        "role" : null
+      } ],
+      "enemy" : [ {
+        "champion" : 6,
+        "role" : null
+      }, {
+        "champion" : 7,
+        "role" : null
+      }, {
+        "champion" : 8,
+        "role" : null
+      }, {
+        "champion" : 9,
+        "role" : null
+      }, {
+        "champion" : 10,
+        "role" : null
+      } ],
+      "bans" : [ ]
+    } ]
+  } ],
+  "trash" : [ ]
+}

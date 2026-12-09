@@ -1,6 +1,7 @@
 package com.leaguetool.model;
 
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * Champion-Übersicht aus {@code champion.json}.
@@ -22,7 +23,21 @@ public record Champion(
         BaseStats stats,
         String imageFile) {
 
+    private static final Pattern VALID_ID = Pattern.compile("[A-Za-z0-9_]+");
+
     public Champion {
         tags = List.copyOf(tags);
+    }
+
+    /**
+     * Prüft eine Data-Dragon-ID, bevor sie in eine URL oder einen Cache-Pfad wandert.
+     *
+     * @throws IllegalArgumentException wenn die ID fehlt oder andere Zeichen als Buchstaben, Ziffern und {@code _} hat
+     */
+    public static String requireValidId(String id) {
+        if (id == null || !VALID_ID.matcher(id).matches()) {
+            throw new IllegalArgumentException("Ungültige Champion-ID: " + id);
+        }
+        return id;
     }
 }

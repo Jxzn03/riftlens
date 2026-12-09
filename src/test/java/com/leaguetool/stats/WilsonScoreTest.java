@@ -14,7 +14,6 @@ class WilsonScoreTest {
     void fiveOfTen() {
         assertEquals(0.2366, WilsonScore.lowerBound(5, 10), 1e-4);
         assertEquals(0.7634, WilsonScore.upperBound(5, 10), 1e-4);
-        assertEquals(0.2366, WilsonScore.lowerBound(5, 10, WilsonScore.DEFAULT_Z), 1e-4);
     }
 
     @Test
@@ -41,16 +40,9 @@ class WilsonScoreTest {
     }
 
     @Test
-    void zeroZGivesRawWinRate() {
-        assertEquals(0.3, WilsonScore.lowerBound(3, 10, 0), 1e-12);
-        assertEquals(0.3, WilsonScore.upperBound(3, 10, 0), 1e-12);
-    }
-
-    @Test
     void invalidInputIsRejected() {
         assertThrows(IllegalArgumentException.class, () -> WilsonScore.lowerBound(11, 10));
         assertThrows(IllegalArgumentException.class, () -> WilsonScore.lowerBound(-1, 10));
-        assertThrows(IllegalArgumentException.class, () -> WilsonScore.upperBound(1, 10, -1));
     }
 
     @Test
@@ -64,14 +56,13 @@ class WilsonScoreTest {
         assertEquals(0, new StatLine<>("x", 0, 0, 0).winRate());
 
         assertEquals(List.of(c, a, b), StatLine.mostFrequent(List.of(a, b, c)));
-        assertEquals(List.of(c, a), StatLine.bestByWilson(List.of(a, b, c), 5), "b unter Mindest-Stichprobe");
-        assertEquals(List.of(c, b, a), StatLine.bestByWilson(List.of(a, b, c), 0));
 
         StatRanking<String> ranking = StatRanking.of(List.of(a, b, c), 5);
         assertEquals(c, ranking.top().orElseThrow());
         assertEquals(c, ranking.topBest().orElseThrow());
         assertEquals(5, ranking.minGames());
-        assertTrue(StatRanking.of(List.<StatLine<String>>of(), 3).isEmpty());
+        assertEquals(c, ranking.preferred().orElseThrow());
+        assertEquals(b, StatRanking.of(List.of(b), 5).preferred().orElseThrow(), "keine über der Grenze: die häufigste");
         assertTrue(StatRanking.of(List.<StatLine<String>>of(), 3).top().isEmpty());
 
         assertThrows(IllegalArgumentException.class, () -> new StatLine<>("x", 1, 2, 0));

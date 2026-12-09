@@ -1,5 +1,6 @@
 package com.leaguetool.data;
 
+import com.leaguetool.data.http.Futures;
 import com.leaguetool.data.http.Interrupts;
 import com.leaguetool.data.ddragon.DDragonClient;
 import com.leaguetool.model.Champion;
@@ -85,20 +86,7 @@ public final class GameDataService {
     }
 
     private static <T> T await(Future<T> future) throws IOException {
-        try {
-            return future.get();
-        } catch (InterruptedException e) {
-            throw Interrupts.toIo(e, "Laden abgebrochen");
-        } catch (ExecutionException e) {
-            Throwable cause = e.getCause();
-            if (cause instanceof IOException io) {
-                throw io;
-            }
-            if (cause instanceof RuntimeException re) {
-                throw re;
-            }
-            throw new IOException(cause);
-        }
+        return Futures.await(future, "Laden abgebrochen");
     }
 
     /** Data-Dragon-Versionen, neueste zuerst (gecacht wie beim Laden, ohne zusätzlichen Abruf in der Frist). */
@@ -130,20 +118,15 @@ public final class GameDataService {
         }
     }
 
+    /** Wie {@link #await}, verpackt einen Ladefehler aber neu, damit der Stack des wartenden Threads erhalten bleibt. */
     private static ChampionDetail awaitDetail(CompletableFuture<ChampionDetail> future) throws IOException {
         try {
             return future.get();
         } catch (InterruptedException e) {
             throw Interrupts.toIo(e, "Laden abgebrochen");
         } catch (ExecutionException e) {
-            Throwable cause = e.getCause();
-            if (cause instanceof IOException io) {
-                throw new IOException(io.getMessage(), io);
-            }
-            if (cause instanceof RuntimeException re) {
-                throw re;
-            }
-            throw new IOException(cause);
+            IOException cause = Futures.cause(e);
+            throw new IOException(cause.getMessage(), cause);
         }
     }
 

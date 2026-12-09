@@ -61,11 +61,11 @@ class DraftPriorsTest {
     @Test
     void pooledEstimateFindsTheTrueSpreadAndSubtractsNoise() {
         Random random = new Random(7);
-        List<double[]> observations = new ArrayList<>();
+        List<DraftPriors.Observation> observations = new ArrayList<>();
         double noise = 25;
         for (int i = 0; i < 20_000; i++) {
             double effect = random.nextGaussian() * 10;
-            observations.add(new double[]{effect + random.nextGaussian() * noise, noise * noise});
+            observations.add(new DraftPriors.Observation(effect + random.nextGaussian() * noise, noise * noise));
         }
         DraftPriors.Spread spread = DraftPriors.pooled(observations, 3, DraftPriors.DEFAULT_PAIR_WEIGHT);
         assertEquals(10, spread.rating(), 0.6, "Nur die echte Streuung, nicht das Rauschen");
@@ -74,7 +74,7 @@ class DraftPriorsTest {
 
     @Test
     void fewObservationsStayCloseToTheDefault() {
-        List<double[]> observations = List.of(new double[]{40, 1}, new double[]{-40, 1});
+        List<DraftPriors.Observation> observations = List.of(new DraftPriors.Observation(40, 1), new DraftPriors.Observation(-40, 1));
         DraftPriors.Spread spread = DraftPriors.pooled(observations, 5, DraftPriors.DEFAULT_PAIR_WEIGHT);
         assertTrue(spread.rating() < 8, "Zwei Ausreißer verschieben den Standard kaum: " + spread.rating());
     }
@@ -142,7 +142,7 @@ class DraftPriorsTest {
         DraftDataset data = new DraftDataset(AVERAGE, AVERAGE, full, full, matchups, synergies);
         DraftPriors priors = DraftPriors.estimate(data);
 
-        Map<String, List<double[]>> reference = new HashMap<>();
+        Map<String, List<DraftPriors.Observation>> reference = new HashMap<>();
         referenceCollect(data, data.matchups(), Kind.MATCHUP, reference);
         referenceCollect(data, data.synergies(), Kind.DUO, reference);
         int compared = 0;
@@ -152,7 +152,7 @@ class DraftPriorsTest {
                     if (kind == Kind.DUO && a == b) {
                         continue;
                     }
-                    List<double[]> observations = reference.get(referenceKey(kind, a, b));
+                    List<DraftPriors.Observation> observations = reference.get(referenceKey(kind, a, b));
                     double expected = observations == null ? DraftPriors.defaultSpread(kind, a, b)
                             : DraftPriors.pooled(observations, DraftPriors.defaultSpread(kind, a, b), DraftPriors.DEFAULT_PAIR_WEIGHT).rating();
                     assertEquals(expected, priors.pairSpread(kind, a, b), 0.0, kind + " " + a + "/" + b);
@@ -173,7 +173,7 @@ class DraftPriorsTest {
 
     /** Referenz: sammelt wie {@code DraftPriors.estimate} die Beobachtungen je ungeordnetem Rollenpaar. */
     private static void referenceCollect(DraftDataset data, Map<Pick, Map<Pick, Stat>> source, Kind kind,
-                                         Map<String, List<double[]>> target) {
+                                         Map<String, List<DraftPriors.Observation>> target) {
         double averageRating = DraftAnalyzer.rating(data.fullAverage());
         double logitPerRating = Math.log(10) / 400;
         source.forEach((pick, others) -> {
@@ -201,7 +201,7 @@ class DraftPriorsTest {
                 double deviation = DraftAnalyzer.rating(stat.wins() / stat.games()) - expected;
                 double noise = 1 / (stat.games() * p * (1 - p)) / (logitPerRating * logitPerRating);
                 target.computeIfAbsent(referenceKey(kind, pick.role(), other.role()), k -> new ArrayList<>())
-                        .add(new double[]{deviation, noise});
+                        .add(new DraftPriors.Observation(deviation, noise));
             });
         });
     }

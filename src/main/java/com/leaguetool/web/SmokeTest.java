@@ -32,7 +32,7 @@ public final class SmokeTest {
             for (String path : List.of("/", "/app.css", "/js/main.js", "/vendor/htm-preact.js", "/api/settings",
                     "/api/stats/meta", "/api/stats/champions", "/api/stats/report/" + key, "/api/build?items=" + item,
                     "/api/champions/" + champion + "/detail", "/api/champions/" + champion + "/levels?items=" + item,
-                    "/api/champions/" + champion + "/wiki", "/api/champions/" + champion + "/insights?level=11", "/api/update")) {
+                    "/api/champions/" + champion + "/insights?level=11", "/api/update")) {
                 get(http, server, path);
             }
             // Auto-Update: gepackte Laufzeit kann Ed25519, eingebauter Release-Schlüssel ist lesbar

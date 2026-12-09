@@ -29,7 +29,7 @@ class RateLimiterTest {
             limiter.acquire();
         }
         assertTrue(time.sleeps().isEmpty());
-        assertEquals(SECOND, limiter.nanosUntilAvailable());
+        assertEquals(SECOND, limiter.nanosUntilAvailable(1));
 
         limiter.acquire();
         assertEquals(List.of(SECOND), time.sleeps());
@@ -90,7 +90,7 @@ class RateLimiterTest {
     void pauseUntilBlocksAllRequests() throws InterruptedException {
         limiter.pauseUntil(time.nanoTime() + 5 * SECOND);
         limiter.pauseUntil(time.nanoTime() + 2 * SECOND); // kürzere Pause verkürzt nicht
-        assertEquals(5 * SECOND, limiter.nanosUntilAvailable());
+        assertEquals(5 * SECOND, limiter.nanosUntilAvailable(1));
         limiter.acquire();
         assertEquals(List.of(5 * SECOND), time.sleeps());
 

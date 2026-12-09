@@ -23,10 +23,6 @@ public record StatRanking<K>(List<StatLine<K>> mostFrequent, List<StatLine<K>> b
         return new StatRanking<>(StatLine.mostFrequent(lines), BayesScore.best(lines, minGames), minGames);
     }
 
-    public boolean isEmpty() {
-        return mostFrequent.isEmpty();
-    }
-
     /** Häufigste Zeile. */
     public Optional<StatLine<K>> top() {
         return mostFrequent.isEmpty() ? Optional.empty() : Optional.of(mostFrequent.get(0));
@@ -35,5 +31,10 @@ public record StatRanking<K>(List<StatLine<K>> mostFrequent, List<StatLine<K>> b
     /** Beste Zeile nach Bayes-Untergrenze (mit Mindest-Stichprobe). */
     public Optional<StatLine<K>> topBest() {
         return best.isEmpty() ? Optional.empty() : Optional.of(best.get(0));
+    }
+
+    /** Die beste Zeile; erreicht keine die Mindest-Stichprobe, die häufigste. */
+    public Optional<StatLine<K>> preferred() {
+        return topBest().or(this::top);
     }
 }

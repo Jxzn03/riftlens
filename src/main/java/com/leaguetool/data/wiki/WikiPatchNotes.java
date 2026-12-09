@@ -1,5 +1,7 @@
 package com.leaguetool.data.wiki;
 
+import com.fasterxml.jackson.annotation.JsonValue;
+
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,9 +41,9 @@ public final class WikiPatchNotes {
      *
      * @param text  Klartext (Suche, Tests)
      * @param parts dieselbe Zeile in Teilen mit Darstellung
-     * @param trend {@code buff}, {@code nerf} oder {@code null}, aus dem Text geschätzt ({@link #trendOf})
+     * @param trend Buff, Nerf oder {@code null}, aus dem Text geschätzt ({@link #trendOf})
      */
-    public record Line(int depth, String text, List<Part> parts, String trend) {
+    public record Line(int depth, String text, List<Part> parts, Trend trend) {
         public Line {
             Objects.requireNonNull(text, "text");
             parts = List.copyOf(parts);
@@ -57,10 +59,10 @@ public final class WikiPatchNotes {
      * Gruppe unter einer {@code ;}-Überschrift, z. B. ein Champion.
      *
      * @param heading Klartext der Überschrift oder {@code null} (Zeilen vor der ersten Überschrift)
-     * @param kind    {@code champion}, {@code item}, {@code rune}, {@code spell} oder {@code null}
+     * @param kind    Art des Bezugs oder {@code null}
      * @param ref     Name aus der Vorlage (z. B. „Mel“ bei „Mel - Gameplay Update“) für Icon und Link, sonst {@code null}
      */
-    public record Group(String heading, String kind, String ref, List<Line> lines) {
+    public record Group(String heading, GroupKind kind, String ref, List<Line> lines) {
         public Group {
             lines = List.copyOf(lines);
         }
@@ -69,17 +71,43 @@ public final class WikiPatchNotes {
     /**
      * Abschnitt der Patch-Seite, z. B. „Champions“ oder ein Hotfix.
      *
-     * @param kind {@link #HOTFIX}, {@link #PATCH} oder {@link #BUGFIX}
+     * @param kind Hotfix, Patch-Abschnitt oder die gesammelten Bugfixes
      */
-    public record Section(String title, String kind, List<Group> groups) {
+    public record Section(String title, SectionKind kind, List<Group> groups) {
         public Section {
             groups = List.copyOf(groups);
         }
     }
 
-    public static final String HOTFIX = "hotfix";
-    public static final String PATCH = "patch";
-    public static final String BUGFIX = "bugfix";
+    /** Art eines Abschnitts; im JSON kleingeschrieben ({@code hotfix}, {@code patch}, {@code bugfix}). */
+    public enum SectionKind {
+        HOTFIX, PATCH, BUGFIX;
+
+        @JsonValue
+        public String id() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+    }
+
+    /** Art des Bezugs einer Gruppe (Vorlage {@code ci}, {@code ii}, {@code ri}, {@code si}); im JSON kleingeschrieben. */
+    public enum GroupKind {
+        CHAMPION, ITEM, RUNE, SPELL;
+
+        @JsonValue
+        public String id() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+    }
+
+    /** Geschätzte Richtung einer Zeile; im JSON {@code buff} bzw. {@code nerf}. */
+    public enum Trend {
+        BUFF, NERF;
+
+        @JsonValue
+        public String id() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+    }
     static final String BUGFIX_TITLE = "Bugfixes";
 
     /**
@@ -161,7 +189,7 @@ public final class WikiPatchNotes {
             if (h.matches()) {
                 int level = h.group(1).length();
                 if (level <= 3) {
-                    addSection(isHotfix(level2) ? hotfixes : patch, title, isHotfix(level2) ? HOTFIX : PATCH, body);
+                    addSection(isHotfix(level2) ? hotfixes : patch, title, isHotfix(level2) ? SectionKind.HOTFIX : SectionKind.PATCH, body);
                     title = null;
                     body = new ArrayList<>();
                 }
@@ -177,7 +205,7 @@ public final class WikiPatchNotes {
                 body.add(line);
             }
         }
-        addSection(isHotfix(level2) ? hotfixes : patch, title, isHotfix(level2) ? HOTFIX : PATCH, body);
+        addSection(isHotfix(level2) ? hotfixes : patch, title, isHotfix(level2) ? SectionKind.HOTFIX : SectionKind.PATCH, body);
 
         List<Group> bugfixes = new ArrayList<>();
         List<Section> result = new ArrayList<>(hotfixes);
@@ -193,11 +221,11 @@ public final class WikiPatchNotes {
                 }
             }
             if (!kept.isEmpty()) {
-                result.add(new Section(s.title(), PATCH, kept));
+                result.add(new Section(s.title(), SectionKind.PATCH, kept));
             }
         }
         if (!bugfixes.isEmpty()) {
-            result.add(new Section(BUGFIX_TITLE, BUGFIX, bugfixes));
+            result.add(new Section(BUGFIX_TITLE, SectionKind.BUGFIX, bugfixes));
         }
         return result;
     }
@@ -325,13 +353,13 @@ public final class WikiPatchNotes {
         return h.startsWith("league of legends") || h.startsWith("hotfix");
     }
 
-    private static void addSection(List<Section> sections, String title, String sectionKind, List<String> body) {
+    private static void addSection(List<Section> sections, String title, SectionKind sectionKind, List<String> body) {
         if (title == null) {
             return;
         }
         List<Group> groups = new ArrayList<>();
         String heading = null;
-        String kind = null;
+        GroupKind kind = null;
         String ref = null;
         List<Line> lines = new ArrayList<>();
         boolean skipGroup = false;
@@ -360,7 +388,7 @@ public final class WikiPatchNotes {
         }
     }
 
-    private static void addGroup(List<Group> groups, String heading, String kind, String ref, List<Line> lines,
+    private static void addGroup(List<Group> groups, String heading, GroupKind kind, String ref, List<Line> lines,
                                  boolean skip) {
         if (!skip && !lines.isEmpty()) {
             groups.add(new Group(heading == null || heading.isEmpty() ? null : heading, kind, ref, lines));
@@ -378,12 +406,12 @@ public final class WikiPatchNotes {
         entries.add(new Entry(patch, hotfix == null || hotfix.isEmpty() ? null : hotfix, lines));
     }
 
-    private static String kindOf(String template) {
+    private static GroupKind kindOf(String template) {
         return switch (template.toLowerCase(Locale.ROOT)) {
-            case "ci" -> "champion";
-            case "ii" -> "item";
-            case "ri" -> "rune";
-            default -> "spell";
+            case "ci" -> GroupKind.CHAMPION;
+            case "ii" -> GroupKind.ITEM;
+            case "ri" -> GroupKind.RUNE;
+            default -> GroupKind.SPELL;
         };
     }
 
@@ -500,16 +528,16 @@ public final class WikiPatchNotes {
      * Grobe Einstufung einer Zeile: „increased“/„reduced“ mit dem Wert davor, „New Effect“ = Buff, „Removed“ = Nerf.
      * Bei Werten wie Abklingzeit oder Kosten kehrt sich die Richtung um. Bugfixes und Zeilen ohne Richtung: {@code null}.
      */
-    static String trendOf(String text) {
+    static Trend trendOf(String text) {
         String t = text.toLowerCase(Locale.ROOT).trim();
         if (t.startsWith("bug fix")) {
             return null;
         }
         if (t.startsWith("new effect") || t.startsWith("new:")) {
-            return "buff";
+            return Trend.BUFF;
         }
         if (t.startsWith("removed")) {
-            return "nerf";
+            return Trend.NERF;
         }
         Matcher m = TREND_VERB.matcher(t);
         if (!m.find()) {
@@ -517,7 +545,7 @@ public final class WikiPatchNotes {
         }
         boolean up = "increased".equals(m.group(1));
         boolean inverse = LOWER_IS_BETTER.matcher(t.substring(0, m.start())).find();
-        return up != inverse ? "buff" : "nerf";
+        return up != inverse ? Trend.BUFF : Trend.NERF;
     }
 
     /** Wertfarbe eines {@code {{as|…}}} wie im Wiki: aus dem Typ-Argument oder Schlüsselwörtern im Text. */
@@ -568,7 +596,7 @@ public final class WikiPatchNotes {
                 return first.isEmpty() ? "" : mark("ability", champion + "|" + first, shown);
             }
             case "ci", "ii", "ri", "si" -> {
-                return first.isEmpty() ? "" : mark(kindOf(name), first, first);
+                return first.isEmpty() ? "" : mark(kindOf(name).id(), first, first);
             }
             default -> {
                 // weiter unten

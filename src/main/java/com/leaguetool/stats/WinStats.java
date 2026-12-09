@@ -1,7 +1,7 @@
 package com.leaguetool.stats;
 
 /**
- * Gemeinsame Kennzahlen für alles, was Spiele und Siege zählt ({@link StatLine}, {@link ChampionReport}).
+ * Gemeinsame Kennzahlen für alles, was Spiele und Siege zählt ({@link StatLine}).
  */
 public interface WinStats {
 

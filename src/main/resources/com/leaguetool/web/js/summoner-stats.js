@@ -1,17 +1,16 @@
 // Summoner-Tab: Champions (eigene und gegnerische mit Matchups, Empfehlungen), Spielstil und Meisterschaft.
 // Aufbau und Kennzahlen nach op.gg; gerechnet wird aus den abgerufenen Matches (Riot-API), ohne weitere Abrufe.
 import { html, useMemo, useState } from '/vendor/htm-preact.js';
-import { go, percent, useStore } from './core.js';
-import { Img, Card, DataGrid, Segmented, Select, Tag, MoreToggle, SortTh, useSort } from './ui.js';
+import { go, percent, useAdvancedTips, winRateTone } from './core.js';
+import { Img, Card, DataGrid, Segmented, Select, Tag, MoreToggle, SortTh, useSort, ChampionLink } from './ui.js';
 
-const wrClass = (value) => (value >= 0.52 ? 'good' : value < 0.48 ? 'bad' : '');
 const number = (value) => Math.round(value).toLocaleString('de-DE');
 const fixed = (value, digits = 1) => value.toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const kdaRatio = (g) => (g.deaths === 0 ? 'Perfekt' : fixed((g.kills + g.assists) / g.deaths, 2));
 const TOP_CHAMPIONS = 10;
 const TOP_MATCHUPS = 8;
 const TOP_MATCHUPS_PREVIEW = 5; // automatisch aufgeklappter Platz 1: nur eine kurze Vorschau
-const TOP_MASTERY = 7; // eine volle Kartenreihe
+const TOP_MASTERY = 7; // eine volle Kartenreihe der Meisterschafts-Ansicht
 
 /** Leere Summe für eine Gruppe von Matches; Detailwerte nur aus Matches mit erweiterten Daten (Cache v2). */
 export function statGroup(extra = {}) {
@@ -51,7 +50,7 @@ export function addStat(g, m) {
 
 const perGame = (g, value) => (g.details ? value / g.details : null);
 const perMinute = (g, value) => (g.detailSeconds ? value / (g.detailSeconds / 60) : null);
-const byGames = (a, b) => b.games - a.games || b.wins / b.games - a.wins / a.games;
+export const byGames = (a, b) => b.games - a.games || b.wins / b.games - a.wins / a.games;
 
 /** Eigene Champions mit Matchups je Gegner oder umgekehrt Gegner-Champions mit den eigenen Champions dagegen. */
 function championTable(matches, opponents) {
@@ -80,18 +79,7 @@ function championTable(matches, opponents) {
   return [...groups.values()].map((g) => ({ ...g, sub: [...g.sub.values()].sort(byGames) })).sort(byGames);
 }
 
-function Champ({ data, championKey, name, size = 28 }) {
-  const champion = data.championByKey.get(championKey);
-  if (!champion) {
-    return html`<span>${name || `Champion ${championKey}`}</span>`;
-  }
-  return html`<button type="button" class="champion-link" onClick=${() => go('champions', champion.id)}>
-    <${Img} src=${champion.icon} size=${size} cls="round" /><span>${champion.name}</span>
-  </button>`;
-}
-
 // Hinweise nur bei „Show Advanced Tooltips“ (Nutzerwunsch: Gespielt und Siege/Niederlagen ohne Tooltip).
-const useAdvancedTips = () => useStore((s) => Boolean(s.prefs.advancedTips));
 const ADVANCED_ONLY = new Set(['Gespielt']);
 const headTip = (label, tip, advanced) => (ADVANCED_ONLY.has(label) && !advanced ? null : tip || null);
 
@@ -102,59 +90,62 @@ function Played({ g }) {
     <div class=${`wr-bar${g.wins === g.games ? " all-win" : g.wins === 0 ? " all-loss" : ""}`} data-tip=${advanced ? `${g.wins} Siege, ${g.games - g.wins} Niederlagen` : null}>
       <span class="win" style=${{ width: `${wr * 100}%` }}>${g.wins}S</span><span class="loss">${g.games - g.wins}N</span>
     </div>
-    <strong class=${wrClass(wr)}>${percent(wr, 0)}</strong>
+    <strong class=${winRateTone(wr)}>${percent(wr, 0)}</strong>
   </div>`;
 }
 
-/** Zellen wie op.gg: Gespielt, KDA (Kill-Beteiligung), Schaden, Wards, CS, Gold, Mehrfachkills. */
-function statCells(g, compact = false) {
-  const kp = g.kpGames ? g.kp / g.kpGames : null;
-  const dpm = perMinute(g, g.damage);
-  const cells = [
-    html`<${Played} g=${g} />`,
-    html`<div class="two-line"><strong>${kdaRatio(g)}</strong><small class="muted">${fixed(g.kills / g.games)} / ${fixed(g.deaths / g.games)} / ${fixed(g.assists / g.games)}${kp === null ? '' : ` (${percent(kp, 0)})`}</small></div>`,
-  ];
-  if (compact) {
-    cells.push(html`<div class="two-line"><strong>${fixed(g.cs / g.games)}</strong><small class="muted">${g.seconds ? fixed(g.cs / (g.seconds / 60)) : '–'}/Min</small></div>`);
-    return cells;
-  }
-  cells.push(
-    dpm === null ? html`<span class="muted">–</span>` : html`<div class="two-line"><strong>${number(dpm)}</strong><small class="muted">${g.shareGames ? percent(g.share / g.shareGames, 1) : '–'}</small></div>`,
-    g.details ? html`<div class="two-line"><strong>${fixed(perGame(g, g.vision), 0)}</strong><small class="muted">${fixed(perGame(g, g.control), 0)} (${fixed(perGame(g, g.placed), 0)}/${fixed(perGame(g, g.cleared), 0)})</small></div>` : html`<span class="muted">–</span>`,
-    html`<div class="two-line"><strong>${fixed(g.cs / g.games, 0)}</strong><small class="muted">${g.seconds ? fixed(g.cs / (g.seconds / 60)) : '–'}</small></div>`,
-    g.details ? html`<div class="two-line"><strong>${number(perGame(g, g.gold))}</strong><small class="muted">${fixed(perMinute(g, g.gold))}</small></div>` : html`<span class="muted">–</span>`,
-    ...g.multi.map((n) => (n ? html`<strong>${n}</strong>` : html`<span class="muted">0</span>`)),
-  );
-  return cells;
-}
+const none = () => html`<span class="muted">–</span>`;
+const twoLine = (main, sub) => html`<div class="two-line"><strong>${main}</strong><small class="muted">${sub}</small></div>`;
+const csPerMinute = (g) => (g.seconds ? fixed(g.cs / (g.seconds / 60)) : '–');
 
-const FULL_HEAD = [
-  ['Gespielt', 'Siege und Niederlagen, Winrate'],
-  ['KDA', 'Durchschnittliche KDA\nØ Kills / Tode / Assists (Ø Kill-Beteiligung)'],
-  ['Schaden', 'Ø Schaden an Champions pro Minute\nØ Schadensanteil im Team'],
-  ['Wards', 'Ø Vision Score\nØ Control Wards (Ø platziert / Ø zerstört)'],
-  ['CS', 'Ø CS\nØ CS pro Minute'],
-  ['Gold', 'Ø Gold\nØ Gold pro Minute'],
-  ['Double', ''], ['Triple', ''], ['Quadra', ''], ['Penta', ''],
-];
-const COMPACT_HEAD = [FULL_HEAD[0], FULL_HEAD[1], FULL_HEAD[4]];
+/** Kennzahl-Spalten wie bei op.gg: Kopf mit Tooltip, Sortwert und Zelle je Gruppe. */
+const PLAYED_COLUMN = {
+  title: 'Gespielt', tip: 'Siege und Niederlagen, Winrate',
+  value: (g) => g.games,
+  cell: (g) => html`<${Played} g=${g} />`,
+};
+const KDA_COLUMN = {
+  title: 'KDA', tip: 'Durchschnittliche KDA\nØ Kills / Tode / Assists (Ø Kill-Beteiligung)',
+  value: (g) => (g.deaths === 0 ? Infinity : (g.kills + g.assists) / g.deaths),
+  cell: (g) => twoLine(kdaRatio(g), `${fixed(g.kills / g.games)} / ${fixed(g.deaths / g.games)} / ${fixed(g.assists / g.games)}${g.kpGames ? ` (${percent(g.kp / g.kpGames, 0)})` : ''}`),
+};
+const DAMAGE_COLUMN = {
+  title: 'Schaden', tip: 'Ø Schaden an Champions pro Minute\nØ Schadensanteil im Team',
+  value: (g) => perMinute(g, g.damage),
+  cell: (g) => {
+    const dpm = perMinute(g, g.damage);
+    return dpm === null ? none() : twoLine(number(dpm), g.shareGames ? percent(g.share / g.shareGames, 1) : '–');
+  },
+};
+const WARDS_COLUMN = {
+  title: 'Wards', tip: 'Ø Vision Score\nØ Control Wards (Ø platziert / Ø zerstört)',
+  value: (g) => perGame(g, g.vision),
+  cell: (g) => (g.details ? twoLine(fixed(perGame(g, g.vision), 0), `${fixed(perGame(g, g.control), 0)} (${fixed(perGame(g, g.placed), 0)}/${fixed(perGame(g, g.cleared), 0)})`) : none()),
+};
+const CS_COLUMN = {
+  title: 'CS', tip: 'Ø CS\nØ CS pro Minute',
+  value: (g) => g.cs / g.games,
+  cell: (g) => twoLine(fixed(g.cs / g.games, 0), csPerMinute(g)),
+};
+const GOLD_COLUMN = {
+  title: 'Gold', tip: 'Ø Gold\nØ Gold pro Minute',
+  value: (g) => perGame(g, g.gold),
+  cell: (g) => (g.details ? twoLine(number(perGame(g, g.gold)), fixed(perMinute(g, g.gold))) : none()),
+};
+const MULTI_COLUMNS = ['Double', 'Triple', 'Quadra', 'Penta'].map((title, i) => ({
+  title, tip: '',
+  value: (g) => g.multi[i],
+  cell: (g) => (g.multi[i] ? html`<strong>${g.multi[i]}</strong>` : html`<span class="muted">0</span>`),
+}));
+const STAT_COLUMNS = [PLAYED_COLUMN, KDA_COLUMN, DAMAGE_COLUMN, WARDS_COLUMN, CS_COLUMN, GOLD_COLUMN, ...MULTI_COLUMNS];
+/** Matchup-Zeilen: nur Gespielt, KDA und CS; CS hier mit Nachkommastelle und Einheit. */
+const COMPACT_COLUMNS = [PLAYED_COLUMN, KDA_COLUMN,
+  { ...CS_COLUMN, cell: (g) => twoLine(fixed(g.cs / g.games), html`${csPerMinute(g)}/Min`) }];
 
-function Head({ cols, first }) {
+function Head({ columns, first }) {
   const advanced = useAdvancedTips();
-  return html`<thead><tr><th>${first}</th>${cols.map(([label, tip]) => html`<th key=${label} data-tip=${headTip(label, tip, advanced)}>${label}</th>`)}</tr></thead>`;
+  return html`<thead><tr><th>${first}</th>${columns.map((c) => html`<th key=${c.title} data-tip=${headTip(c.title, c.tip, advanced)}>${c.title}</th>`)}</tr></thead>`;
 }
-
-/** Sortwerte zu FULL_HEAD, davor der Champion-Name (Spalte 0). */
-const champValues = (data) => [
-  (g) => data.championByKey.get(g.key)?.name || g.name || '',
-  (g) => g.games,
-  (g) => (g.deaths === 0 ? Infinity : (g.kills + g.assists) / g.deaths),
-  (g) => perMinute(g, g.damage),
-  (g) => perGame(g, g.vision),
-  (g) => g.cs / g.games,
-  (g) => perGame(g, g.gold),
-  ...[0, 1, 2, 3].map((i) => (g) => g.multi[i]),
-];
 
 export function ChampionsSection({ matches, data, recommendations }) {
   const [side, setSide] = useState('mine');
@@ -166,13 +157,14 @@ export function ChampionsSection({ matches, data, recommendations }) {
   const withDetails = matches.filter((m) => !m.remake && m.side !== undefined).length;
   const valid = matches.filter((m) => !m.remake).length;
   const advanced = useAdvancedTips();
-  // Spalte „Anteil“ (Anteil an den gewerteten Spielen) direkt nach „Gespielt“.
-  const values = champValues(data);
-  values.splice(2, 0, (g) => g.games);
-  const sorting = useSort(rows, values);
+  // Vorneweg der Champion; „Anteil“ (Anteil an den gewerteten Spielen) steht direkt nach „Gespielt“.
+  const nameColumn = { title: opponents ? 'Gegner' : 'Champion', tip: '', value: (g) => data.championByKey.get(g.key)?.name || g.name || '' };
+  const shareColumn = { title: 'Anteil', tip: '', value: (g) => g.games,
+    cell: (g) => html`<span class="muted">${percent(valid ? g.games / valid : 0, 0)}</span>` };
+  const statColumns = [PLAYED_COLUMN, shareColumn, ...STAT_COLUMNS.slice(1)];
+  const columns = [nameColumn, ...statColumns];
+  const sorting = useSort(rows, columns.map((c) => c.value));
   const shown = all ? sorting.sorted : sorting.sorted.slice(0, TOP_CHAMPIONS);
-  const heads = [[opponents ? 'Gegner' : 'Champion', ''], FULL_HEAD[0], ['Anteil', ''], ...FULL_HEAD.slice(1)];
-  const withShare = (g) => { const cells = statCells(g); cells.splice(1, 0, html`<span class="muted">${percent(valid ? g.games / valid : 0, 0)}</span>`); return cells; };
   const openKey = open === undefined ? (shown[0]?.sub.length ? shown[0].key : null) : open;
   return html`<div class="summoner-section">
     <${Card} title=${recommended ? 'Empfohlene Champions' : opponents ? 'Gegnerische Champions' : 'Meine Champions'}
@@ -184,7 +176,7 @@ export function ChampionsSection({ matches, data, recommendations }) {
       ${withDetails < valid ? html`<p class="muted small">${valid - withDetails} von ${valid} Matches stammen aus dem alten Cache ohne Lane-Gegner und erweiterte Werte. Eine neue Abfrage lädt sie einmal nach.</p>` : null}
       ${rows.length === 0 ? html`<p class="muted">${opponents ? 'Keine Matches mit bekanntem Lane-Gegner in dieser Auswahl.' : 'Keine Matches in dieser Auswahl.'}</p>` : html`<div class="grid-scroll">
         <table class="data champ-stats">
-          <thead><tr><th class="rank-col">#</th>${heads.map(([label, tip], i) => html`<${SortTh} key=${label} label=${label} tip=${headTip(label, tip, advanced)} col=${i} state=${sorting} />`)}</tr></thead>
+          <thead><tr><th class="rank-col">#</th>${columns.map((c, i) => html`<${SortTh} key=${c.title} label=${c.title} tip=${headTip(c.title, c.tip, advanced)} col=${i} state=${sorting} />`)}</tr></thead>
           <tbody>${shown.map((g, index) => html`
             <tr key=${g.key} class=${`champ-row${openKey === g.key ? ' open' : ''}`}>
               <td class="rank-col">${index + 1}</td>
@@ -192,11 +184,11 @@ export function ChampionsSection({ matches, data, recommendations }) {
                 <button type="button" class="expand" aria-expanded=${openKey === g.key} disabled=${g.sub.length === 0 && !Object.keys(g.noLane || {}).length}
                   data-tip=${g.sub.length ? (opponents ? 'Deine Champions gegen diesen Gegner' : 'Matchups gegen Lane-Gegner') : 'Nur Spiele ohne Lane-Gegner (z. B. Arena, URF)'}
                   onClick=${() => setOpen(openKey === g.key ? null : g.key)}>${openKey === g.key ? '▾' : '▸'}</button>
-                <${Champ} data=${data} championKey=${g.key} name=${g.name} />
+                <${ChampionLink} data=${data} championKey=${g.key} name=${g.name} />
               </div></td>
-              ${withShare(g).map((cell, i) => html`<td key=${i}>${cell}</td>`)}
+              ${statColumns.map((c) => html`<td key=${c.title}>${c.cell(g)}</td>`)}
             </tr>
-            ${openKey === g.key ? html`<tr class="matchup-row" key=${`${g.key}-sub`}><td colspan=${FULL_HEAD.length + 3}>
+            ${openKey === g.key ? html`<tr class="matchup-row" key=${`${g.key}-sub`}><td colspan=${columns.length + 1}>
               <${Matchups} group=${g} data=${data} opponents=${opponents} top=${open === undefined ? TOP_MATCHUPS_PREVIEW : TOP_MATCHUPS} />
             </td></tr>` : null}`)}
           </tbody>
@@ -213,10 +205,10 @@ function Matchups({ group, data, opponents, top = TOP_MATCHUPS }) {
   const noLane = Object.values(group.noLane || {}).reduce((sum, n) => sum + n, 0);
   return html`<div class="matchups">
     ${group.sub.length ? html`<table class="data compact">
-      <${Head} first=${opponents ? 'Dein Champion' : 'vs. Lane-Gegner'} cols=${COMPACT_HEAD} />
+      <${Head} first=${opponents ? 'Dein Champion' : 'vs. Lane-Gegner'} columns=${COMPACT_COLUMNS} />
       <tbody>${shown.map((s) => html`<tr key=${s.key}>
-        <td><${Champ} data=${data} championKey=${s.key} name=${s.name} size=${22} /></td>
-        ${statCells(s, true).map((cell, i) => html`<td key=${i}>${cell}</td>`)}
+        <td><${ChampionLink} data=${data} championKey=${s.key} name=${s.name} size=${22} /></td>
+        ${COMPACT_COLUMNS.map((c) => html`<td key=${c.title}>${c.cell(s)}</td>`)}
       </tr>`)}</tbody>
     </table>` : null}
     ${group.sub.length > top ? html`<${MoreToggle} open=${all} total=${group.sub.length} top=${top} onToggle=${() => setAll(!all)} />` : null}
@@ -253,10 +245,10 @@ function Recommendations({ rec, data }) {
       return html`<div class=${`rec-card${r.ban ? ' ban' : ''}`} key=${`${r.ban ? 'b' : 'p'}${r.championKey}`}>
         <div class="rec-head">
           <span class="rec-rank" data-tip=${r.ban ? 'Empfohlener Bann' : null}>${r.ban ? 'B' : r.rank}</span>
-          <${Champ} data=${data} championKey=${r.championKey} size=${28} />
+          <${ChampionLink} data=${data} championKey=${r.championKey} size=${28} />
         </div>
         <div class="rec-positions">${r.positions.map((p) => html`<span key=${p.role} data-tip=${`${p.label}: Winrate ${percent(p.winRate)}, Pickrate ${percent(p.pickRate)}, Bannrate ${percent(p.banRate)}`}>
-          ${p.label} <strong>${p.tier || '–'}</strong> <span class=${wrClass(p.winRate)}>${percent(p.winRate)}</span></span>`)}</div>
+          ${p.label} <strong>${p.tier || '–'}</strong> <span class=${winRateTone(p.winRate)}>${percent(p.winRate)}</span></span>`)}</div>
         ${own.length ? html`<div class="tags">${own.map(tag)}</div>` : null}
         ${champion ? null : html`<small class="muted">Champion ${r.championKey}</small>`}
       </div>`;
@@ -279,7 +271,8 @@ function hoursAndMinutes(seconds) {
 }
 
 function clock(seconds) {
-  return `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`;
+  const total = Math.round(seconds); // erst runden, sonst wird aus 1799,6 s „29:60“
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
 function summary(list) {
@@ -326,7 +319,7 @@ export function StyleSection({ matches, data, totalChampions }) {
     <${Card} title="Spielstil" aside=${html`<span class="muted">${all.games} Spiele in der Auswahl</span>`} cls="style-wide">
       <div class="report-head six">
         <div class="kpi"><strong>${all.games}</strong><span>Spiele</span></div>
-        <div class="kpi"><strong class=${wrClass(all.wins / all.games)}>${percent(all.wins / all.games)}</strong><span>${all.wins}S ${all.games - all.wins}N</span></div>
+        <div class="kpi"><strong class=${winRateTone(all.wins / all.games)}>${percent(all.wins / all.games)}</strong><span>${all.wins}S ${all.games - all.wins}N</span></div>
         <div class="kpi"><strong>${kdaRatio(all)}</strong><span>Ø KDA</span></div>
         <div class="kpi"><strong>${all.kpGames ? percent(all.kp / all.kpGames, 0) : '–'}</strong><span>Killbeteiligung</span></div>
         <div class="kpi"><strong>${hoursAndMinutes(all.seconds)}</strong><span>Gesamtspielzeit</span></div>
@@ -335,7 +328,7 @@ export function StyleSection({ matches, data, totalChampions }) {
     <//>
     <${Card} title="Letzte 20 / Gesamtvergleich">
       <${DataGrid} head=${['', `Letzte ${Math.min(RECENT, valid.length)}`, 'Gesamt']} rows=${[
-        ['Gewinnrate', html`<strong class=${wrClass(recent.wins / recent.games)}>${percent(recent.wins / recent.games)}</strong>`, html`<span class=${wrClass(all.wins / all.games)}>${percent(all.wins / all.games)}</span>`],
+        ['Gewinnrate', html`<strong class=${winRateTone(recent.wins / recent.games)}>${percent(recent.wins / recent.games)}</strong>`, html`<span class=${winRateTone(all.wins / all.games)}>${percent(all.wins / all.games)}</span>`],
         ['Bilanz', `${recent.wins}S ${recent.games - recent.wins}N`, `${all.wins}S ${all.games - all.wins}N`],
         ['Ø KDA', kdaRatio(recent), kdaRatio(all)],
         ['Killbeteiligung', recent.kpGames ? percent(recent.kp / recent.kpGames, 0) : '–', all.kpGames ? percent(all.kp / all.kpGames, 0) : '–'],
@@ -362,7 +355,7 @@ export function StyleSection({ matches, data, totalChampions }) {
           <span>${s.side === 'blue' ? 'Blaue Seite' : 'Rote Seite'}</span>
           <div class="bar"><i style=${{ width: `${sideGames ? (s.games / sideGames) * 100 : 0}%` }}></i></div>
           <small>${s.games} Spiele (${percent(s.games / sideGames, 0)})</small>
-          <strong class=${s.games ? wrClass(s.wins / s.games) : ''}>${s.games ? percent(s.wins / s.games) : '–'}</strong>
+          <strong class=${s.games ? winRateTone(s.wins / s.games) : ''}>${s.games ? percent(s.wins / s.games) : '–'}</strong>
         </div>`)}
         ${sides[0].games && sides[1].games ? html`<small class="muted">Gewinnratenlücke: ${fixed(Math.abs(sides[0].wins / sides[0].games - sides[1].wins / sides[1].games) * 100)} Pp. zugunsten ${sides[0].wins / sides[0].games >= sides[1].wins / sides[1].games ? 'Blau' : 'Rot'}</small>` : null}
       </div>`}
@@ -378,8 +371,8 @@ export function StyleSection({ matches, data, totalChampions }) {
       <div class="time-head"><strong>Wochentag</strong><small class="muted">Balken = Spiele · Farbe = Winrate</small></div>
       <div class="col-chart tall">${weekdays.map((d) => html`<div class="col" key=${d.label}
         data-tip=${`${d.label} · ${d.games} Spiele · ${d.wins}S ${d.games - d.wins}N${d.games ? ` · ${percent(d.wins / d.games)} WR` : ''}`}>
-        <div class="col-track"><i class=${d.games ? wrClass(d.wins / d.games) : ''} style=${{ height: `${(d.games / maxWeekday) * 100}%` }}></i></div>
-        <small>${d.label.slice(0, 2)} · ${d.games}</small><small class=${d.games ? wrClass(d.wins / d.games) : 'muted'}>${d.games ? percent(d.wins / d.games, 0) : '–'}</small>
+        <div class="col-track"><i class=${d.games ? winRateTone(d.wins / d.games) : ''} style=${{ height: `${(d.games / maxWeekday) * 100}%` }}></i></div>
+        <small>${d.label.slice(0, 2)} · ${d.games}</small><small class=${d.games ? winRateTone(d.wins / d.games) : 'muted'}>${d.games ? percent(d.wins / d.games, 0) : '–'}</small>
       </div>`)}</div>
       </section>
       <section class="time-side">
@@ -387,7 +380,7 @@ export function StyleSection({ matches, data, totalChampions }) {
       <div class="col-chart">${around.map((h) => html`<div class=${`col${h.hour === now ? ' now' : ''}`} key=${h.hour}
         data-tip=${`${h.hour}:00 · ${h.games} Spiele · ${h.wins}S ${h.games - h.wins}N${h.games ? ` · ${percent(h.wins / h.games)} WR` : ''}`}>
         <div class="col-track"><i style=${{ height: `${(h.games / maxWindow) * 100}%` }}></i></div>
-        <small>${h.hour}:00</small><small class=${h.games ? wrClass(h.wins / h.games) : 'muted'}>${h.games ? percent(h.wins / h.games, 0) : '–'}</small>
+        <small>${h.hour}:00</small><small class=${h.games ? winRateTone(h.wins / h.games) : 'muted'}>${h.games ? percent(h.wins / h.games, 0) : '–'}</small>
       </div>`)}</div>
       <div class="heatmap" aria-label="Spiele je Stunde">${hours.map((h) => html`<i key=${h.hour}
         style=${{ opacity: 0.12 + (h.games / maxHour) * 0.88 }} data-tip=${`${h.hour}:00 · ${h.games} Spiele${h.games ? ` · ${percent(h.wins / h.games)} WR` : ''}`}></i>`)}</div>

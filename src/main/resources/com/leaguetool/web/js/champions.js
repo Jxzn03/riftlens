@@ -2,15 +2,19 @@
 import { html, useMemo, useEffect, useState, useCallback } from '/vendor/htm-preact.js';
 import {
   useStore, useViewState, useFetch, useStatsUrl, useSourceLabel, useDeferredUrl, useWinRateClass, select, go, normalize, matchesChampion, number,
-  sortRows, activeSort, nextSort, percent, setPref, useChampionRole, useChampionStatsUrl,
-  useBuildQuery, useBuildItems, runePageRunes, importRunePage, useFavorites, gamePatch,
+  sortRows, activeSort, percent, setPref, useChampionRole, 
+  gamePatch,
+  useAdvancedTips,
 } from './core.js';
 import {
   Icon, Img, Card, Button, SearchInput, Segmented, Slider, Tag, Meter, DataGrid, RateCell, VirtualTable, MasterDetail, HelpTip,
   Empty, Loading, Skeleton, ErrorNote, ItemIcons, RuneIcons, SpellIcons, FavoriteToggle,
+  SortButton,
 } from './ui.js';
 import { ChampionPatchChanges } from './patch.js';
 import { PoolPanel } from './pool.js';
+import { useBuildQuery, useBuildItems, runePageRunes, importRunePage } from './build.js';
+import { useFavorites } from './favorites.js';
 
 const DEFAULTS = { q: '', sort: { key: 'name', dir: 1 }, favoritesOnly: false, pool: false };
 const DETAIL_DEFAULTS = { tab: 'overview' };
@@ -191,10 +195,8 @@ function ChampionDetail({ champion, tab, onTab }) {
   const advancedTips = useAdvancedTips();
   const build = useBuildItems();
   const buildQuery = useBuildQuery();
-  const wiki = useFetch(`/api/champions/${champion.id}/wiki`);
   const details = useFetch(`/api/champions/${champion.id}/detail`);
-  const asRatio = wiki.data && wiki.data.asRatio !== undefined ? wiki.data.asRatio : '';
-  const levels = useFetch(`/api/champions/${champion.id}/levels?${buildQuery}&asRatio=${asRatio}`, { keep: true });
+  const levels = useFetch(`/api/champions/${champion.id}/levels?${buildQuery}`, { keep: true });
   const i = champion.info;
 
   const overview = () => html`
@@ -258,20 +260,10 @@ function ChampionDetail({ champion, tab, onTab }) {
   </div>`;
 }
 
-/**
- * Zusatzwerte, die eine Stats-Tabelle erst nach Klick auf den Pfeil darunter zeigt (Regeneration, Angriffstempo, Reichweite,
- * Wiki-Zusatzdaten, spezielle Haste, Lebensraub usw.); die Kernwerte stehen immer da.
- */
-const EXTRA_STATS = new Set(['Angriffstempo', 'Reichweite', 'Angriffstempo-Ratio', 'Windup', 'Haste Grundfähigkeiten', 'Haste Ultimate',
-  'Haste Immobilisierungen', 'Haste Beschwörerzauber', 'Heil- und Schildstärke', 'Lebensraub', 'Zähigkeit',
-  'Verlangsamungsresistenz', 'Eff. Leben (physisch)', 'Eff. Leben (magisch)']);
-// Regeneration je 5 s: „Lebensreg. (5 s)“ ebenso wie „Mana-Reg. (5 s)“ (Groß-/Kleinschreibung egal).
-const isExtraStat = (row) => EXTRA_STATS.has(row.label) || row.label.toLowerCase().includes('reg. (5 s)');
-
-/** Stats-Tabelle mit den Kernwerten; der Pfeil darunter erweitert sie um alle übrigen Werte. */
+/** Stats-Tabelle mit den Kernwerten; der Pfeil darunter zeigt auch die Zusatzwerte (`extra` vom Server). */
 function StatTable({ head, rows, cells }) {
   const [all, setAll] = useState(false);
-  const core = rows.filter((r) => !isExtraStat(r));
+  const core = rows.filter((r) => !r.extra);
   const shown = all || core.length === rows.length ? rows : core;
   return html`<${DataGrid} head=${head} rows=${shown.map(cells)} />
     ${core.length < rows.length ? html`<button type="button" class="stat-more" aria-expanded=${all} onClick=${() => setAll(!all)}>
@@ -313,10 +305,10 @@ const LOW_WIN_RATE = 0.485;
 /** Ab dieser Pickrate (Anteil an den Spielen des Champions) wird eine Zeile mit niedriger Winrate nur leicht ausgegraut. */
 const LOW_WIN_RATE_POPULAR = 0.15;
 
-/** CSS-Klasse für Auffüller ({@code below-min}) und Zeilen mit sehr niedriger Winrate ({@code low-wr}, bei hoher Pickrate {@code popular}). */
 /** Hinweis zu Snowballing-Items (nur bei „Show Advanced Tooltips“). */
 const SNOWBALL_TIP = 'Snowballing-Item: wird meist nur mit Vorsprung gekauft, die Winrate ist dadurch überhöht. Steht darum hinter den übrigen Einträgen.';
 
+/** CSS-Klasse für Auffüller ({@code below-min}) und Zeilen mit sehr niedriger Winrate ({@code low-wr}, bei hoher Pickrate {@code popular}). */
 function dimClass(line) {
   if (line.snowball) {
     return 'snowball';
@@ -362,14 +354,13 @@ function Ranking({ title, tip, ranking, render, children, withMostPlayed = false
   return html`<div class=${`ranking ${withMostPlayed ? 'compact' : ''} ${columns ? 'columns' : ''}`}>
     <h4 data-tip=${advancedTips && tip ? tip : undefined}>${title}</h4>
     ${!hasLines ? html`<p class="muted small">keine Daten</p>` : html`
-      ${ranking.best ? null : html`<p class="muted small">häufigste (zu wenige Spiele für ein Wilson-Ranking)</p>`}
+      ${ranking.best ? null : html`<p class="muted small">häufigste (zu wenige Spiele für ein Bayes-Ranking)</p>`}
       <div class="rank-lines">${lines.map((line, i) => row(line, i, mostPlayed && sameKey(line.key, mostPlayed.key) ? 'Meistgespielt' : null))}</div>`}
     ${children}
   </div>`;
 }
 
 /** Schalter "Show Advanced Tooltips" aus den Einstellungen (Standard aus). */
-const useAdvancedTips = () => useStore((s) => Boolean(s.prefs.advancedTips));
 
 /** Hinweis zur Skillung: welche Level gemessen und welche aus der besten Max-Reihenfolge abgeleitet sind. */
 function skillPathTip(measured, levels) {
@@ -398,7 +389,7 @@ function SkillOrder({ order, separator }) {
 
 /** Report des Champions auf seiner Rolle; eine neue Rolle lädt erst dann ihre Daten. */
 function useChampionReport(champion, role) {
-  const url = useChampionStatsUrl(`/api/stats/report/${champion.key}`, role);
+  const url = useStatsUrl(`/api/stats/report/${champion.key}`, role || '');
   // Liegt die Seite frisch im Cache des Backends, erscheint sie sofort; sonst bleibt es bei Wartezeit und Abruf.
   const deferred = useDeferredUrl(url, REPORT_DELAY, url && `${url}&cachedOnly=1`);
   return { ...useFetch(deferred), pending: !deferred };
@@ -648,15 +639,9 @@ function CounterList({ title, tip, lines, data }) {
   </div>`;
 }
 
-/** Kopfzelle einer per Klick sortierbaren Delta-Tabelle; {@code onSort(key, dir)} speichert die neue Sortierung, der dritte Klick {@code initial}. */
-const sortHeadCell = (sort, onSort, initial) => (column) => {
-  const active = sort.key === column.key;
-  const next = nextSort(sort, column.key, column.firstDir || -1, initial);
-  return html`<button type="button" class=${`sort-head ${active ? 'active' : ''}`} data-tip=${column.tip}
-    onClick=${() => onSort(next.key, next.dir)}>
-    <span>${column.title}</span>${active ? html`<${Icon} name=${sort.dir === 1 ? 'up' : 'down'} size=${12} />` : null}
-  </button>`;
-};
+/** Kopfzelle einer per Klick sortierbaren Delta-Tabelle; {@code onSort} speichert die neue Sortierung, der dritte Klick {@code initial}. */
+const sortHeadCell = (sort, onSort, initial) => (column) => html`<${SortButton} sort=${sort} colKey=${column.key}
+  title=${column.title} tip=${column.tip} firstDir=${column.firstDir || -1} initial=${initial} onSort=${onSort} />`;
 
 function DeltaRanking({ name, lines, data, damping }) {
   const [view, setView] = useViewState('champion-counters', COUNTERS_DEFAULTS);
@@ -665,7 +650,7 @@ function DeltaRanking({ name, lines, data, damping }) {
   const columns = deltaColumns(data);
   const sort = { key: view.deltaSort, dir: view.deltaDir };
   const sorted = sortRows(lines, columns, sort);
-  const headCell = sortHeadCell(sort, (key, dir) => setView({ deltaSort: key, deltaDir: dir }),
+  const headCell = sortHeadCell(sort, ({ key, dir }) => setView({ deltaSort: key, deltaDir: dir }),
     { key: COUNTERS_DEFAULTS.deltaSort, dir: COUNTERS_DEFAULTS.deltaDir });
   let body;
   if (lines.length === 0) {
@@ -767,7 +752,7 @@ function PairingTable({ name, lines, data, damping, view, setView }) {
   const winRateClass = useWinRateClass();
   const columns = pairingColumns(data);
   const sort = { key: view.sort, dir: view.dir };
-  const headCell = sortHeadCell(sort, (key, dir) => setView({ sort: key, dir }), { key: PAIRINGS_DEFAULTS.sort, dir: PAIRINGS_DEFAULTS.dir });
+  const headCell = sortHeadCell(sort, ({ key, dir }) => setView({ sort: key, dir }), { key: PAIRINGS_DEFAULTS.sort, dir: PAIRINGS_DEFAULTS.dir });
   let body;
   if (lines.length === 0) {
     body = html`<p class="muted small">keine Daten</p>`;
@@ -798,7 +783,7 @@ function PairingsTab({ champion, role, data }) {
   const sourceLabel = useSourceLabel('30');
   const [view, setView] = useViewState('champion-pairings', PAIRINGS_DEFAULTS);
   const advancedTips = useAdvancedTips();
-  const url = useChampionStatsUrl(`/api/stats/pairings/${champion.key}`, role);
+  const url = useStatsUrl(`/api/stats/pairings/${champion.key}`, role || '');
   const pairings = useFetch(useDeferredUrl(url, REPORT_DELAY));
   const p = pairings.data;
   let content;

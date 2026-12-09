@@ -33,8 +33,8 @@ class AppSettingsTest {
         assertTrue(s.updateCheckEnabled());
         assertFalse(s.updatePrereleaseEnabled());
         assertEquals("", s.releaseNotesSeen());
-        assertEquals(AppSettings.DRAFT_ARCHIVE_DEFAULT, s.draftArchiveLimit());
-        assertEquals(AppSettings.FEARLESS_SERIES_DEFAULT, s.fearlessSeriesLimit());
+        assertEquals(AppSettings.DRAFT_ARCHIVE.fallback(), s.draftArchiveLimit());
+        assertEquals(AppSettings.FEARLESS_SERIES.fallback(), s.fearlessSeriesLimit());
         assertEquals("", s.lcuFolder());
         assertFalse(s.riotEnabled());
         assertEquals("euw1", s.platform());
@@ -139,18 +139,18 @@ class AppSettingsTest {
         Files.writeString(home.resolve("settings.properties"),
                 "draft.archive.limit=abc\nfearless.series.limit=7\n");
         AppSettings s = AppSettings.load(home);
-        assertEquals(AppSettings.DRAFT_ARCHIVE_DEFAULT, s.draftArchiveLimit());
-        assertEquals(AppSettings.FEARLESS_SERIES_DEFAULT, s.fearlessSeriesLimit());
+        assertEquals(AppSettings.DRAFT_ARCHIVE.fallback(), s.draftArchiveLimit());
+        assertEquals(AppSettings.FEARLESS_SERIES.fallback(), s.fearlessSeriesLimit());
 
         s.setDraftArchiveLimit(42);
         s.setFearlessSeriesLimit(-1);
-        assertEquals(AppSettings.DRAFT_ARCHIVE_DEFAULT, s.draftArchiveLimit());
-        assertEquals(AppSettings.FEARLESS_SERIES_DEFAULT, s.fearlessSeriesLimit());
+        assertEquals(AppSettings.DRAFT_ARCHIVE.fallback(), s.draftArchiveLimit());
+        assertEquals(AppSettings.FEARLESS_SERIES.fallback(), s.fearlessSeriesLimit());
         s.save();
         assertEquals("100", readFile().getProperty("draft.archive.limit"));
         assertEquals("50", readFile().getProperty("fearless.series.limit"));
-        assertEquals(1000, AppSettings.draftArchiveLimit(1000));
-        assertEquals(100, AppSettings.fearlessSeriesLimit(100));
+        assertEquals(1000, AppSettings.DRAFT_ARCHIVE.of(1000));
+        assertEquals(100, AppSettings.FEARLESS_SERIES.of(100));
     }
 
     @Test

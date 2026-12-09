@@ -1,13 +1,12 @@
 // Pool-Analyse der Favoriten (Champions-Tab): Abdeckung der Lane-Gegner, Lücken, Bann-Vorschläge, Blind-Pick.
 // Idee und Formeln nach dem Champion Pool Designer von Machine LoLing; nur Lane-Matchups, nur auf Knopfdruck.
 import { html, useMemo, useState, useRef, useLayoutEffect } from '/vendor/htm-preact.js';
-import { useStore, useViewState, useSourceLabel, useFavorites, useFavoriteInfo, api, percent } from './core.js';
+import { useStore, useViewState, useSourceLabel, api, percent, useAdvancedTips, ROLES } from './core.js';
 import { Icon, Img, Card, Button, Segmented, Tag, Empty, Loading, ErrorNote } from './ui.js';
+import { useFavorites, useFavoriteInfo } from './favorites.js';
 
-const ROLES = [
-  { value: 'TOP', label: 'Top' }, { value: 'JUNGLE', label: 'Jungle' }, { value: 'MIDDLE', label: 'Mid' },
-  { value: 'BOTTOM', label: 'Bot' }, { value: 'UTILITY', label: 'Support' },
-];
+// Hier heißt die ADC-Rolle „Bot“.
+const POOL_ROLES = ROLES.map((r) => (r.value === 'BOTTOM' ? { ...r, label: 'Bot' } : r));
 const MAX_POOL = 8;
 const DEFAULTS = { role: 'TOP', topX: '1' };
 const BLIND_LABELS = { STABLE: ['blind gut', 'good-tag'], MEDIUM: ['blind mittel', 'soft'], POLARIZED: ['nicht blind', 'bad-tag'] };
@@ -42,7 +41,7 @@ function poolOf(favorites, info, role) {
 export function PoolPanel({ onClose }) {
   const data = useStore((s) => s.data);
   const tier = useStore((s) => s.dataSource.tier);
-  const advancedTips = useStore((s) => Boolean(s.prefs.advancedTips));
+  const advancedTips = useAdvancedTips();
   const sourceLabel = useSourceLabel();
   const favoritesSet = useFavorites();
   const favorites = useMemo(() => [...favoritesSet], [favoritesSet]);
@@ -65,7 +64,7 @@ export function PoolPanel({ onClose }) {
       <p class="muted small">Wie gut decken deine Favoriten die gängigen Lane-Gegner ab? Je Gegner zählt die beste Antwort aus deinem Pool
         (gedämpfte Matchup-Effekte wie in den Counters). Lädt je Champion seine Lolalytics-Seite (12 h Cache), nur auf Knopfdruck.</p>
       <div class="pool-controls">
-        <${Segmented} label="Rolle" value=${view.role} onChange=${(role) => setView({ role })} options=${ROLES} />
+        <${Segmented} label="Rolle" value=${view.role} onChange=${(role) => setView({ role })} options=${POOL_ROLES} />
         <${Segmented} label="Beste Antworten je Gegner" value=${view.topX} onChange=${(topX) => setView({ topX })}
           options=${[{ value: '1', label: 'Top 1', tip: 'Nur die beste Antwort zählt (Solo Queue: du wählst einen Champion)' },
             { value: '2', label: 'Top 2', tip: 'Mittel der zwei besten Antworten' },
@@ -74,7 +73,7 @@ export function PoolPanel({ onClose }) {
       </div>
       <div class="pool-members-preview">
         ${pool.champions.length === 0
-          ? html`<span class="muted small">Keine Favoriten für ${ROLES.find((r) => r.value === view.role).label}. Favoriten mit Stern markieren, Rollen in den Draft-Optionen festlegen.</span>`
+          ? html`<span class="muted small">Keine Favoriten für ${POOL_ROLES.find((r) => r.value === view.role).label}. Favoriten mit Stern markieren, Rollen in den Draft-Optionen festlegen.</span>`
           : pool.champions.map((key) => {
             const champion = data.championByKey.get(key);
             const fixed = pool.fixed.includes(key);

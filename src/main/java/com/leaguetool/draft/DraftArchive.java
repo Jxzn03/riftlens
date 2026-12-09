@@ -6,15 +6,12 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.leaguetool.draft.FearlessSeries.Result;
 import com.leaguetool.draft.RolePredictor.Slot;
 import com.leaguetool.model.Role;
-import com.leaguetool.util.AtomicFiles;
+import com.leaguetool.util.JsonFile;
 import com.leaguetool.util.Json;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -25,6 +22,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 /**
@@ -38,7 +37,7 @@ import java.util.stream.Stream;
  * {@link #MIN_CHANGES} Champions unterscheidet. So lässt sich ein geladener Draft beliebig mit einzelnen anderen Picks
  * durchspielen, ohne dass jede Variante einen Eintrag anlegt und ältere Drafts aus dem Archiv drängt.
  *
- * <p>Gelöschte Einträge kommen in einen Papierkorb (in derselben Datei) und werden nach {@link #TRASH_RETENTION}
+ * <p>Gelöschte Einträge kommen in einen Papierkorb (in derselben Datei) und werden nach {@link Trash#RETENTION}
  * endgültig entfernt; bis dahin lassen sie sich wiederherstellen.
  */
 public final class DraftArchive {
@@ -48,8 +47,6 @@ public final class DraftArchive {
     public static final int TEAM_SIZE = 5;
     public static final int MAX_BANS = 10;
     private static final int FORMAT_VERSION = 1;
-    /** So lange bleiben gelöschte Drafts wiederherstellbar. */
-    public static final Duration TRASH_RETENTION = Duration.ofDays(7);
 
     /** Ein Draft vom Brett. */
     public record Draft(List<Slot> ally, List<Slot> enemy, List<Integer> bans) {
@@ -77,12 +74,16 @@ public final class DraftArchive {
             shownRoles = openShown(draft, shownRoles);
         }
 
-        public Entry(String id, Instant savedAt, String patch, Draft draft, Map<Integer, Role> shownRoles, Result result) {
-            this(id, savedAt, patch, draft, shownRoles, result, null);
+        Entry withDraft(Draft newDraft, Map<Integer, Role> newShownRoles) {
+            return new Entry(id, savedAt, patch, newDraft, newShownRoles, result, ownRole);
         }
 
-        public Entry(String id, Instant savedAt, String patch, Draft draft, Map<Integer, Role> shownRoles) {
-            this(id, savedAt, patch, draft, shownRoles, null, null);
+        Entry withResult(Result newResult) {
+            return new Entry(id, savedAt, patch, draft, shownRoles, newResult, ownRole);
+        }
+
+        Entry withOwnRole(Role newOwnRole) {
+            return new Entry(id, savedAt, patch, draft, shownRoles, result, newOwnRole);
         }
     }
 
@@ -98,14 +99,6 @@ public final class DraftArchive {
         return Map.copyOf(open);
     }
 
-    /** Ein gelöschter Eintrag im Papierkorb; nach {@link #TRASH_RETENTION} wird er endgültig entfernt. */
-    public record TrashEntry(Entry entry, Instant deletedAt) {
-
-        public Instant expiresAt() {
-            return deletedAt.plus(TRASH_RETENTION);
-        }
-    }
-
     /**
      * @param entry   der neue Eintrag, sonst der ähnlichste vorhandene
      * @param changes ausgetauschte Champions gegenüber {@code entry} (0 beim neuen Eintrag)
@@ -113,18 +106,17 @@ public final class DraftArchive {
     public record Outcome(boolean saved, Entry entry, int changes) {
     }
 
-    private final Path file;
+    private final JsonFile file;
     private final Clock clock;
     private List<Entry> entries;
-    private List<TrashEntry> trash;
-    private boolean unreadable;
+    private Trash<Entry> trash;
 
     public DraftArchive(Path file) {
         this(file, Clock.systemUTC());
     }
 
     public DraftArchive(Path file, Clock clock) {
-        this.file = file;
+        this.file = new JsonFile(file);
         this.clock = clock;
     }
 
@@ -139,26 +131,13 @@ public final class DraftArchive {
         return load().stream().filter(e -> e.id().equals(id)).findFirst();
     }
 
-    /** Wie {@link #record(Draft, String, Map, int)} ohne angezeigte Auto-Rollen. */
-    public synchronized Outcome record(Draft draft, String patch, int limit) throws IOException {
-        return record(draft, patch, Map.of(), limit);
-    }
-
     /**
      * Nimmt einen vollständigen Draft auf, wenn er sich von jedem der gezeigten Einträge in mindestens
      * {@link #MIN_CHANGES} Champions unterscheidet. Ältere Einträge über {@code limit} fallen dabei weg.
      *
      * @param shownRoles angezeigte Auto-Rollen beim Aufnehmen, siehe {@link Entry}
+     * @param ownRole    eigene Rolle beim Aufnehmen, siehe {@link Entry}; {@code null} = unbekannt
      * @throws IllegalArgumentException wenn der Draft nicht vollständig ist
-     */
-    public synchronized Outcome record(Draft draft, String patch, Map<Integer, Role> shownRoles, int limit) throws IOException {
-        return record(draft, patch, shownRoles, null, limit);
-    }
-
-    /**
-     * Wie {@link #record(Draft, String, Map, int)}, dazu die eigene Rolle in „Dein Team“.
-     *
-     * @param ownRole eigene Rolle beim Aufnehmen, siehe {@link Entry}; {@code null} = unbekannt
      */
     public synchronized Outcome record(Draft draft, String patch, Map<Integer, Role> shownRoles, Role ownRole, int limit)
             throws IOException {
@@ -186,11 +165,6 @@ public final class DraftArchive {
         return new Outcome(true, entry, 0);
     }
 
-    /** Wie {@link #updateRoles(String, List, List, Map)} ohne angezeigte Auto-Rollen. */
-    public synchronized Entry updateRoles(String id, List<Slot> ally, List<Slot> enemy) throws IOException {
-        return updateRoles(id, ally, enemy, Map.of());
-    }
-
     /**
      * Ändert nur die festen Rollen eines gespeicherten Eintrags (z. B. im Nachhinein korrigiert). Zeitpunkt, Patch und Bans
      * bleiben, die Reihenfolge je Team kommt vom Brett; ein Draft mit anderen Champions geht weiter über {@link #record}.
@@ -200,23 +174,7 @@ public final class DraftArchive {
      * @throws IllegalArgumentException wenn sich Champions unterscheiden oder eine Rolle doppelt vergeben ist
      */
     public synchronized Entry updateRoles(String id, List<Slot> ally, List<Slot> enemy, Map<Integer, Role> shownRoles) throws IOException {
-        List<Entry> all = new ArrayList<>(load());
-        for (int i = 0; i < all.size(); i++) {
-            Entry entry = all.get(i);
-            if (entry.id().equals(id)) {
-                Entry updated = new Entry(entry.id(), entry.savedAt(), entry.patch(), withRoles(entry.draft(), ally, enemy), shownRoles, entry.result(),
-                        entry.ownRole());
-                all.set(i, updated);
-                write(all, trash);
-                return updated;
-            }
-        }
-        return null;
-    }
-
-    /** Wie {@link #updateRolesMatching(Draft, Map)} ohne angezeigte Auto-Rollen. */
-    public synchronized int updateRolesMatching(Draft changed) throws IOException {
-        return updateRolesMatching(changed, Map.of());
+        return update(id, entry -> entry.withDraft(withRoles(entry.draft(), ally, enemy), shownRoles));
     }
 
     /**
@@ -235,11 +193,10 @@ public final class DraftArchive {
             if (changes(entry.draft(), changed) != 0) {
                 continue;
             }
-            boolean sameSides = sameChampions(entry.draft().ally(), changed.ally());
-            Draft updated = sameSides ? withRoles(entry.draft(), changed.ally(), changed.enemy())
-                    : withRoles(entry.draft(), changed.enemy(), changed.ally());
+            Draft aligned = aligned(entry.draft(), changed);
+            Draft updated = withRoles(entry.draft(), aligned.ally(), aligned.enemy());
             if (!updated.equals(entry.draft())) {
-                all.set(i, new Entry(entry.id(), entry.savedAt(), entry.patch(), updated, shownRoles, entry.result(), entry.ownRole()));
+                all.set(i, entry.withDraft(updated, shownRoles));
                 count++;
             }
         }
@@ -275,11 +232,6 @@ public final class DraftArchive {
         return count;
     }
 
-    /** Wie {@link #reconstruct(Draft, Instant, String, Map)} ohne angezeigte Auto-Rollen. */
-    public synchronized Entry reconstruct(Draft draft, Instant savedAt, String patch) throws IOException {
-        return reconstruct(draft, savedAt, patch, Map.of());
-    }
-
     /**
      * Legt einen Draft (z. B. ein Fearless-Spiel) wieder an, wenn es weder unter den Einträgen noch im Papierkorb einen
      * gleichen gibt ({@link #changes} = 0), etwa nach endgültigem Löschen. Ohne Varianten-Regel und ohne Kürzung auf das
@@ -295,11 +247,11 @@ public final class DraftArchive {
         }
         List<Entry> all = new ArrayList<>(load());
         boolean exists = all.stream().anyMatch(e -> changes(e.draft(), draft) == 0)
-                || trash.stream().anyMatch(t -> changes(t.entry().draft(), draft) == 0);
+                || trash.find(e -> changes(e.draft(), draft) == 0).isPresent();
         if (exists) {
             return null;
         }
-        Entry entry = new Entry(UUID.randomUUID().toString(), savedAt, patch == null ? "" : patch, draft, shownRoles);
+        Entry entry = new Entry(UUID.randomUUID().toString(), savedAt, patch == null ? "" : patch, draft, shownRoles, null, null);
         all.add(entry);
         all.sort(Comparator.comparing(Entry::savedAt).reversed());
         write(all, trash);
@@ -312,7 +264,7 @@ public final class DraftArchive {
      * @return der geänderte Eintrag oder {@code null}, wenn es ihn nicht gibt
      */
     public synchronized Entry updateResult(String id, Result result) throws IOException {
-        return update(id, entry -> new Entry(entry.id(), entry.savedAt(), entry.patch(), entry.draft(), entry.shownRoles(), result, entry.ownRole()));
+        return update(id, entry -> entry.withResult(result));
     }
 
     /**
@@ -322,11 +274,11 @@ public final class DraftArchive {
      * @return der geänderte Eintrag oder {@code null}, wenn es ihn nicht gibt
      */
     public synchronized Entry updateOwnRole(String id, Role ownRole) throws IOException {
-        return update(id, entry -> new Entry(entry.id(), entry.savedAt(), entry.patch(), entry.draft(), entry.shownRoles(), entry.result(), ownRole));
+        return update(id, entry -> entry.withOwnRole(ownRole));
     }
 
     /** Ändert einen Eintrag und schreibt nur, wenn sich etwas ändert; {@code null}, wenn es ihn nicht gibt. */
-    private Entry update(String id, java.util.function.UnaryOperator<Entry> change) throws IOException {
+    private Entry update(String id, UnaryOperator<Entry> change) throws IOException {
         List<Entry> all = new ArrayList<>(load());
         for (int i = 0; i < all.size(); i++) {
             Entry entry = all.get(i);
@@ -344,6 +296,11 @@ public final class DraftArchive {
 
     private static Result flip(Result result) {
         return result == null ? null : result == Result.WIN ? Result.LOSS : Result.WIN;
+    }
+
+    /** {@code other} (dieselben zehn Champions wie {@code stored}) mit den Seiten in der Ausrichtung von {@code stored}. */
+    static Draft aligned(Draft stored, Draft other) {
+        return sameChampions(stored.ally(), other.ally()) ? other : new Draft(other.enemy(), other.ally(), other.bans());
     }
 
     private static boolean sameChampions(List<Slot> a, List<Slot> b) {
@@ -382,7 +339,7 @@ public final class DraftArchive {
     }
 
     /**
-     * Legt einen Eintrag in den Papierkorb. Dort bleibt er {@link #TRASH_RETENTION} wiederherstellbar.
+     * Legt einen Eintrag in den Papierkorb. Dort bleibt er {@link Trash#RETENTION} wiederherstellbar.
      *
      * @return ob es den Eintrag gab
      */
@@ -393,10 +350,7 @@ public final class DraftArchive {
             return false;
         }
         all.remove(removed);
-        List<TrashEntry> updatedTrash = new ArrayList<>();
-        updatedTrash.add(new TrashEntry(removed, clock.instant()));
-        updatedTrash.addAll(trash);
-        write(all, updatedTrash);
+        write(all, trash.add(List.of(removed), clock.instant()));
         return true;
     }
 
@@ -413,35 +367,26 @@ public final class DraftArchive {
             return 0;
         }
         all.removeAll(matching);
-        Instant now = clock.instant();
-        List<TrashEntry> updatedTrash = new ArrayList<>();
-        matching.forEach(e -> updatedTrash.add(new TrashEntry(e, now)));
-        updatedTrash.addAll(trash);
-        write(all, updatedTrash);
+        write(all, trash.add(matching, clock.instant()));
         return matching.size();
     }
 
     /** Holt alle Einträge aus dem Papierkorb zurück, die einem der Drafts entsprechen. @return Anzahl */
     public synchronized int restoreMatching(List<Draft> drafts) throws IOException {
         load();
-        List<TrashEntry> matching = trash.stream()
-                .filter(t -> drafts.stream().anyMatch(d -> changes(t.entry().draft(), d) == 0)).toList();
+        Predicate<Entry> isMatch = e -> drafts.stream().anyMatch(d -> changes(e.draft(), d) == 0);
+        List<Entry> matching = trash.findAll(isMatch);
         if (matching.isEmpty()) {
             return 0;
         }
-        List<Entry> all = new ArrayList<>(entries);
-        matching.forEach(t -> all.add(t.entry()));
-        all.sort(Comparator.comparing(Entry::savedAt).reversed());
-        List<TrashEntry> updatedTrash = new ArrayList<>(trash);
-        updatedTrash.removeAll(matching);
-        write(all, updatedTrash);
+        restore(matching, trash.without(isMatch));
         return matching.size();
     }
 
     /** Der Papierkorb, zuletzt gelöschter zuerst; abgelaufene Einträge sind schon entfernt. */
-    public synchronized List<TrashEntry> trash() throws IOException {
+    public synchronized List<Trash.Item<Entry>> trash() throws IOException {
         load();
-        return trash;
+        return trash.items();
     }
 
     /**
@@ -451,27 +396,28 @@ public final class DraftArchive {
      */
     public synchronized boolean restore(String id) throws IOException {
         load();
-        TrashEntry restored = trash.stream().filter(t -> t.entry().id().equals(id)).findFirst().orElse(null);
+        Entry restored = trash.find(e -> e.id().equals(id)).orElse(null);
         if (restored == null) {
             return false;
         }
-        List<Entry> all = new ArrayList<>(entries);
-        all.add(restored.entry());
-        all.sort(Comparator.comparing(Entry::savedAt).reversed());
-        List<TrashEntry> updatedTrash = new ArrayList<>(trash);
-        updatedTrash.remove(restored);
-        write(all, updatedTrash);
+        restore(List.of(restored), trash.without(e -> e.id().equals(id)));
         return true;
+    }
+
+    private void restore(List<Entry> restored, Trash<Entry> remaining) throws IOException {
+        List<Entry> all = new ArrayList<>(entries);
+        all.addAll(restored);
+        all.sort(Comparator.comparing(Entry::savedAt).reversed());
+        write(all, remaining);
     }
 
     /** Löscht einen Eintrag aus dem Papierkorb endgültig. @return ob er dort lag */
     public synchronized boolean purge(String id) throws IOException {
         load();
-        List<TrashEntry> updatedTrash = new ArrayList<>(trash);
-        if (!updatedTrash.removeIf(t -> t.entry().id().equals(id))) {
+        if (trash.find(e -> e.id().equals(id)).isEmpty()) {
             return false;
         }
-        write(entries, updatedTrash);
+        write(entries, trash.without(e -> e.id().equals(id)));
         return true;
     }
 
@@ -480,7 +426,7 @@ public final class DraftArchive {
         load();
         int count = trash.size();
         if (count > 0) {
-            write(entries, List.of());
+            write(entries, Trash.empty());
         }
         return count;
     }
@@ -509,67 +455,43 @@ public final class DraftArchive {
             readFile();
         }
         Instant now = clock.instant();
-        if (trash.stream().anyMatch(t -> !t.expiresAt().isAfter(now))) {
-            write(entries, trash.stream().filter(t -> t.expiresAt().isAfter(now)).toList());
+        if (trash.hasExpired(now)) {
+            write(entries, trash.withoutExpired(now));
         }
         return entries;
     }
 
     private void readFile() {
         entries = List.of();
-        trash = List.of();
-        if (!Files.isRegularFile(file)) {
+        trash = Trash.empty();
+        Optional<JsonNode> read = file.read();
+        if (read.isEmpty()) {
             return;
         }
-        try {
-            JsonNode root = Json.MAPPER.readTree(Files.readAllBytes(file));
-            if (!root.isObject()) {
-                unreadable = true;
-                return;
+        JsonNode root = read.get();
+        List<Entry> loaded = new ArrayList<>();
+        for (JsonNode node : root.path("entries")) {
+            Entry entry = entry(node);
+            if (entry != null) {
+                loaded.add(entry);
             }
-            List<Entry> loaded = new ArrayList<>();
-            for (JsonNode node : root.path("entries")) {
-                Entry entry = entry(node);
-                if (entry != null) {
-                    loaded.add(entry);
-                }
-            }
-            List<TrashEntry> deleted = new ArrayList<>();
-            for (JsonNode node : root.path("trash")) {
-                Entry entry = entry(node);
-                if (entry != null && node.path("deletedAt").isTextual()) {
-                    try {
-                        deleted.add(new TrashEntry(entry, Instant.parse(node.path("deletedAt").asText())));
-                    } catch (RuntimeException e) {
-                        // beschädigter Zeitpunkt: Eintrag überspringen
-                    }
-                }
-            }
-            entries = List.copyOf(loaded);
-            trash = List.copyOf(deleted);
-        } catch (IOException e) {
-            // Unlesbar: Beim nächsten Schreiben wird sie beiseitegelegt statt überschrieben.
-            unreadable = true;
         }
+        entries = List.copyOf(loaded);
+        trash = Trash.read(root.path("trash"), DraftArchive::entry);
     }
 
-    private void write(List<Entry> updated, List<TrashEntry> updatedTrash) throws IOException {
-        if (unreadable && Files.isRegularFile(file)) {
-            Files.move(file, file.resolveSibling(file.getFileName() + ".bad"), StandardCopyOption.REPLACE_EXISTING);
-            unreadable = false;
-        }
+    private void write(List<Entry> updated, Trash<Entry> updatedTrash) throws IOException {
         ObjectNode root = Json.MAPPER.createObjectNode();
         root.put("version", FORMAT_VERSION);
         ArrayNode list = root.putArray("entries");
         updated.forEach(entry -> writeEntry(list.addObject(), entry));
-        ArrayNode deleted = root.putArray("trash");
-        updatedTrash.forEach(t -> writeEntry(deleted.addObject(), t.entry()).put("deletedAt", t.deletedAt().toString()));
-        AtomicFiles.write(file, Json.prettyBytes(root));
+        updatedTrash.write(root.putArray("trash"), DraftArchive::writeEntry);
+        file.write(root);
         entries = List.copyOf(updated);
-        trash = List.copyOf(updatedTrash);
+        trash = updatedTrash;
     }
 
-    private static ObjectNode writeEntry(ObjectNode node, Entry entry) {
+    private static void writeEntry(ObjectNode node, Entry entry) {
         node.put("id", entry.id());
         node.put("savedAt", entry.savedAt().toString());
         node.put("patch", entry.patch());
@@ -580,7 +502,6 @@ public final class DraftArchive {
         if (entry.ownRole() != null) {
             node.put("ownRole", entry.ownRole().name());
         }
-        return node;
     }
 
     /** Eine gespeicherte Rolle; unbekannt oder fehlend → {@code null}, der Eintrag bleibt dann trotzdem lesbar. */

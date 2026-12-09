@@ -7,10 +7,12 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.NullNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
+import com.leaguetool.data.lolalytics.LolalyticsBuild.ShardRow;
 import com.leaguetool.util.Json;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -224,10 +226,7 @@ final class LolalyticsState {
         JsonNode root = Json.MAPPER.readTree(json);
         Map<Integer, LolalyticsBuild.Entry> runes = new HashMap<>();
         Map<Integer, LolalyticsBuild.Entry> subRunes = new HashMap<>();
-        List<Map<Integer, LolalyticsBuild.Entry>> shardRows = new ArrayList<>();
-        for (int row = 0; row < LolalyticsBuild.SHARD_ROWS; row++) {
-            shardRows.add(new HashMap<>());
-        }
+        Map<ShardRow, Map<Integer, LolalyticsBuild.Entry>> shards = new EnumMap<>(ShardRow.class);
         for (Map.Entry<String, JsonNode> e : root.path("runes").properties()) {
             // Je Rune: [Pickrate, Winrate, Spiele]; der erste Eintrag gilt im Hauptbaum, der zweite im Sekundärbaum
             // (Keystones haben nur den ersten). Shards (IDs 5000–5999) stehen im selben Block: die mittlere Reihe mit
@@ -235,7 +234,8 @@ final class LolalyticsState {
             String key = e.getKey();
             if (key.matches("5\\d{3}f?") && e.getValue().path(0).isArray()) {
                 String id = key.substring(0, 4);
-                shardRows.get(shardRow(key)).put(Integer.valueOf(id), runeEntry(id, e.getValue().path(0)));
+                shards.computeIfAbsent(shardRow(key), row -> new HashMap<>())
+                        .put(Integer.valueOf(id), runeEntry(id, e.getValue().path(0)));
                 continue;
             }
             if (!key.matches("\\d+")) {
@@ -262,13 +262,14 @@ final class LolalyticsState {
         return new LolalyticsBuild(root.path("n").asInt(), root.path("wr").asDouble() / 100.0,
                 root.path("pr").asDouble() / 100.0, root.path("br").asDouble() / 100.0,
                 entries(root.path("startSet")), entries(root.path("builtBootSet3")), entries(root.path("boots")),
-                runes, subRunes, shardRows, pages, entries(root.path("skillOrder")), entries(root.path("skill6")),
+                new LolalyticsBuild.Runes(runes, subRunes, shards, pages),
+                new LolalyticsBuild.Skills(entries(root.path("skillOrder")), entries(root.path("skill6")),
+                        entries(root.path("skill15"))),
                 entries(root.path("spells")), pairs(root.path("enemy")),
                 new LolalyticsBuild.Damage(root.path("damage").path("physical").asDouble(),
                         root.path("damage").path("magic").asDouble(), root.path("damage").path("true").asDouble()),
                 gameLength(root.path("time"), root.path("timeWin")),
-                ITEM_SLOTS.stream().map(slot -> new LolalyticsBuild.ItemSlot(slot, entries(root.path("item" + slot)))).toList(),
-                entries(root.path("skill15")));
+                ITEM_SLOTS.stream().map(slot -> new LolalyticsBuild.ItemSlot(slot, entries(root.path("item" + slot)))).toList());
     }
 
     /** Shards der Offensive als reine Zahl (Aatrox: 5008 92 %, 5005 7 %, 5007 1,1 %, zusammen 100 %). */
@@ -278,11 +279,11 @@ final class LolalyticsState {
      * Reihe eines Shard-Schlüssels: Endung f ist die mittlere Reihe (Flex), die Offensiv-Shards als reine Zahl die obere,
      * alle übrigen reinen Zahlen die untere (Defensive; 5001, 5011, 5013).
      */
-    static int shardRow(String key) {
+    static ShardRow shardRow(String key) {
         if (key.endsWith("f")) {
-            return 1;
+            return ShardRow.FLEX;
         }
-        return OFFENSE_SHARDS.contains(key) ? 0 : 2;
+        return OFFENSE_SHARDS.contains(key) ? ShardRow.OFFENSE : ShardRow.DEFENSE;
     }
 
     /** Eintrag einer Rune aus {@code [Pickrate, Winrate, Spiele]} (Prozent). */

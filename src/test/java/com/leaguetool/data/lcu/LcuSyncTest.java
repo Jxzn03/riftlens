@@ -1,6 +1,7 @@
 package com.leaguetool.data.lcu;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -9,10 +10,14 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class LcuSyncTest {
@@ -23,10 +28,48 @@ class LcuSyncTest {
     private final AtomicInteger lookups = new AtomicInteger();
     private final FakeClient client = new FakeClient();
     private final List<LcuSync.State> published = new ArrayList<>();
+    private RuntimeException connectFailure;
     private final LcuSync sync = new LcuSync(() -> {
         lookups.incrementAndGet();
         return found;
-    }, lockfile -> client, published::add, false);
+    }, lockfile -> {
+        if (connectFailure != null) {
+            throw connectFailure;
+        }
+        return client;
+    }, published::add, new ManualScheduler());
+
+    /** Plant nur; Abfragen laufen erst über {@link #runNext()}, ohne Thread und ohne Wartezeit. */
+    static final class ManualScheduler implements LcuSync.Scheduler {
+        final List<FutureTask<Void>> tasks = new ArrayList<>();
+        final List<Long> delays = new ArrayList<>();
+
+        @Override
+        public Future<?> schedule(Runnable task, long delayMs) {
+            FutureTask<Void> future = new FutureTask<>(task, null);
+            tasks.add(future);
+            delays.add(delayMs);
+            return future;
+        }
+
+        /** Geplante, weder abgebrochene noch gelaufene Abfragen. */
+        long pending() {
+            return tasks.stream().filter(t -> !t.isDone()).count();
+        }
+
+        void runNext() {
+            FutureTask<Void> task = tasks.stream().filter(t -> !t.isDone()).findFirst().orElseThrow();
+            task.run();
+        }
+
+        long lastDelay() {
+            return delays.get(delays.size() - 1);
+        }
+
+        @Override
+        public void close() {
+        }
+    }
 
     /** Antwortet wie der Client; merkt sich jede Abfrage. */
     private static final class FakeClient implements LcuTransport {
@@ -50,7 +93,7 @@ class LcuSyncTest {
         sync.close();
     }
 
-    /** Ohne Hintergrund-Thread: jeder Abgleich läuft synchron im Test. */
+    /** Ein Abgleich synchron im Test, unabhängig vom Planer. */
     private LcuSync.State poll() {
         return sync.pollOnce();
     }
@@ -113,6 +156,26 @@ class LcuSyncTest {
     }
 
     @Test
+    void pickableChampionsAreReadAgainForANewChampSelectAndAfterReconnecting() {
+        sync.setEnabled(true);
+        client.session = ChampSelectTest.json(ChampSelectTest.DRAFT);
+        poll();
+        ((ObjectNode) client.session).put("gameId", 999_999);
+        assertEquals(List.of(103, 59, 412), poll().pickable());
+        assertEquals(2, pickableCalls(), "Neue Auswahl: Liste neu lesen");
+
+        client.failure = new IOException("Verbindung abgelehnt");
+        poll();
+        client.failure = null;
+        assertEquals(List.of(103, 59, 412), poll().pickable());
+        assertEquals(3, pickableCalls(), "Nach neuer Verbindung einmal neu lesen");
+    }
+
+    private long pickableCalls() {
+        return client.calls.stream().filter(e -> e == LcuEndpoint.PICKABLE_CHAMPIONS).count();
+    }
+
+    @Test
     void unreachableClientIsLookedUpAgain() {
         sync.setEnabled(true);
         poll();
@@ -126,6 +189,27 @@ class LcuSyncTest {
         client.failure = null;
         assertEquals(LcuSync.Status.IDLE, poll().status());
         assertEquals(before + 1, lookups.get(), "Neuer Start des Clients: Zugang neu lesen");
+    }
+
+    @Test
+    void champSelectBelongsOnlyToTheChampSelectState() {
+        ChampSelect cs = ChampSelect.parse(ChampSelectTest.json(ChampSelectTest.DRAFT));
+        assertThrows(IllegalArgumentException.class,
+                () -> new LcuSync.State(LcuSync.Status.IDLE, "", cs, List.of()));
+        assertThrows(IllegalArgumentException.class,
+                () -> new LcuSync.State(LcuSync.Status.CHAMP_SELECT, "", null, List.of()));
+    }
+
+    @Test
+    void failingConnectionSetupIsReportedAndRetried() {
+        sync.setEnabled(true);
+        connectFailure = new IllegalStateException("TLS für den League-Client nicht einrichtbar");
+        LcuSync.State state = poll();
+        assertEquals(LcuSync.Status.UNREACHABLE, state.status());
+        assertTrue(state.message().contains("TLS"));
+
+        connectFailure = null;
+        assertEquals(LcuSync.Status.IDLE, poll().status(), "Beim nächsten Abgleich neu verbinden");
     }
 
     @Test
@@ -152,17 +236,50 @@ class LcuSyncTest {
     }
 
     @Test
-    void quickOffOnDuringARunningPollDoesNotCreateASecondPollingChain() throws Exception {
-        AtomicInteger sessionCalls = new AtomicInteger();
-        AtomicInteger lookupCalls = new AtomicInteger();
-        java.util.concurrent.atomic.AtomicReference<LcuSync> holder = new java.util.concurrent.atomic.AtomicReference<>();
-        LcuTransport transport = endpoint -> {
-            if (endpoint == LcuEndpoint.CHAMP_SELECT_SESSION) {
-                sessionCalls.incrementAndGet();
+    void pollingPaceFollowsTheState() {
+        ManualScheduler scheduler = new ManualScheduler();
+        try (LcuSync chain = new LcuSync(() -> found, lockfile -> client, state -> { }, scheduler)) {
+            chain.setEnabled(true);
+            assertEquals(0, scheduler.lastDelay(), "Erste Abfrage sofort");
+
+            found = Optional.empty();
+            scheduler.runNext();
+            assertEquals(LcuSync.NO_CLIENT_DELAY_MS, scheduler.lastDelay());
+
+            found = Optional.of(LOCKFILE);
+            scheduler.runNext();
+            assertEquals(LcuSync.IDLE_DELAY_MS, scheduler.lastDelay());
+
+            client.session = ChampSelectTest.json(ChampSelectTest.DRAFT);
+            scheduler.runNext();
+            assertEquals(LcuSync.CHAMP_SELECT_DELAY_MS, scheduler.lastDelay());
+            assertEquals(1, scheduler.pending());
+
+            chain.setEnabled(false);
+            assertEquals(0, scheduler.pending(), "Ausschalten bricht die geplante Abfrage ab");
+        }
+    }
+
+    @Test
+    void chainContinuesWhenTheListenerFails() {
+        ManualScheduler scheduler = new ManualScheduler();
+        AtomicInteger notified = new AtomicInteger();
+        try (LcuSync chain = new LcuSync(() -> found, lockfile -> client, state -> {
+            if (notified.incrementAndGet() > 1) {
+                throw new IllegalStateException("Ereignis nicht zustellbar");
             }
-            return Optional.ofNullable(endpoint == LcuEndpoint.CHAMP_SELECT_SESSION
-                    ? ChampSelectTest.json(ChampSelectTest.DRAFT) : ChampSelectTest.json("[103]"));
-        };
+        }, scheduler)) {
+            chain.setEnabled(true);
+            scheduler.runNext();
+            assertEquals(1, scheduler.pending(), "Die nächste Abfrage ist trotz Fehler geplant");
+        }
+    }
+
+    @Test
+    void quickOffOnDuringARunningPollDoesNotCreateASecondPollingChain() {
+        ManualScheduler scheduler = new ManualScheduler();
+        AtomicInteger lookupCalls = new AtomicInteger();
+        AtomicReference<LcuSync> holder = new AtomicReference<>();
         Supplier<Optional<LcuLockfile>> locator = () -> {
             if (lookupCalls.incrementAndGet() == 1) {
                 // Der Abgleich läuft gerade und hält den Monitor; Aus und An kommen währenddessen (hier
@@ -172,11 +289,11 @@ class LcuSyncTest {
             }
             return Optional.of(LOCKFILE);
         };
-        try (LcuSync background = new LcuSync(locator, lockfile -> transport, state -> { }, true)) {
-            holder.set(background);
-            background.setEnabled(true);
-            Thread.sleep(2300); // in der Auswahl jede Sekunde: eine Kette ergibt etwa 4, zwei Ketten etwa 6 Abfragen
-            assertTrue(sessionCalls.get() <= 5, "Abfragen: " + sessionCalls.get());
+        try (LcuSync chain = new LcuSync(locator, lockfile -> client, state -> { }, scheduler)) {
+            holder.set(chain);
+            chain.setEnabled(true);
+            scheduler.runNext();
+            assertEquals(1, scheduler.pending(), "Nur die Kette der neuen Runde plant weiter");
         }
     }
 }

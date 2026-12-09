@@ -70,7 +70,7 @@ public final class DDragonParser {
                     passive.path("name").asText(""),
                     Text.htmlToPlain(passive.path("description").asText("")),
                     1, List.of(), List.of(), "", List.of(),
-                    file, passive.path("image").path("group").asText("passive")));
+                    file));
         }
         JsonNode spells = c.path("spells");
         AbilitySlot[] slots = {AbilitySlot.Q, AbilitySlot.W, AbilitySlot.E, AbilitySlot.R};
@@ -86,8 +86,7 @@ public final class DDragonParser {
                     costs,
                     resolveCostType(s.path("costType").asText(""), costs, champion.resource()),
                     doubles(s.path("range")),
-                    s.path("image").path("full").asText(""),
-                    s.path("image").path("group").asText("spell")));
+                    s.path("image").path("full").asText("")));
         }
         return new ChampionDetail(champion,
                 Text.htmlToPlain(c.path("lore").asText("")),

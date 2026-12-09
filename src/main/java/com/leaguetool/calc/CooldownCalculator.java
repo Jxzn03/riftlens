@@ -17,8 +17,12 @@ public final class CooldownCalculator {
 
     /** Entsprechende prozentuale Abklingzeitverringerung (0..1), z. B. 100 Haste → 0.5. */
     public static double cooldownReduction(double haste) {
-        double h = capped(haste);
-        return h / (100.0 + h);
+        return uncappedReduction(capped(haste));
+    }
+
+    /** Verringerung ohne Cap, für Summoner Spell Haste. */
+    public static double uncappedReduction(double haste) {
+        return haste / (100.0 + haste);
     }
 
     /** Haste auf 0..{@link #HASTE_CAP} begrenzt. */

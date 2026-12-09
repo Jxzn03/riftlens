@@ -72,6 +72,18 @@ public record FearlessSeries(String id, String label, Format format, int maxGame
             shownRoles = shownRoles == null ? Map.of() : Map.copyOf(shownRoles);
         }
 
+        Game withNumber(int newNumber) {
+            return new Game(newNumber, playedAt, patch, draft, result, shownRoles);
+        }
+
+        Game withDraft(Draft newDraft, Map<Integer, Role> newShownRoles) {
+            return new Game(number, playedAt, patch, newDraft, result, newShownRoles);
+        }
+
+        Game withResult(Result newResult) {
+            return new Game(number, playedAt, patch, draft, newResult, shownRoles);
+        }
+
         /** Die zehn Picks, zuerst dein Team. */
         public List<Integer> picks() {
             List<Integer> picks = new ArrayList<>();
@@ -84,11 +96,6 @@ public record FearlessSeries(String id, String label, Format format, int maxGame
     public FearlessSeries {
         games = List.copyOf(games);
         maxGames = Math.max(gameLimit(format, maxGames), games.size());
-    }
-
-    /** Serie mit der Standard-Spielzahl des Formats ({@link Format#maxGames()}). */
-    public FearlessSeries(String id, String label, Format format, Instant startedAt, Instant endedAt, List<Game> games) {
-        this(id, label, format, 0, startedAt, endedAt, games);
     }
 
     /**
@@ -141,19 +148,24 @@ public record FearlessSeries(String id, String label, Format format, int maxGame
     /**
      * Die Serie mit einem weiteren Spiel.
      *
+     * @param shownRoles angezeigte Auto-Rollen beim Abschließen, siehe {@link Game}
      * @throws IllegalArgumentException wenn der Draft unvollständig ist oder gesperrte Champions enthält
      * @throws IllegalStateException    wenn die Serie schon beendet oder entschieden ist
      */
-    public FearlessSeries withGame(Draft draft, Result result, String patch, Instant playedAt) {
-        return withGame(draft, result, patch, playedAt, Map.of());
-    }
-
-    /** @param shownRoles angezeigte Auto-Rollen beim Abschließen, siehe {@link Game} */
     public FearlessSeries withGame(Draft draft, Result result, String patch, Instant playedAt, Map<Integer, Role> shownRoles) {
         if (!active() || decided()) {
             throw new IllegalStateException("Die Serie ist bereits beendet.");
         }
         return appended(draft, result, patch, playedAt, shownRoles);
+    }
+
+    /** Champions des Drafts, die in der Serie schon gespielt wurden, mit der Spielnummer; Reihenfolge wie im Draft. */
+    public Map<Integer, Integer> conflicts(Draft draft) {
+        Map<Integer, Integer> locked = locked();
+        Map<Integer, Integer> conflicts = new LinkedHashMap<>();
+        Stream.concat(draft.ally().stream(), draft.enemy().stream()).map(Slot::champion).filter(locked::containsKey)
+                .forEach(champion -> conflicts.put(champion, locked.get(champion)));
+        return conflicts;
     }
 
     /** Ob alle Spiele gespielt sind ({@link #maxGames}), auch bei einer beendeten Serie. */
@@ -180,13 +192,36 @@ public record FearlessSeries(String id, String label, Format format, int maxGame
             throw new IllegalArgumentException("Nur vollständige Drafts zählen als Game.");
         }
         Game game = new Game(nextGame(), playedAt, patch, draft, result, shownRoles);
-        Set<Integer> locked = locked().keySet();
-        if (game.picks().stream().anyMatch(locked::contains)) {
+        if (!conflicts(draft).isEmpty()) {
             throw new IllegalArgumentException("Der Draft enthält in dieser Serie gesperrte Champions.");
         }
         List<Game> updated = new ArrayList<>(games);
         updated.add(game);
-        return new FearlessSeries(id, label, format, maxGames, startedAt, endedAt, updated);
+        return withGames(updated);
+    }
+
+    /** Dieselbe Serie mit diesen Spielen. */
+    public FearlessSeries withGames(List<Game> newGames) {
+        return new FearlessSeries(id, label, format, maxGames, startedAt, endedAt, newGames);
+    }
+
+    /**
+     * Spiel {@code number}.
+     *
+     * @throws IllegalArgumentException wenn es das Spiel nicht gibt
+     */
+    public Game game(int number) {
+        if (number < 1 || number > games.size()) {
+            throw new IllegalArgumentException("Game " + number + " gibt es in dieser Serie nicht.");
+        }
+        return games.get(number - 1);
+    }
+
+    /** Die Serie mit {@code changed} an der Stelle des Spiels gleicher Nummer. */
+    private FearlessSeries replaced(Game changed) {
+        List<Game> updated = new ArrayList<>(games);
+        updated.set(changed.number() - 1, changed);
+        return withGames(updated);
     }
 
     /** Die Serie ohne ihr letztes Spiel, wieder laufend. */
@@ -204,12 +239,9 @@ public record FearlessSeries(String id, String label, Format format, int maxGame
      * @throws IllegalArgumentException wenn es das Spiel nicht gibt
      */
     public FearlessSeries withoutGame(int number) {
-        if (number < 1 || number > games.size()) {
-            throw new IllegalArgumentException("Game " + number + " gibt es in dieser Serie nicht.");
-        }
         List<Game> rest = new ArrayList<>(games);
-        rest.remove(number - 1);
-        return new FearlessSeries(id, label, format, maxGames, startedAt, endedAt, renumbered(rest));
+        rest.remove(game(number));
+        return withGames(renumbered(rest));
     }
 
     /**
@@ -219,17 +251,12 @@ public record FearlessSeries(String id, String label, Format format, int maxGame
      * @throws IllegalArgumentException wenn es das Spiel nicht gibt oder sich Champions unterscheiden
      */
     public FearlessSeries withGameRoles(int number, List<Slot> ally, List<Slot> enemy) {
-        if (number < 1 || number > games.size()) {
-            throw new IllegalArgumentException("Game " + number + " gibt es in dieser Serie nicht.");
-        }
-        Game game = games.get(number - 1);
+        Game game = game(number);
         Draft draft = DraftArchive.withRoles(game.draft(), ally, enemy);
         Map<Integer, Role> shown = new LinkedHashMap<>(game.shownRoles());
         Stream.concat(draft.ally().stream(), draft.enemy().stream())
                 .filter(slot -> slot.forcedRole() != null).forEach(slot -> shown.remove(slot.champion()));
-        List<Game> updated = new ArrayList<>(games);
-        updated.set(number - 1, new Game(game.number(), game.playedAt(), game.patch(), draft, game.result(), shown));
-        return new FearlessSeries(id, label, format, maxGames, startedAt, endedAt, updated);
+        return replaced(game.withDraft(draft, shown));
     }
 
     /**
@@ -241,14 +268,11 @@ public record FearlessSeries(String id, String label, Format format, int maxGame
      *                                  aus einem anderen Spiel der Serie enthält
      */
     public FearlessSeries withGameDraft(int number, Draft draft, Map<Integer, Role> shownRoles) {
-        if (number < 1 || number > games.size()) {
-            throw new IllegalArgumentException("Game " + number + " gibt es in dieser Serie nicht.");
-        }
+        Game game = game(number);
         if (!draft.complete()) {
             throw new IllegalArgumentException("Nur vollständige Drafts zählen als Game.");
         }
-        Game game = games.get(number - 1);
-        Game changed = new Game(number, game.playedAt(), game.patch(), draft, game.result(), shownRoles);
+        Game changed = game.withDraft(draft, shownRoles);
         for (Game other : games) {
             if (other.number() != number) {
                 for (int champion : changed.picks()) {
@@ -259,9 +283,7 @@ public record FearlessSeries(String id, String label, Format format, int maxGame
                 }
             }
         }
-        List<Game> updated = new ArrayList<>(games);
-        updated.set(number - 1, changed);
-        return new FearlessSeries(id, label, format, maxGames, startedAt, endedAt, updated);
+        return replaced(changed);
     }
 
     /**
@@ -271,19 +293,13 @@ public record FearlessSeries(String id, String label, Format format, int maxGame
      * @throws IllegalArgumentException wenn es das Spiel nicht gibt
      */
     public FearlessSeries withGameResult(int number, Result result) {
-        if (number < 1 || number > games.size()) {
-            throw new IllegalArgumentException("Game " + number + " gibt es in dieser Serie nicht.");
-        }
-        Game game = games.get(number - 1);
-        List<Game> updated = new ArrayList<>(games);
-        updated.set(number - 1, new Game(game.number(), game.playedAt(), game.patch(), game.draft(), result, game.shownRoles()));
-        return new FearlessSeries(id, label, format, maxGames, startedAt, endedAt, updated);
+        return replaced(game(number).withResult(result));
     }
 
     private static List<Game> renumbered(List<Game> list) {
         List<Game> result = new ArrayList<>();
         for (Game g : list) {
-            result.add(new Game(result.size() + 1, g.playedAt(), g.patch(), g.draft(), g.result(), g.shownRoles()));
+            result.add(g.withNumber(result.size() + 1));
         }
         return result;
     }
@@ -306,12 +322,12 @@ public record FearlessSeries(String id, String label, Format format, int maxGame
         for (int number : order) {
             reordered.add(games.stream().filter(g -> g.number() == number).findFirst().orElseThrow());
         }
-        return new FearlessSeries(id, label, format, maxGames, startedAt, endedAt, renumbered(reordered));
+        return withGames(renumbered(reordered));
     }
 
     /**
      * Die offene Serie mit geänderter Spielzahl; ob sie läuft, bleibt hier unverändert (das entscheidet
-     * {@link FearlessStore#setMaxGames}).
+     * {@link FearlessStore#edit}).
      *
      * @throws IllegalArgumentException bei Bo3/Bo5, außerhalb 1 bis {@link #MAX_GAMES} oder weniger als gespielt
      */

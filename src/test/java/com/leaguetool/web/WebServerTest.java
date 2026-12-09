@@ -615,6 +615,12 @@ class WebServerTest {
         assertEquals("ARAM", r.path("matches").path(1).path("mode").asText());
         assertEquals("NEWMODE (Queue 99999)", r.path("matches").path(2).path("mode").asText(), "unbekannte Queue wird nicht geraten");
         assertTrue(r.path("matches").path(2).path("remake").asBoolean(), "unter 5 Minuten zählt als Remake");
+
+        JsonNode rec = r.path("recommendations");
+        assertEquals("no-meta", rec.path("status").asText(), rec.toString());
+        assertEquals("Mid", rec.path("mainRoleLabel").asText());
+        assertTrue(rec.has("lolalytics"));
+        assertFalse(rec.has("bans"), "ohne Tierliste keine Bans, auch nicht als null");
     }
 
     @Test
@@ -648,6 +654,15 @@ class WebServerTest {
         assertEquals(List.of("Test Name#EUW", "Zweit#EUW"), List.of(own.path("accounts").path(0).path("riotId").asText(),
                 own.path("accounts").path(1).path("riotId").asText()), "zwei Konten, dasselbe Konto nur einmal");
         assertTrue(own.path("matchups").path("own").has("103"), "Bilanz über alle Konten");
+
+        JsonNode combined = json.readTree(get("/api/summoner/combined", true).body());
+        assertTrue(combined.path("combined").asBoolean());
+        assertEquals("Alle meine Konten", combined.path("gameName").asText(), "Profilfelder wie bei einem Konto");
+        assertEquals(3, combined.path("matches").size());
+        assertEquals(2, combined.path("accounts").size());
+        assertFalse(combined.path("riotNote").asText().isEmpty(), "ohne Riot-API: Hinweis statt Rängen");
+        assertFalse(combined.has("fromCache"));
+        assertEquals(before, fake.requests().size(), "nur Cache");
 
         assertEquals(200, send("POST", "/api/summoner/own", "{\"riotId\":\"test name#euw\",\"platform\":\"euw1\",\"remove\":true}").statusCode());
         JsonNode left = json.readTree(get("/api/summoner/own", true).body());
@@ -949,6 +964,9 @@ class WebServerTest {
         assertEquals(400, send("PUT", "/api/fearless/" + openId, "{\"maxGames\":6,\"label\":\"" + "x".repeat(61) + "\"}").statusCode());
         assertEquals(4, json.readTree(get("/api/fearless", true).body()).path("active").path("maxGames").asInt(),
                 "Ungültige Bezeichnung ändert auch die Spielzahl nicht");
+        assertEquals(400, send("PUT", "/api/fearless/" + openId, "{\"maxGames\":6,\"order\":[1]}").statusCode());
+        assertEquals(4, json.readTree(get("/api/fearless", true).body()).path("active").path("maxGames").asInt(),
+                "Ungültige Reihenfolge: auch die Spielzahl bleibt");
         JsonNode changed = json.readTree(send("PUT", "/api/fearless/" + openId, "{\"maxGames\":6,\"label\":\"Scrim\"}").body());
         assertEquals(6, changed.path("active").path("maxGames").asInt());
         assertEquals("Scrim", changed.path("active").path("label").asText());

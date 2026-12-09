@@ -15,11 +15,7 @@ public interface HttpFetcher {
 
     /** GET, das bei Nicht-2xx eine {@link HttpStatusException} wirft. */
     default String getText(String url) throws IOException {
-        HttpResult r = get(url, Map.of());
-        if (!r.isSuccess()) {
-            throw new HttpStatusException(url, r.status(), r.text());
-        }
-        return r.text();
+        return successText(url, Map.of());
     }
 
     /**
@@ -27,11 +23,7 @@ public interface HttpFetcher {
      * derselbe. Nur für große JSON-Antworten von Wiki und Data Dragon gedacht, nicht für andere Quellen.
      */
     default String getTextCompressed(String url) throws IOException {
-        HttpResult r = get(url, Map.of("Accept-Encoding", "gzip"));
-        if (!r.isSuccess()) {
-            throw new HttpStatusException(url, r.status(), r.text());
-        }
-        return r.text();
+        return successText(url, Map.of("Accept-Encoding", "gzip"));
     }
 
     /** Wie {@link #getText(String)}, aber für Binärdaten (Bilder). */
@@ -41,5 +33,13 @@ public interface HttpFetcher {
             throw new HttpStatusException(url, r.status(), null);
         }
         return r.body();
+    }
+
+    private String successText(String url, Map<String, String> headers) throws IOException {
+        HttpResult r = get(url, headers);
+        if (!r.isSuccess()) {
+            throw new HttpStatusException(url, r.status(), r.text());
+        }
+        return r.text();
     }
 }

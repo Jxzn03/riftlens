@@ -68,14 +68,7 @@ public final class JavaHttpFetcher implements HttpFetcher {
             future.cancel(true);
             throw Interrupts.toIo(e, "Abgebrochen: " + url);
         } catch (ExecutionException e) {
-            Throwable cause = e.getCause();
-            if (cause instanceof IOException io) {
-                throw io;
-            }
-            if (cause instanceof RuntimeException re) {
-                throw re;
-            }
-            throw new IOException(cause);
+            throw Futures.cause(e);
         }
     }
 

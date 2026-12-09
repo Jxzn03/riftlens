@@ -5,8 +5,6 @@ import com.leaguetool.data.GameData;
 import com.leaguetool.data.lolalytics.LolalyticsBuild;
 import com.leaguetool.data.lolalytics.LolalyticsClient;
 import com.leaguetool.data.lolalytics.LolalyticsPeriod;
-import com.leaguetool.draft.DraftArchive;
-import com.leaguetool.draft.DraftArchive.Draft;
 import com.leaguetool.draft.DraftAnalyzer;
 import com.leaguetool.draft.DraftAnalyzer.ChampionResult;
 import com.leaguetool.draft.DraftAnalyzer.PairResult;
@@ -20,8 +18,8 @@ import com.leaguetool.draft.FearlessSeries;
 import com.leaguetool.draft.RolePredictor.Prediction;
 import com.leaguetool.draft.RolePredictor.Slot;
 import com.leaguetool.draft.TeamProfile;
-import com.leaguetool.model.Champion;
 import com.leaguetool.model.Role;
+import com.leaguetool.util.Json;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -29,7 +27,6 @@ import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -57,12 +54,12 @@ final class DraftEndpoint {
 
     Object handle(LolalyticsClient client, JsonNode body, String tier, LolalyticsPeriod period) throws IOException {
         GameData data = ctx.awaitData();
-        List<Slot> ally = slots(body.path("ally"), data);
-        List<Slot> enemy = slots(body.path("enemy"), data);
-        Set<Integer> bans = championKeys(body.path("bans"), data, DraftArchive.MAX_BANS, "Höchstens " + DraftArchive.MAX_BANS + " Bans.");
-        requireDistinct(ally, enemy);
+        List<Slot> ally = BoardInput.slots(body.path("ally"), data);
+        List<Slot> enemy = BoardInput.slots(body.path("enemy"), data);
+        Set<Integer> bans = BoardInput.bans(body.path("bans"), data);
+        BoardInput.requireDistinct(ally, enemy);
         // Fearless: in früheren Spielen der Serie gespielte Champions fehlen in den Vorschlägen wie Bans.
-        Set<Integer> locked = championKeys(body.path("locked"), data, MAX_LOCKED, "Höchstens " + MAX_LOCKED + " gesperrte Champions.");
+        Set<Integer> locked = BoardInput.championKeys(body.path("locked"), data, MAX_LOCKED, "Höchstens " + MAX_LOCKED + " gesperrte Champions.");
         Set<Integer> excluded = new HashSet<>(bans);
         excluded.addAll(locked);
         int requestId = body.path("requestId").asInt();
@@ -74,7 +71,7 @@ final class DraftEndpoint {
         try {
             loaded = loader.load(client, new DraftDataLoader.Request(ally, enemy, tier, period, forEnemy, quick),
                     data::championName,
-                    (done, total) -> ctx.publish("draft-progress", Dto.obj("requestId", requestId, "done", done, "total", total)),
+                    (done, total) -> ctx.publish("draft-progress", Json.obj("requestId", requestId, "done", done, "total", total)),
                     registerRequest(body.path("client").asText(""), requestId));
         } catch (DraftDataLoader.SupersededException e) {
             throw new ApiException(409, e.getMessage());
@@ -105,7 +102,7 @@ final class DraftEndpoint {
                 ? analyzer.suggestions(enemyTeam, allyTeam, excluded)
                 : analyzer.suggestions(allyTeam, enemyTeam, excluded);
 
-        return Dto.obj(
+        return Json.obj(
                 "patch", loaded.patch(),
                 "side", forEnemy ? "enemy" : "ally",
                 "complete", loaded.deferred() == 0,
@@ -113,10 +110,10 @@ final class DraftEndpoint {
                 "minPickRate", minPickRate,
                 "defaultMinPickRate", DraftAnalyzer.COMMON_MIN_PICK_RATE,
                 "minLaneShare", minLaneShare,
-                "slots", Dto.obj("ally", slotResults(ally, loaded.allyRoles(), loaded.dataset()),
+                "slots", Json.obj("ally", slotResults(ally, loaded.allyRoles(), loaded.dataset()),
                         "enemy", slotResults(enemy, loaded.enemyRoles(), loaded.dataset())),
                 "analysis", analysis(analyzer.analyze(allyTeam, enemyTeam)),
-                "profiles", Dto.obj(
+                "profiles", Json.obj(
                         "ally", profile(allyTeam, loaded, config),
                         "enemy", profile(enemyTeam, loaded, config)),
                 "openRoles", Arrays.stream(Role.values()).filter(r -> !suggestedTeam.containsKey(r)).map(Role::name).toList(),
@@ -135,47 +132,6 @@ final class DraftEndpoint {
         return () -> latestRequests.get(client) != requestId;
     }
 
-    static List<Slot> slots(JsonNode team, GameData data) {
-        List<Slot> slots = new ArrayList<>();
-        if (team.size() > DraftArchive.TEAM_SIZE) {
-            throw new ApiException(400, "Ein Team hat höchstens " + DraftArchive.TEAM_SIZE + " Champions.");
-        }
-        for (JsonNode node : team) {
-            String role = node.path("role").asText("");
-            slots.add(new Slot(championKey(node.path("champion"), data), role.isEmpty() ? null : Input.enumValue(Role.class, role, "Ungültige Rolle")));
-        }
-        return slots;
-    }
-
-    /**
-     * Plätze zum Überschreiben der Rollen eines gespeicherten Drafts. Ohne Abgleich mit den Spieldaten: Erlaubt sind
-     * ohnehin nur die Champions, die schon im gespeicherten Draft stehen ({@code DraftArchive.withRoles}).
-     */
-    static List<Slot> storedSlots(JsonNode team) {
-        if (!team.isArray() || team.size() > DraftArchive.TEAM_SIZE) {
-            throw new ApiException(400, "Ein Team hat höchstens " + DraftArchive.TEAM_SIZE + " Champions.");
-        }
-        List<Slot> slots = new ArrayList<>();
-        for (JsonNode node : team) {
-            if (!node.path("champion").canConvertToInt()) {
-                throw new ApiException(400, "Ungültiger Champion");
-            }
-            String role = node.path("role").asText("");
-            slots.add(new Slot(node.path("champion").asInt(), role.isEmpty() ? null : Input.enumValue(Role.class, role, "Ungültige Rolle")));
-        }
-        return slots;
-    }
-
-    /** Champion-Keys einer Liste (Bans, Fearless-Sperren); mehr als {@code max} → 400 mit {@code tooMany}. */
-    private static Set<Integer> championKeys(JsonNode list, GameData data, int max, String tooMany) {
-        if (list.size() > max) {
-            throw new ApiException(400, tooMany);
-        }
-        Set<Integer> keys = new HashSet<>();
-        list.forEach(node -> keys.add(championKey(node, data)));
-        return keys;
-    }
-
     /** Hinweise des Ladens plus ein Hinweis je Pick, der in der Fearless-Serie schon gespielt wurde. */
     private static List<String> warnings(List<String> loading, List<Slot> ally, List<Slot> enemy, Set<Integer> locked,
             GameData data) {
@@ -189,51 +145,6 @@ final class DraftEndpoint {
             }
         }
         return warnings;
-    }
-
-    /**
-     * Ein vollständiges Brett aus {@code ally}, {@code enemy} und {@code bans}: Teamgröße, doppelte Champions und
-     * Bans werden geprüft (400 mit {@code incompleteMessage} bei unvollständigen Teams).
-     */
-    static Draft board(JsonNode body, GameData data, String incompleteMessage) {
-        List<Slot> ally = slots(body.path("ally"), data);
-        List<Slot> enemy = slots(body.path("enemy"), data);
-        if (ally.size() != DraftArchive.TEAM_SIZE || enemy.size() != DraftArchive.TEAM_SIZE) {
-            throw new ApiException(400, incompleteMessage);
-        }
-        requireDistinct(ally, enemy);
-        JsonNode banList = body.path("bans");
-        if (banList.size() > DraftArchive.MAX_BANS) {
-            throw new ApiException(400, "Höchstens " + DraftArchive.MAX_BANS + " Bans.");
-        }
-        Set<Integer> bans = new LinkedHashSet<>();
-        banList.forEach(node -> bans.add(championKey(node, data)));
-        return new Draft(ally, enemy, new ArrayList<>(bans));
-    }
-
-    /** Slots für eine Antwort: Champion und feste Rolle. */
-    static List<Map<String, Object>> slotsJson(List<Slot> slots) {
-        return slots.stream().map(slot -> Dto.obj("champion", slot.champion(),
-                "role", slot.forcedRole() == null ? null : slot.forcedRole().name())).toList();
-    }
-
-    static int championKey(JsonNode node, GameData data) {
-        int key = node.asInt(-1);
-        if (data.championByKey(key).isEmpty()) {
-            throw new ApiException(400, "Unbekannter Champion: " + node.asText());
-        }
-        return key;
-    }
-
-    static void requireDistinct(List<Slot> ally, List<Slot> enemy) {
-        Set<Integer> seen = new HashSet<>();
-        for (List<Slot> team : List.of(ally, enemy)) {
-            for (Slot slot : team) {
-                if (!seen.add(slot.champion())) {
-                    throw new ApiException(400, "Ein Champion kann nur einmal gewählt werden.");
-                }
-            }
-        }
     }
 
     private static Map<Role, Integer> team(Prediction prediction) {
@@ -258,13 +169,13 @@ final class DraftEndpoint {
             for (Role role : Role.values()) {
                 shares.put(role.name(), total > 0 ? dataset.full(new Pick(slot.champion(), role)).games() / total : 0);
             }
-            return Dto.obj("champion", slot.champion(), "role", prediction.roles().get(slot.champion()).name(),
+            return Json.obj("champion", slot.champion(), "role", prediction.roles().get(slot.champion()).name(),
                     "auto", slot.forcedRole() == null, "probabilities", probabilities, "shares", shares);
         }).toList();
     }
 
     private static Map<String, Object> analysis(Result r) {
-        return Dto.obj(
+        return Json.obj(
                 "winRate", r.winRate(), "totalRating", r.totalRating(), "championRating", r.championRating(),
                 "duoRating", r.duoRating(), "matchupRating", r.matchupRating(),
                 "allyChampions", r.champions().stream().map(DraftEndpoint::champion).toList(),
@@ -275,17 +186,17 @@ final class DraftEndpoint {
     }
 
     private static Map<String, Object> champion(ChampionResult c) {
-        return Dto.obj("champion", c.pick().champion(), "role", c.pick().role().name(), "rating", c.rating(),
+        return Json.obj("champion", c.pick().champion(), "role", c.pick().role().name(), "rating", c.rating(),
                 "winRate", winRate(c.stats()), "games", c.stats().games());
     }
 
     private static Map<String, Object> pair(PairResult p) {
-        return Dto.obj("first", pick(p.first()), "second", pick(p.second()), "rating", p.rating(),
+        return Json.obj("first", pick(p.first()), "second", pick(p.second()), "rating", p.rating(),
                 "winRate", winRate(p.stats()), "games", p.stats().games());
     }
 
     private static Map<String, Object> pick(Pick pick) {
-        return Dto.obj("champion", pick.champion(), "role", pick.role().name());
+        return Json.obj("champion", pick.champion(), "role", pick.role().name());
     }
 
     private static Double winRate(Stat stat) {
@@ -298,7 +209,7 @@ final class DraftEndpoint {
                 .filter(Objects::nonNull)
                 .toList();
         TeamProfile profile = TeamProfile.of(builds, TeamProfile.PRIOR_GAMES);
-        return Dto.obj("champions", profile.champions(), "physical", profile.physical(), "magic", profile.magic(), "true", profile.trueDamage(),
+        return Json.obj("champions", profile.champions(), "physical", profile.physical(), "magic", profile.magic(), "true", profile.trueDamage(),
                 "ratingByLength", profile.ratingByLength(),
                 "lengthStartMinutes", LolalyticsBuild.LengthBucket.startMinutes(profile.ratingByLength().size()));
     }
@@ -323,14 +234,14 @@ final class DraftEndpoint {
                 details.add(detail("matchup", matchup.second(), matchup));
             }
         }
-        return Dto.obj("champion", pick.champion(), "role", pick.role().name(), "winRate", r.winRate(), "delta", s.delta(),
+        return Json.obj("champion", pick.champion(), "role", pick.role().name(), "winRate", r.winRate(), "delta", s.delta(),
                 "championRating", own == null ? 0.0 : own.rating(), "duoRating", duoRating, "matchupRating", matchupRating,
                 "championWinRate", own == null ? null : winRate(own.stats()), "games", own == null ? 0.0 : own.stats().games(),
                 "pickRate", dataset.pickRate(pick), "laneShare", dataset.laneShare(pick), "details", details);
     }
 
     private static Map<String, Object> detail(String kind, Pick other, PairResult pair) {
-        return Dto.obj("kind", kind, "champion", other.champion(), "role", other.role().name(), "rating", pair.rating(),
+        return Json.obj("kind", kind, "champion", other.champion(), "role", other.role().name(), "rating", pair.rating(),
                 "winRate", winRate(pair.stats()), "games", pair.stats().games());
     }
 }

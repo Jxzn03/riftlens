@@ -3,6 +3,7 @@ package com.leaguetool.web;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.leaguetool.data.lcu.ChampSelect;
 import com.leaguetool.data.lcu.LcuSync;
+import com.leaguetool.util.Json;
 
 import java.io.IOException;
 import java.util.List;
@@ -36,10 +37,10 @@ final class ClientSyncEndpoint {
     /** Antwortform; enthält nur Champion-IDs, Rollen und Zustände, nie Namen oder Konto-Kennungen. */
     static Map<String, Object> json(LcuSync.State state) {
         ChampSelect cs = state.champSelect();
-        return Dto.obj(
+        return Json.obj(
                 "status", state.status().name(),
                 "message", state.message(),
-                "champSelect", cs == null ? null : Dto.obj(
+                "champSelect", cs == null ? null : Json.obj(
                         "gameId", cs.gameId(),
                         "phase", cs.phase(),
                         "ally", members(cs.ally()),
@@ -49,7 +50,7 @@ final class ClientSyncEndpoint {
     }
 
     private static List<Map<String, Object>> members(List<ChampSelect.Member> members) {
-        return members.stream().map(m -> Dto.obj(
+        return members.stream().map(m -> Json.obj(
                 "cellId", m.cellId(),
                 "champion", m.champion(),
                 "intent", m.intent(),

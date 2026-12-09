@@ -1,13 +1,13 @@
 // Ansicht "Summoner": Abfrage eines Spielers über die Riot-API mit Rängen, Champions, Spielmodi und Match-Verlauf.
 import { html, useCallback, useEffect, useMemo, useRef, useState } from '/vendor/htm-preact.js';
-import { store, useStore, useViewState, useFetch, api, go, percent, number, toast, cancelSummonerLoad, useRiotWait, waitText, MAX_SUMMONER_FAVORITES } from './core.js';
-import { Icon, Img, Button, Select, Segmented, Card, Spinner, Empty, Tag, SortGrid, ItemIcons, RuneIcons, SpellIcons, MoreToggle, StepToggle } from './ui.js';
-import { ChampionsSection, StyleSection, MasterySection } from './summoner-stats.js';
+import { store, useStore, useViewState, useFetch, api, go, percent, number, toast, cancelSummonerLoad, useRiotWait, waitText, MAX_SUMMONER_FAVORITES, useAdvancedTips, winRateTone } from './core.js';
+import { Icon, Img, Button, Select, Segmented, Card, Spinner, Empty, Tag, SortGrid, ItemIcons, RuneIcons, SpellIcons, MoreToggle, StepToggle, ChampionLink } from './ui.js';
+import { ChampionsSection, StyleSection, MasterySection, statGroup, addStat, byGames } from './summoner-stats.js';
 import { LiveSection } from './summoner-live.js';
 
 const TOP_N = 5; // Standardansicht Mitspieler: nur die ersten 5 Einträge
 const TOP_CHAMPS = 5; // Standardansicht Champions
-const TOP_MASTERY = 7; // Mastery Points: Top 5, dann 20 weitere, dann alle
+const TOP_MASTERY = 7; // Mastery Points der Übersicht: Top 7, dann in Schritten bis alle
 const MASTERY_STEP = 20;
 /**
  * Match-Liste schrittweise: Jede Zeile hat rund zehn Bilder, 1000 Matches auf einmal kosteten eine halbe Sekunde beim
@@ -23,7 +23,8 @@ const MAX_BACK = 5;
 let searchSeq = 0;
 /** Profil eines Ergebnisses für den Zurück-Knopf (Riot-ID und Region oder „Alle meine Konten“). */
 // `count`: mit welcher Matchanzahl das Profil geladen wurde (fremde Spieler per Klick: 20), damit „Zurück“ sie wieder nimmt.
-const entryOf = (r) => (!r ? null : r.combined ? { combined: true } : { riotId: `${r.gameName}#${r.tagLine}`, platform: r.platform, count: r.requestedCount });
+const riotIdOf = (r) => `${r.gameName}#${r.tagLine}`;
+const entryOf = (r) => (!r ? null : r.combined ? { combined: true } : { riotId: riotIdOf(r), platform: r.platform, count: r.requestedCount });
 const sameEntry = (a, b) => Boolean(a && b && (a.combined ? b.combined : !b.combined && sameAccount(a, b)));
 const backLabel = (entry) => (entry.combined ? 'Alle meine Konten' : entry.riotId);
 /** Auswertungsfenster: nur die letzten N gewerteten Spiele; angeboten werden nur Stufen unter der verfügbaren Anzahl. */
@@ -50,9 +51,8 @@ const HUGE_COUNT = 1000;
 
 // Rang-Karten: erst Solo/Duo, dann Flex.
 const queueOrder = (queue) => (queue === 'Solo/Duo' ? 0 : queue === 'Flex' ? 1 : 2);
-const wrClass = (value) => (value >= 0.52 ? 'good' : value < 0.48 ? 'bad' : '');
 /** Tabellenzelle mit eingefärbter Winrate; `tip` optional als Hover-Text. */
-const wrCell = (wins, games, tip) => html`<strong class=${wrClass(wins / games)} data-tip=${tip}>${percent(wins / games)}</strong>`;
+const wrCell = (wins, games, tip) => html`<strong class=${winRateTone(wins / games)} data-tip=${tip}>${percent(wins / games)}</strong>`;
 const kda = (kills, deaths, assists) => (deaths === 0 ? 'Perfekt' : ((kills + assists) / deaths).toFixed(2));
 // Sortwerte: „Perfekt“ (keine Tode) zählt als höchste KDA; Champion-Namen wie angezeigt.
 const kdaValue = (g) => (g.deaths === 0 ? Infinity : (g.kills + g.assists) / g.deaths);
@@ -75,40 +75,25 @@ function ago(timestamp) {
   return days === 1 ? 'vor 1 Tag' : `vor ${days} Tagen`;
 }
 
-function emptyGroup(extra) {
-  return { ...extra, games: 0, wins: 0, kills: 0, deaths: 0, assists: 0, cs: 0, seconds: 0 };
-}
-
-function add(group, match) {
-  group.games += 1;
-  group.wins += match.win ? 1 : 0;
-  group.kills += match.kills;
-  group.deaths += match.deaths;
-  group.assists += match.assists;
-  group.cs += match.cs;
-  group.seconds += match.durationSec;
-}
-
 /** Zählt das Match in die Gruppe `key` der Map; eine fehlende Gruppe entsteht mit den Feldern aus `extra`. */
 function groupInto(map, key, extra, match) {
   if (!map.has(key)) {
-    map.set(key, emptyGroup(extra));
+    map.set(key, statGroup(extra));
   }
   const group = map.get(key);
-  add(group, match);
+  addStat(group, match);
   return group;
 }
 
 /** Meiste Spiele zuerst, bei Gleichstand die höhere Winrate. */
-const byGames = (a, b) => b.games - a.games || b.wins / b.games - a.wins / a.games;
 
 /** Summen über die Matches; Remakes zählen nicht mit. */
 function aggregate(matches) {
-  const total = emptyGroup({});
+  const total = statGroup();
   const champions = new Map();
   const roles = new Map();
   matches.filter((m) => !m.remake).forEach((m) => {
-    add(total, m);
+    addStat(total, m);
     groupInto(champions, m.championKey, { key: m.championKey, name: m.championName }, m);
     if (m.position) {
       groupInto(roles, m.position, { position: m.position }, m);
@@ -175,7 +160,7 @@ function lastOptions(available) {
 
 /** Ist das Ergebnis eines der gespeicherten eigenen Konten? */
 function isOwnResult(result, accounts) {
-  const id = result ? `${result.gameName}#${result.tagLine}`.toLowerCase() : '';
+  const id = result ? riotIdOf(result).toLowerCase() : '';
   return Boolean(result && accounts.some((a) => a.platform === result.platform && a.riotId.toLowerCase() === id));
 }
 
@@ -188,7 +173,7 @@ function currentSummoner(result, accounts) {
   if (!result || result.combined) {
     return null;
   }
-  const riotId = `${result.gameName}#${result.tagLine}`;
+  const riotId = riotIdOf(result);
   const account = accounts.findIndex((a) => sameAccount(a, { riotId, platform: result.platform }));
   return { riotId, platform: result.platform, account };
 }
@@ -261,7 +246,7 @@ export function SummonerView() {
 
   const platform = view.platform || (settings ? settings.platform : '');
   const lastSearch = useStore((s) => s.summonerLast);
-  const advancedTips = useStore((s) => Boolean(s.prefs.advancedTips)); // Hinweise nur bei „Show Advanced Tooltips“
+  const advancedTips = useAdvancedTips(); // Hinweise nur bei „Show Advanced Tooltips“
 
   // Zuletzt gesuchten Summoner mit Matchanzahl und Auswertungsfenster nach einem Neustart einmal wieder abfragen
   // (Riot-API; bereits geladene Matches kommen aus dem Cache).
@@ -332,7 +317,7 @@ export function SummonerView() {
       if (seq !== searchSeq) {
         return;
       }
-      const name = `${result.gameName}#${result.tagLine}`;
+      const name = riotIdOf(result);
       result.requestedCount = count;
       setView({ result, query: name, loading: false, back: nextBack(result, nav) });
       if (result.cancelled) {
@@ -347,7 +332,7 @@ export function SummonerView() {
       }
       // Abgebrochen, bevor etwas da war (409): das bisherige Profil bleibt stehen, kein Fehlerkasten.
       if (error.status === 409) {
-        setView({ loading: false, query: view.result ? `${view.result.gameName}#${view.result.tagLine}` : query });
+        setView({ loading: false, query: view.result ? riotIdOf(view.result) : query });
         toast('Abfrage abgebrochen.');
       } else {
         setView({ error: error.message, loading: false });
@@ -370,15 +355,21 @@ export function SummonerView() {
     if (view.loading) {
       return;
     }
+    const seq = ++searchSeq; // eine inzwischen gestartete Einzelabfrage geht vor
     setView({ loading: true, error: null, mode: [], section: view.section === 'live' ? 'overview' : view.section || 'overview' });
     store.set({ summonerProgress: null });
     try {
       const params = new URLSearchParams({ laTier: store.get().dataSource.tier });
       const result = await api.get(`/api/summoner/combined?${params}`);
+      if (seq !== searchSeq) {
+        return;
+      }
       setView({ result, loading: false, back: nextBack(result, nav) });
       store.set({ summonerLast: { combined: true, last: store.get().views.summoner?.last || '' } });
     } catch (error) {
-      setView({ error: error.message, loading: false });
+      if (seq === searchSeq) {
+        setView({ error: error.message, loading: false });
+      }
     }
   };
 
@@ -453,13 +444,13 @@ export function SummonerView() {
     ${view.result?.fromCache && section !== 'live' ? html`<p class="summoner-cache-note"><${Icon} name="alert" size=${14} />
       <span>Aus dem Cache (Stand ${view.result.cachedAt ? new Date(view.result.cachedAt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : 'unbekannt'}):
         Riots Rate-Limit bremst gerade, deshalb ohne neue Matches. Ränge und Mastery Points sind vom Stand der letzten Abfrage.</span>
-      <${Button} icon="refresh" disabled=${view.loading} onClick=${() => search(`${view.result.gameName}#${view.result.tagLine}`, view.result.platform || platform, view.count, 'refresh')}
+      <${Button} icon="refresh" disabled=${view.loading} onClick=${() => search(riotIdOf(view.result), view.result.platform || platform, view.count, 'refresh')}
         tip="Bei Riot neu abfragen; wartet, bis das Rate-Limit wieder frei ist">Neu abfragen<//></p>` : null}
     ${section === 'live' ? html`<${LiveSection} accounts=${accounts} platform=${platform} data=${data} current=${currentSummoner(view.result, accounts)} />`
       : view.result ? html`<${Result} key=${`${view.result.gameName}${view.result.tagLine}`} result=${view.result} data=${data} mode=${view.mode}
         last=${view.last || ''} section=${section} accounts=${accounts} onOwn=${saveOwn}
         onMode=${(mode) => setView({ mode })} onLast=${(last) => { setView({ last }); const s = store.get().summonerLast; if (s) store.set({ summonerLast: { ...s, last } }); }} onSearch=${(riotId, region, count, nav) => search(riotId, region || view.result.platform || platform, count || view.count, nav)}
-        loading=${view.loading} onLoadMore=${(count) => search(`${view.result.gameName}#${view.result.tagLine}`, view.result.platform || platform, String(count), 'more')} />`
+        loading=${view.loading} onLoadMore=${(count) => search(riotIdOf(view.result), view.result.platform || platform, String(count), 'more')} />`
       : !view.loading && !view.error ? html`<${Empty} title="Summoner abfragen">Gib eine Riot-ID ein, um Ränge, Champions mit Matchups, Spielstil, Meisterschaften und Spielmodi zu sehen. Ein abgefragtes Konto lässt sich als eigenes festlegen; dann zeigt der Draft deine Matchup-Bilanz.<//>` : null}
   </div>`;
 }
@@ -495,9 +486,8 @@ export function rateLimited(progress, cancelling = false, riotWait = 0) {
   return riotWait > 0 || Boolean(progress && progress.waitSeconds > 0);
 }
 
-const RATE_LIMIT_TIP = 'Riot erlaubt mit einem Dev- oder Personal-Key nur 100 Anfragen in 2 Minuten. Das Laden geht danach '
+export const RATE_LIMIT_TIP = 'Riot erlaubt mit einem Dev- oder Personal-Key nur 100 Anfragen in 2 Minuten. Das Laden geht danach '
   + 'von selbst weiter; Abbrechen zeigt die schon geladenen Matches.';
-export { RATE_LIMIT_TIP };
 
 function Progress() {
   const progress = useStore((s) => s.summonerProgress);
@@ -519,8 +509,8 @@ function Progress() {
 
 function Result({ result, data, mode, last, section, accounts, onOwn, onMode, onLast, onSearch, onLoadMore = null, loading = false }) {
   const isOwn = isOwnResult(result, accounts);
-  const favorite = useStore((s) => !result.combined && s.summonerFavorites.some((f) => sameAccount(f, { riotId: `${result.gameName}#${result.tagLine}`, platform: result.platform })));
-  const advanced = useStore((s) => Boolean(s.prefs.advancedTips)); // Hinweise nur bei „Show Advanced Tooltips“
+  const favorite = useStore((s) => !result.combined && s.summonerFavorites.some((f) => sameAccount(f, { riotId: riotIdOf(result), platform: result.platform })));
+  const advanced = useAdvancedTips(); // Hinweise nur bei „Show Advanced Tooltips“
   // Die gemerkten Match-Zeilen bekommen eine feste Funktion, die immer den aktuellen `onSearch` ruft: Sonst sähe ein
   // Klick auf einen Teilnehmer den Stand vom Laden des Profils (z. B. Bereich, laufendes Nachladen).
   const searchRef = useRef(onSearch);
@@ -601,12 +591,12 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
       <div class="hero-actions">
         ${isOwn ? null : html`<button type="button" class=${`fav-toggle btn ${favorite ? 'on' : ''}`} aria-pressed=${favorite}
             data-tip=${!advanced ? undefined : favorite ? 'Aus den Favoriten entfernen; der Spieler steht dann wieder in der letzten Suche' : 'Als Favorit merken: bleibt unter der Suche stehen und fällt nicht aus der letzten Suche heraus'}
-            onClick=${() => toggleSummonerFavorite(`${result.gameName}#${result.tagLine}`, result.platform)}>
+            onClick=${() => toggleSummonerFavorite(riotIdOf(result), result.platform)}>
             <${Icon} name="star" size=${16} /><span>${favorite ? 'Favorit' : 'Als Favorit'}</span></button>`}
         ${isOwn ? html`<${Button} icon="x" tip=${advanced ? 'Dieses Konto aus deinen Konten entfernen; seine Spiele zählen dann nicht mehr zur Bilanz im Draft' : undefined}
-            onClick=${() => onOwn(`${result.gameName}#${result.tagLine}`, result.platform, true)}>Nicht mehr mein Konto<//>`
+            onClick=${() => onOwn(riotIdOf(result), result.platform, true)}>Nicht mehr mein Konto<//>`
           : html`<${Button} icon="user" tip=${!advanced ? undefined : `Zu deinen Konten hinzufügen (nur lokal, z. B. Zweitkonto${accounts.length ? `; bisher ${accounts.length}` : ''}): Schnellzugriff, Live-Spiel und gemeinsame Matchup-Bilanz im Draft`}
-            onClick=${() => onOwn(`${result.gameName}#${result.tagLine}`, result.platform)}>Als mein Konto festlegen<//>`}
+            onClick=${() => onOwn(riotIdOf(result), result.platform)}>Als mein Konto festlegen<//>`}
       </div>
     </header>`}
 
@@ -617,7 +607,7 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
         <small class="muted">Ranked ${r.queue}${r.account ? ` · ${r.account}` : ''}</small>
         <strong>${r.tier} ${r.division}</strong>
         <span>${r.lp} LP</span>
-        <span class=${wrClass(r.winRate)}>${percent(r.winRate)} WR</span>
+        <span class=${winRateTone(r.winRate)}>${percent(r.winRate)} WR</span>
         <small class="muted">${number(r.wins)} S / ${number(r.losses)} N</small>
       </div>`)}
     </div>` : null}
@@ -638,7 +628,7 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
     ${section === 'style' ? html`<${StyleSection} matches=${matches} data=${data} totalChampions=${data.champions.length} />` : null}
     ${section === 'overview' ? html`<div class="report-head">
       <div class="kpi"><strong>${total.games}</strong><span>${lastN ? `der letzten ${lastN} von ${available} Spielen ausgewertet` : 'Matches ausgewertet'}${remakes > 0 ? ` (${remakes} Remakes ohne Wertung)` : ''}</span></div>
-      <div class="kpi"><strong class=${total.games ? wrClass(total.wins / total.games) : ''}>${total.games ? percent(total.wins / total.games) : '–'}</strong><span>${total.wins} S / ${total.games - total.wins} N</span></div>
+      <div class="kpi"><strong class=${total.games ? winRateTone(total.wins / total.games) : ''}>${total.games ? percent(total.wins / total.games) : '–'}</strong><span>${total.wins} S / ${total.games - total.wins} N</span></div>
       <div class="kpi"><strong>${total.games ? kda(total.kills, total.deaths, total.assists) : '–'}</strong><span>Ø KDA</span></div>
       <div class="kpi"><strong>${total.games ? duration(Math.round(total.seconds / total.games)) : '–'}</strong><span>Ø Spieldauer</span></div>
     </div>` : null}
@@ -652,7 +642,7 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
           values=${[(c) => champName(data, c.key, c.name), (c) => c.games, (c) => c.games, (c) => c.wins / c.games, (c) => c.wins, (c) => kdaValue(c),
             (c) => c.kills / c.games, (c) => (c.seconds ? c.cs / (c.seconds / 60) : null)]}
           cells=${(c) => [
-            html`<${ChampionCell} data=${data} championKey=${c.key} name=${c.name} />`,
+            html`<${ChampionLink} data=${data} championKey=${c.key} name=${c.name} />`,
             c.games,
             html`<span class="muted">${percent(c.games / total.games, 0)}</span>`,
             wrCell(c.wins, c.games),
@@ -694,7 +684,7 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
         <${Card} title="Mastery Points" aside=${html`<span class="muted">gesamtes Konto</span>`}>
           ${result.mastery.length === 0 ? html`<p class="muted">Keine Daten.</p>` : html`<${SortGrid} head=${['Champion', 'Level', 'Punkte']} items=${result.mastery} limit=${masteryShown}
             values=${[(m) => champName(data, m.championKey), (m) => m.level, (m) => m.points]}
-            cells=${(m) => [html`<${ChampionCell} data=${data} championKey=${m.championKey} />`, m.level, number(m.points)]} />`}
+            cells=${(m) => [html`<${ChampionLink} data=${data} championKey=${m.championKey} />`, m.level, number(m.points)]} />`}
           ${result.mastery.length > TOP_MASTERY ? html`<${StepToggle} shown=${Math.min(masteryShown, result.mastery.length)} total=${result.mastery.length} top=${TOP_MASTERY} step=${MASTERY_STEP} onChange=${setMasteryShown} />` : null}
         <//>
         <${Card} title="Häufige Mitspieler">
@@ -723,15 +713,6 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
   </div>`;
 }
 
-function ChampionCell({ data, championKey, name }) {
-  const champion = data.championByKey.get(championKey);
-  if (!champion) {
-    return html`<span>${name || `Champion ${championKey}`}</span>`;
-  }
-  return html`<button type="button" class="champion-link" onClick=${() => go('champions', champion.id)}>
-    <${Img} src=${champion.icon} size=${28} cls="round" /><span>${champion.name}</span>
-  </button>`;
-}
 
 /** Eine Zeile der Match-Liste; ein Klick auf die Zeile (außer auf Symbole) oder den Pfeil klappt alle Teilnehmer auf. */
 function MatchRow({ match: m, data, account, onSearch }) {
@@ -773,7 +754,7 @@ function MatchDetail({ id, data, onSearch }) {
   const { data: match, error, loading } = useFetch(`/api/summoner/match/${encodeURIComponent(id)}`);
   const [opening, setOpening] = useState(null);
   const [openError, setOpenError] = useState(null);
-  const advancedTips = useStore((s) => Boolean(s.prefs.advancedTips)); // Tooltip am Namen nur bei „Show Advanced Tooltips“ (Nutzerwunsch)
+  const advancedTips = useAdvancedTips(); // Tooltip am Namen nur bei „Show Advanced Tooltips“ (Nutzerwunsch)
   if (loading && !match) {
     return html`<div class="match-detail"><${Spinner} /></div>`;
   }

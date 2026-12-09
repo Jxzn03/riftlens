@@ -1,5 +1,6 @@
 package com.leaguetool.data.lolalytics;
 
+import com.leaguetool.data.lolalytics.LolalyticsClient.Read;
 import com.leaguetool.cache.FileCache;
 import com.leaguetool.testutil.FakeHttpFetcher;
 import org.junit.jupiter.api.Test;
@@ -61,25 +62,25 @@ class LolalyticsStateTest {
         assertEquals("3118_3020_4645", build.coreBuilds().get(0).key());
         assertEquals(102_489, build.coreBuilds().get(0).games());
         assertEquals(0.1768, build.coreBuilds().get(0).pickRate(), 1e-9);
-        assertEquals("QWE", build.skillOrders().get(0).key());
-        assertEquals("213114", build.skillStarts().get(0).key());
-        assertEquals("213114131343322", build.skillPaths().get(0).key(), "komplette Skillung bis Level 15");
+        assertEquals("QWE", build.skills().orders().get(0).key());
+        assertEquals("213114", build.skills().starts().get(0).key());
+        assertEquals("213114131343322", build.skills().paths().get(0).key(), "komplette Skillung bis Level 15");
         assertEquals(27, build.itemSlots().stream().filter(s -> s.slot() == 3).findFirst().orElseThrow().entries().get(0)
                 .minute(), "5. Spalte der Itemplätze ist die Kaufminute");
         assertEquals("4_14", build.spells().get(0).key());
-        assertEquals(0.53, build.runes().get(8112).winRate(), 1e-9);
-        assertEquals(499_515, build.runes().get(8112).games());
-        assertEquals(2, build.runes().size(), "Shard-Varianten wie 5008f sind keine Runen-IDs");
-        assertEquals(0.54, build.subRunes().get(8226).winRate(), 1e-9, "zweiter Eintrag gilt im Sekundärbaum");
-        assertEquals(238_800, build.subRunes().get(8226).games());
-        assertFalse(build.subRunes().containsKey(8112), "Keystones haben keinen Eintrag im Sekundärbaum");
-        assertEquals(34_500, build.shardRow(1).get(5008).games(), "5008f ist der Flex-Shard 5008");
-        assertEquals(41_000, build.shardRow(0).get(5005).games(), "5005 ohne Endung: Offensive");
-        assertEquals(22_000, build.shardRow(2).get(5013).games(), "5013 ohne Endung: Defensive");
-        assertFalse(build.runes().containsKey(5005), "Shards sind keine Runen");
-        assertTrue(build.runePages().get(0).mostPlayed());
-        assertEquals(List.of(8112, 8139), build.runePages().get(0).primary());
-        assertEquals(List.of(5005, 5008, 5001), build.runePages().get(0).shards());
+        assertEquals(0.53, build.runes().primary().get(8112).winRate(), 1e-9);
+        assertEquals(499_515, build.runes().primary().get(8112).games());
+        assertEquals(2, build.runes().primary().size(), "Shard-Varianten wie 5008f sind keine Runen-IDs");
+        assertEquals(0.54, build.runes().secondary().get(8226).winRate(), 1e-9, "zweiter Eintrag gilt im Sekundärbaum");
+        assertEquals(238_800, build.runes().secondary().get(8226).games());
+        assertFalse(build.runes().secondary().containsKey(8112), "Keystones haben keinen Eintrag im Sekundärbaum");
+        assertEquals(34_500, build.runes().shards(LolalyticsBuild.ShardRow.FLEX).get(5008).games(), "5008f ist der Flex-Shard 5008");
+        assertEquals(41_000, build.runes().shards(LolalyticsBuild.ShardRow.OFFENSE).get(5005).games(), "5005 ohne Endung: Offensive");
+        assertEquals(22_000, build.runes().shards(LolalyticsBuild.ShardRow.DEFENSE).get(5013).games(), "5013 ohne Endung: Defensive");
+        assertFalse(build.runes().primary().containsKey(5005), "Shards sind keine Runen");
+        assertTrue(build.runes().pages().get(0).mostPlayed());
+        assertEquals(List.of(8112, 8139), build.runes().pages().get(0).primary());
+        assertEquals(List.of(5005, 5008, 5001), build.runes().pages().get(0).shards());
     }
 
     @Test
@@ -154,11 +155,11 @@ class LolalyticsStateTest {
         FakeHttpFetcher http = new FakeHttpFetcher().respond(url, LolalyticsPages.team(777, 52.69, 10_694));
         LolalyticsClient client = new LolalyticsClient(http, new FileCache(tmp));
 
-        LolalyticsPairs team = client.teammates("ahri", "diamond_plus", "middle");
+        LolalyticsPairs team = client.teammates("ahri", "diamond_plus", "middle", Read.FETCH);
         assertEquals(0.5269, team.byLane().get("top").get(777).winRate(), 1e-9);
         assertEquals(10_694, team.byLane().get("top").get(777).games());
 
-        client.teammates("ahri", "diamond_plus", "middle");
+        client.teammates("ahri", "diamond_plus", "middle", Read.FETCH);
         assertEquals(1, http.requests().size(), "zweiter Aufruf kommt aus dem Cache");
     }
 
@@ -195,13 +196,13 @@ class LolalyticsStateTest {
                 .respond(BASE, LolalyticsPages.tierList());
         LolalyticsClient client = new LolalyticsClient(http, new FileCache(tmp));
 
-        client.fullTierList("emerald_plus", "all", LolalyticsPeriod.LAST_30_DAYS);
+        client.fullTierList("emerald_plus", "all", LolalyticsPeriod.LAST_30_DAYS, Read.FETCH);
         assertEquals(List.of(BASE + "&patch=30"), http.requests());
 
-        client.fullTierList("emerald_plus", "all", LolalyticsPeriod.LAST_30_DAYS);
+        client.fullTierList("emerald_plus", "all", LolalyticsPeriod.LAST_30_DAYS, Read.FETCH);
         assertEquals(1, http.requests().size(), "zweiter Aufruf kommt aus dem Cache");
 
-        client.fullTierList("emerald_plus", "all", LolalyticsPeriod.CURRENT_PATCH);
+        client.fullTierList("emerald_plus", "all", LolalyticsPeriod.CURRENT_PATCH, Read.FETCH);
         assertEquals(List.of(BASE + "&patch=30", BASE), http.requests());
     }
 
@@ -210,7 +211,7 @@ class LolalyticsStateTest {
         FileCache cache = new FileCache(tmp);
         FakeHttpFetcher http = new FakeHttpFetcher().respond(BASE + "&patch=30", "<html>blockiert</html>");
         LolalyticsClient client = new LolalyticsClient(http, cache);
-        assertThrows(IOException.class, () -> client.fullTierList("emerald_plus", "all", LolalyticsPeriod.LAST_30_DAYS));
+        assertThrows(IOException.class, () -> client.fullTierList("emerald_plus", "all", LolalyticsPeriod.LAST_30_DAYS, Read.FETCH));
         assertTrue(!cache.contains(FileCache.GLOBAL, "lolalytics/full_v4_emerald_plus_all_30d.json"));
     }
 
@@ -218,20 +219,20 @@ class LolalyticsStateTest {
     void tierNamesMayContainDigits() throws IOException {
         String url = "https://lolalytics.com/lol/tierlist/?tier=d2_plus&lane=top&patch=30";
         FakeHttpFetcher http = new FakeHttpFetcher().respond(url, LolalyticsPages.tierList());
-        new LolalyticsClient(http, new FileCache(tmp)).fullTierList("d2_plus", "top", LolalyticsPeriod.LAST_30_DAYS);
+        new LolalyticsClient(http, new FileCache(tmp)).fullTierList("d2_plus", "top", LolalyticsPeriod.LAST_30_DAYS, Read.FETCH);
         assertEquals(List.of(url), http.requests());
     }
 
     @Test
     void tierNamesWithOtherCharactersAreRejected() {
         LolalyticsClient client = new LolalyticsClient(new FakeHttpFetcher(), new FileCache(tmp));
-        assertThrows(IllegalArgumentException.class, () -> client.fullTierList("d2&x=1", "top", LolalyticsPeriod.LAST_30_DAYS));
+        assertThrows(IllegalArgumentException.class, () -> client.fullTierList("d2&x=1", "top", LolalyticsPeriod.LAST_30_DAYS, Read.FETCH));
     }
 
     @Test
     void invalidSlugIsRejected() {
         LolalyticsClient client = new LolalyticsClient(new FakeHttpFetcher(), new FileCache(tmp));
         assertThrows(IllegalArgumentException.class,
-                () -> client.build("../evil", "emerald_plus", null, LolalyticsPeriod.LAST_30_DAYS));
+                () -> client.build("../evil", "emerald_plus", null, LolalyticsPeriod.LAST_30_DAYS, Read.FETCH));
     }
 }

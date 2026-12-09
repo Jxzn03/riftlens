@@ -31,11 +31,8 @@ import java.util.Objects;
  * @param moveSpeedRaw            Lauftempo vor den Soft-Caps
  * @param moveSpeed               Lauftempo nach den Soft-Caps
  * @param abilityHaste            Fähigkeitstempo für alle Fähigkeiten (ungekappt, ohne Basic/Ultimate Haste)
- * @param cooldownReduction       daraus folgende Abklingzeitverringerung (0..1, 100 Haste = 0.5, Cap 500 Haste)
  * @param critChance              kritische Trefferchance in Prozent (0..100)
  * @param healShieldPower         Heil- und Schildstärke in Prozent
- * @param effectiveHealthPhysical effektives Leben gegen normalen Schaden
- * @param effectiveHealthMagic    effektives Leben gegen magischen Schaden
  * @param bonus                   die zugrunde liegenden Bonus-Werte (z. B. für Durchdringung)
  */
 public record FinalStats(
@@ -60,15 +57,32 @@ public record FinalStats(
         double moveSpeedRaw,
         double moveSpeed,
         double abilityHaste,
-        double cooldownReduction,
         double critChance,
         double healShieldPower,
-        double effectiveHealthPhysical,
-        double effectiveHealthMagic,
         StatBlock bonus) {
 
     public FinalStats {
         Objects.requireNonNull(bonus, "bonus");
+    }
+
+    /** Abklingzeitverringerung aus {@link #abilityHaste()} (0..1, 100 Haste = 0.5, Cap 500 Haste). */
+    public double cooldownReduction() {
+        return CooldownCalculator.cooldownReduction(abilityHaste);
+    }
+
+    /** Effektives Leben gegen normalen Schaden. */
+    public double effectiveHealthPhysical() {
+        return DamageCalculator.effectiveHealth(maxHealth, armor);
+    }
+
+    /** Effektives Leben gegen magischen Schaden. */
+    public double effectiveHealthMagic() {
+        return DamageCalculator.effectiveHealth(maxHealth, magicResist);
+    }
+
+    /** Ability Haste plus eine Haste-Art für bestimmte Fähigkeiten, ungekappt. */
+    public double hasteWith(StatType specific) {
+        return abilityHaste + bonus.get(specific);
     }
 
     /**
@@ -79,13 +93,12 @@ public record FinalStats(
      * @param immobilizes {@code true}, wenn die Fähigkeit Gegner immobilisiert
      */
     public double abilityHaste(AbilitySlot slot, boolean immobilizes) {
-        double specific = switch (slot) {
-            case Q, W, E -> bonus.get(StatType.BASIC_ABILITY_HASTE);
-            case R -> bonus.get(StatType.ULTIMATE_HASTE);
-            case P -> 0;
+        double haste = switch (slot) {
+            case Q, W, E -> hasteWith(StatType.BASIC_ABILITY_HASTE);
+            case R -> hasteWith(StatType.ULTIMATE_HASTE);
+            case P -> abilityHaste;
         };
-        return CooldownCalculator.capped(
-                abilityHaste + specific + (immobilizes ? bonus.get(StatType.IMMOBILIZE_ABILITY_HASTE) : 0));
+        return CooldownCalculator.capped(haste + (immobilizes ? bonus.get(StatType.IMMOBILIZE_ABILITY_HASTE) : 0));
     }
 
     /** Summoner Spell Haste (Beschwörerzauber); wirkt nicht auf Fähigkeiten. */

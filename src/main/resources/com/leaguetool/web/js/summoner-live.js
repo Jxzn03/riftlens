@@ -2,10 +2,9 @@
 // Nur auf Anfrage: einmal beim Wechsel auf den Bereich für den gerade angezeigten Summoner, sonst per Knopf. Nie aus der
 // Champion-Auswahl, kein regelmäßiges Nachladen.
 import { html, useEffect, useRef, useState } from '/vendor/htm-preact.js';
-import { api, go, percent } from './core.js';
+import { api, go, percent, winRateTone } from './core.js';
 import { Icon, Img, Button, Card, Spinner, SpellIcons } from './ui.js';
 
-const wrClass = (value) => (value >= 0.52 ? 'good' : value < 0.48 ? 'bad' : '');
 
 function elapsed(startedAt) {
   if (!startedAt) return '';
@@ -105,7 +104,7 @@ function Rank({ rank, label }) {
   }
   const games = rank.wins + rank.losses;
   return html`<span><strong class=${rank.tier ? `rank-text rank-${rank.tier.toLowerCase()}` : ""}>${rank.tier} ${rank.division}</strong> <span class="muted">${rank.lp} LP</span>
-    <span class=${wrClass(rank.winRate)} data-tip=${`${label}: ${rank.wins} Siege, ${rank.losses} Niederlagen in dieser Saison`}> · ${percent(rank.winRate, 0)} (${games})</span></span>`;
+    <span class=${winRateTone(rank.winRate)} data-tip=${`${label}: ${rank.wins} Siege, ${rank.losses} Niederlagen in dieser Saison`}> · ${percent(rank.winRate, 0)} (${games})</span></span>`;
 }
 
 function LivePlayer({ player: p, data, stats, onLoad, matches }) {
@@ -125,7 +124,7 @@ function LivePlayer({ player: p, data, stats, onLoad, matches }) {
   } else {
     const wr = stats.wins / stats.games;
     championCell = html`<span data-tip=${stats.source === 'history' ? `${stats.queue}, aus deinen gespeicherten Matches` : `${stats.queue}, in den letzten ${stats.recent} Ranked-Spielen (gesamt ${stats.recentWins}S ${stats.recent - stats.recentWins}N)`}>
-      <strong class=${wrClass(wr)}>${percent(wr, 0)}</strong> <span class="muted">${stats.wins}S ${stats.games - stats.wins}N</span></span>`;
+      <strong class=${winRateTone(wr)}>${percent(wr, 0)}</strong> <span class="muted">${stats.wins}S ${stats.games - stats.wins}N</span></span>`;
   }
   return html`<div class=${`live-player${p.self ? ' self' : ''}`}>
     ${champion ? html`<button type="button" class="icon-link" onClick=${() => go('champions', champion.id)}><${Img} src=${champion.icon} size=${38} cls="round" tip=${champion.name} /></button>` : html`<span></span>`}

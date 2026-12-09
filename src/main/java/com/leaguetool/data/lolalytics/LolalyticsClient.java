@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
@@ -51,7 +52,7 @@ public final class LolalyticsClient {
     /**
      * Build-Einträge von vorher haben keine komplette Skillung bis Level 15 ({@code skill15}; davor auch keine
      * Itemplätze 1–2). Statt eines neuen Präfixes (würde den ganzen Cache verwerfen) gelten sie als veraltet: Mit
-     * {@code staleOk} erscheinen sie sofort und werden einmal im Hintergrund erneuert, sonst wie nach einem Patchwechsel
+     * {@link Read#STALE_THEN_REFRESH} erscheinen sie sofort und werden einmal im Hintergrund erneuert, sonst wie nach einem Patchwechsel
      * neu geholt. Keine zusätzlichen Anfragen über die normale Erneuerung hinaus, nur früher.
      */
     static final Instant BUILD_FORMAT_SINCE = Instant.parse("2026-11-26T14:35:00Z");
@@ -72,7 +73,7 @@ public final class LolalyticsClient {
     private final ParsedMemo parsed = new ParsedMemo(ParsedMemo.DEFAULT_CAPACITY);
     /**
      * Eigene Sperren für die Drosselung und den Erneuerungs-Thread statt des Monitors {@code this}: Das Einplanen einer
-     * Erneuerung (Pfad {@code staleOk}) wartet so nie auf einen Abruf, der gerade gedrosselt wird. Die Abrufe bleiben
+     * Erneuerung ({@link Read#STALE_THEN_REFRESH}) wartet so nie auf einen Abruf, der gerade gedrosselt wird. Die Abrufe bleiben
      * über {@link #throttleLock} serialisiert; Abstand und Abrufzahl ändern sich nicht.
      */
     private final Object throttleLock = new Object();
@@ -111,9 +112,14 @@ public final class LolalyticsClient {
         };
     }
 
+    /** Rolle zu einer Lane ({@link #lane(Role)}); leer für {@code all}, leer oder {@code null}. */
+    public static Optional<Role> role(String lane) {
+        return Arrays.stream(Role.values()).filter(r -> lane(r).equals(lane)).findFirst();
+    }
+
     /** {@code true} für eine der fünf Lanes ({@link #lane(Role)}), nicht für {@code all} oder leer. */
     public static boolean isLane(String lane) {
-        return lane != null && Arrays.stream(Role.values()).anyMatch(r -> lane(r).equals(lane));
+        return role(lane).isPresent();
     }
 
     /**
@@ -141,40 +147,38 @@ public final class LolalyticsClient {
     }
 
     /**
+     * Wie gelesen wird. Die Modi {@code CACHED_…} rufen nie im Vordergrund ab und liefern {@code null}, wenn kein
+     * passender Eintrag vorliegt; die übrigen liefern immer einen Wert oder einen Fehler.
+     */
+    public enum Read {
+        /** Frischer Eintrag, sonst Abruf; bei Netzfehler gilt auch ein älterer Eintrag. */
+        FETCH,
+        /**
+         * Ein vorhandener Eintrag sofort, auch veraltet (älter als {@link #MAX_AGE} oder vor dem Patchwechsel); ein
+         * veralteter wird einmal im Hintergrund erneuert. Ohne Eintrag wie {@link #FETCH}. Abrufzahl und Drosselung
+         * bleiben gleich, nur wartet niemand auf den Abruf.
+         */
+        STALE_THEN_REFRESH,
+        /** Wie {@link #STALE_THEN_REFRESH}, aber ohne Eintrag {@code null} statt eines Abrufs. */
+        CACHED_THEN_REFRESH,
+        /**
+         * Nur ein frischer Eintrag, kein Abruf und keine Erneuerung. Liefert genau dann etwas, wenn {@link #FETCH} ohne
+         * Abruf auskäme.
+         */
+        CACHED_FRESH,
+        /** Eintrag auch veraltet, kein Abruf und keine Erneuerung. */
+        CACHED_ANY
+    }
+
+    /**
      * Vollständige Tierliste mit allen Champions (aus dem eingebetteten Seitenzustand, ein Abruf genügt).
      *
      * @param lane {@code all} (je Champion die Hauptlane) oder eine einzelne Lane
+     * @return {@code null} nur bei {@code CACHED_…} ohne passenden Eintrag
      */
-    public LolalyticsFullTierList fullTierList(String tier, String lane, LolalyticsPeriod period) throws IOException {
-        return fullTierList(tier, lane, period, false);
-    }
-
-    /** @param staleOk ein veralteter Eintrag wird sofort geliefert und im Hintergrund erneuert ({@link #load}) */
-    public LolalyticsFullTierList fullTierList(String tier, String lane, LolalyticsPeriod period, boolean staleOk)
+    public LolalyticsFullTierList fullTierList(String tier, String lane, LolalyticsPeriod period, Read read)
             throws IOException {
-        Source source = tierListSource(tier, lane, period);
-        return parsed.parse(source.key(), load(source, staleOk), LolalyticsState::parseTierList);
-    }
-
-    /**
-     * Wie {@link #fullTierList(String, String, LolalyticsPeriod)}, aber ohne Abruf und ohne Erneuerung im Hintergrund:
-     * nur ein frischer Eintrag, sonst {@code null}. Liefert genau dann etwas, wenn der normale Aufruf ohne Abruf
-     * auskäme.
-     */
-    public LolalyticsFullTierList fullTierListIfCached(String tier, String lane, LolalyticsPeriod period) throws IOException {
-        Source source = tierListSource(tier, lane, period);
-        String json = cachedOnly(source, false);
-        return json == null ? null : parsed.parse(source.key(), json, LolalyticsState::parseTierList);
-    }
-
-    /**
-     * Tierliste aus dem Cache, auch veraltet, ohne Abruf und ohne Erneuerung im Hintergrund; {@code null}, wenn keine
-     * vorliegt. Nur für den Rollen-Fallback des Build-Champions freigegeben (Nutzerfreigabe 19.11.2026).
-     */
-    public LolalyticsFullTierList fullTierListAnyCached(String tier, String lane, LolalyticsPeriod period) throws IOException {
-        Source source = tierListSource(tier, lane, period);
-        String json = cache.readText(FileCache.GLOBAL, source.key()).orElse(null);
-        return json == null ? null : parsed.parse(source.key(), json, LolalyticsState::parseTierList);
+        return read(tierListSource(tier, lane, period), read, LolalyticsState::parseTierList);
     }
 
     private Source tierListSource(String tier, String lane, LolalyticsPeriod period) {
@@ -191,28 +195,11 @@ public final class LolalyticsClient {
      *
      * @param slug Pfadname aus {@link LolalyticsFullTierList#slugs()}
      * @param lane eine Lane oder {@code null} für die Hauptlane des Champions
+     * @return {@code null} nur bei {@code CACHED_…} ohne passenden Eintrag
      */
-    public LolalyticsBuild build(String slug, String tier, String lane, LolalyticsPeriod period) throws IOException {
-        return build(slug, tier, lane, period, false);
-    }
-
-    /** @param staleOk ein veralteter Eintrag wird sofort geliefert und im Hintergrund erneuert ({@link #load}) */
-    public LolalyticsBuild build(String slug, String tier, String lane, LolalyticsPeriod period, boolean staleOk)
+    public LolalyticsBuild build(String slug, String tier, String lane, LolalyticsPeriod period, Read read)
             throws IOException {
-        Source source = buildSource(slug, tier, lane, period);
-        return parsed.parse(source.key(), load(source, staleOk), LolalyticsState::parseBuild);
-    }
-
-    /**
-     * Wie {@link #build}, aber ohne Abruf; {@code null}, wenn kein passender Eintrag im Cache liegt.
-     *
-     * @param staleOk auch einen veralteten Eintrag liefern (und im Hintergrund erneuern), sonst nur einen frischen
-     */
-    public LolalyticsBuild buildIfCached(String slug, String tier, String lane, LolalyticsPeriod period, boolean staleOk)
-            throws IOException {
-        Source source = buildSource(slug, tier, lane, period);
-        String json = cachedOnly(source, staleOk);
-        return json == null ? null : parsed.parse(source.key(), json, LolalyticsState::parseBuild);
+        return read(buildSource(slug, tier, lane, period), read, LolalyticsState::parseBuild);
     }
 
     private Source buildSource(String slug, String tier, String lane, LolalyticsPeriod period) {
@@ -230,22 +217,11 @@ public final class LolalyticsClient {
     /**
      * Team-Werte eines Champions der letzten 30 Tage. Steht nicht in der Seite, sondern kommt wie im Browser von der
      * Datenschnittstelle der Website; es gelten dieselbe Drosselung und derselbe Cache wie für die Seiten.
+     *
+     * @return {@code null} nur bei {@code CACHED_…} ohne passenden Eintrag
      */
-    public LolalyticsPairs teammates(String slug, String tier, String lane) throws IOException {
-        return teammates(slug, tier, lane, false);
-    }
-
-    /** @param staleOk ein veralteter Eintrag wird sofort geliefert und im Hintergrund erneuert ({@link #load}) */
-    public LolalyticsPairs teammates(String slug, String tier, String lane, boolean staleOk) throws IOException {
-        Source source = teamSource(slug, tier, lane);
-        return parsed.parse(source.key(), load(source, staleOk), LolalyticsState::parseTeam);
-    }
-
-    /** Wie {@link #buildIfCached}, für die Team-Werte. */
-    public LolalyticsPairs teammatesIfCached(String slug, String tier, String lane, boolean staleOk) throws IOException {
-        Source source = teamSource(slug, tier, lane);
-        String json = cachedOnly(source, staleOk);
-        return json == null ? null : parsed.parse(source.key(), json, LolalyticsState::parseTeam);
+    public LolalyticsPairs teammates(String slug, String tier, String lane, Read read) throws IOException {
+        return read(teamSource(slug, tier, lane), read, LolalyticsState::parseTeam);
     }
 
     private static Source teamSource(String slug, String tier, String lane) {
@@ -273,29 +249,40 @@ public final class LolalyticsClient {
     private record Source(String key, String url, Instant notBefore, Extractor extractor) {
     }
 
-    /**
-     * Mit {@code staleOk} wird ein vorhandener Eintrag sofort geliefert, auch wenn er älter als {@link #MAX_AGE} oder
-     * von vor dem Patchwechsel ist; der Hintergrund-Thread erneuert ihn dann einmal ({@link #refreshIfOld}). Ohne
-     * Eintrag wird wie sonst abgerufen. Abrufzahl und Drosselung bleiben gleich, nur wartet niemand auf den Abruf.
-     */
-    private String load(Source source, boolean staleOk) throws IOException {
-        String existing = staleOk ? cachedOnly(source, true) : null;
-        return existing != null ? existing : cachedExtract(source);
+    /** Liest den Eintrag wie {@code read} verlangt und parst ihn ({@link ParsedMemo}); {@code null} ohne Eintrag. */
+    private <T> T read(Source source, Read read, ParsedMemo.Parser<T> parser) throws IOException {
+        String json = switch (read) {
+            case FETCH -> cachedExtract(source);
+            case STALE_THEN_REFRESH -> {
+                String existing = readAndRefresh(source);
+                yield existing != null ? existing : cachedExtract(source);
+            }
+            case CACHED_THEN_REFRESH -> readAndRefresh(source);
+            case CACHED_FRESH -> freshOnly(source);
+            case CACHED_ANY -> readAny(source);
+        };
+        return json == null ? null : parsed.parse(source.key(), json, parser);
     }
 
-    /** Nur aus dem Cache. Einträge werden atomar geschrieben, das Lesen eines alten Eintrags braucht keine Sperre. */
-    private String cachedOnly(Source source, boolean staleOk) throws IOException {
-        if (!staleOk) {
-            synchronized (lock(source.key())) {
-                return cache.isFresh(FileCache.GLOBAL, source.key(), MAX_AGE, source.notBefore())
-                        ? cache.readText(FileCache.GLOBAL, source.key()).orElse(null) : null;
-            }
+    /** Nur ein frischer Eintrag; unter der Sperre des Eintrags, damit ein laufender Abruf ihn nicht gerade ersetzt. */
+    private String freshOnly(Source source) throws IOException {
+        synchronized (lock(source.key())) {
+            return cache.isFresh(FileCache.GLOBAL, source.key(), MAX_AGE, source.notBefore()) ? readAny(source) : null;
         }
-        String existing = cache.readText(FileCache.GLOBAL, source.key()).orElse(null);
+    }
+
+    /** Vorhandener Eintrag, auch veraltet; ein veralteter wird einmal im Hintergrund erneuert ({@link #refreshIfOld}). */
+    private String readAndRefresh(Source source) throws IOException {
+        String existing = readAny(source);
         if (existing != null) {
             refreshIfOld(source);
         }
         return existing;
+    }
+
+    /** Einträge werden atomar geschrieben, das Lesen eines alten Eintrags braucht keine Sperre. */
+    private String readAny(Source source) throws IOException {
+        return cache.readText(FileCache.GLOBAL, source.key()).orElse(null);
     }
 
     private Object lock(String key) {

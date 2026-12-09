@@ -29,14 +29,14 @@ class FearlessSeriesTest {
     }
 
     private static FearlessSeries series(Format format) {
-        return new FearlessSeries("id", null, format, NOW, null, List.of());
+        return new FearlessSeries("id", null, format, 0, NOW, null, List.of());
     }
 
     @Test
     void picksOfBothTeamsAccumulateButBansDoNot() {
         FearlessSeries series = series(Format.BO5)
-                .withGame(draft(0, 500, 501), Result.WIN, "16.22.1", NOW)
-                .withGame(draft(10, 502), null, "16.22.1", NOW);
+                .withGame(draft(0, 500, 501), Result.WIN, "16.22.1", NOW, Map.of())
+                .withGame(draft(10, 502), null, "16.22.1", NOW, Map.of());
 
         Map<Integer, Integer> locked = series.locked();
         assertEquals(20, locked.size());
@@ -51,50 +51,50 @@ class FearlessSeriesTest {
 
     @Test
     void lockedChampionCannotBePickedAgainEvenBySideOrBan() {
-        FearlessSeries series = series(Format.BO3).withGame(draft(0, 50), null, "", NOW);
-        assertThrows(IllegalArgumentException.class, () -> series.withGame(draft(5), null, "", NOW),
+        FearlessSeries series = series(Format.BO3).withGame(draft(0, 50), null, "", NOW, Map.of());
+        assertThrows(IllegalArgumentException.class, () -> series.withGame(draft(5), null, "", NOW, Map.of()),
                 "Champions 6–10 waren im ersten Spiel beim Gegner");
         // Ein in Spiel 1 nur gebannter Champion ist wieder frei.
-        series.withGame(draft(45), null, "", NOW);
+        series.withGame(draft(45), null, "", NOW, Map.of());
     }
 
     @Test
     void incompleteDraftIsNoGame() {
         Draft partial = new Draft(List.of(new Slot(1, null)), List.of(), List.of());
-        assertThrows(IllegalArgumentException.class, () -> series(Format.OPEN).withGame(partial, null, "", NOW));
+        assertThrows(IllegalArgumentException.class, () -> series(Format.OPEN).withGame(partial, null, "", NOW, Map.of()));
     }
 
     @Test
     void bestOfThreeIsDecidedByTwoWinsOrThreeGames() {
-        FearlessSeries twoWins = series(Format.BO3).withGame(draft(0), Result.WIN, "", NOW).withGame(draft(10), Result.WIN, "", NOW);
+        FearlessSeries twoWins = series(Format.BO3).withGame(draft(0), Result.WIN, "", NOW, Map.of()).withGame(draft(10), Result.WIN, "", NOW, Map.of());
         assertTrue(twoWins.decided());
-        assertThrows(IllegalStateException.class, () -> twoWins.withGame(draft(20), null, "", NOW));
+        assertThrows(IllegalStateException.class, () -> twoWins.withGame(draft(20), null, "", NOW, Map.of()));
 
-        FearlessSeries split = series(Format.BO3).withGame(draft(0), Result.WIN, "", NOW).withGame(draft(10), Result.LOSS, "", NOW);
+        FearlessSeries split = series(Format.BO3).withGame(draft(0), Result.WIN, "", NOW, Map.of()).withGame(draft(10), Result.LOSS, "", NOW, Map.of());
         assertFalse(split.decided());
-        assertTrue(split.withGame(draft(20), null, "", NOW).decided(), "Nach Spiel 3 ist Schluss, auch ohne Ergebnis");
+        assertTrue(split.withGame(draft(20), null, "", NOW, Map.of()).decided(), "Nach Spiel 3 ist Schluss, auch ohne Ergebnis");
     }
 
     @Test
     void bestOfFiveNeedsThreeWinsAndOpenOnlyEndsAtTheCap() {
         FearlessSeries bo5 = series(Format.BO5);
         for (int i = 0; i < 2; i++) {
-            bo5 = bo5.withGame(draft(i * 10), Result.LOSS, "", NOW);
+            bo5 = bo5.withGame(draft(i * 10), Result.LOSS, "", NOW, Map.of());
         }
         assertFalse(bo5.decided());
-        assertTrue(bo5.withGame(draft(20), Result.LOSS, "", NOW).decided());
+        assertTrue(bo5.withGame(draft(20), Result.LOSS, "", NOW, Map.of()).decided());
 
         FearlessSeries open = series(Format.OPEN);
         for (int i = 0; i < FearlessSeries.MAX_GAMES - 1; i++) {
-            open = open.withGame(draft(i * 10), Result.WIN, "", NOW);
+            open = open.withGame(draft(i * 10), Result.WIN, "", NOW, Map.of());
         }
         assertFalse(open.decided(), "Offen endet nicht durch Siege");
-        assertTrue(open.withGame(draft(900), null, "", NOW).decided());
+        assertTrue(open.withGame(draft(900), null, "", NOW, Map.of()).decided());
     }
 
     @Test
     void undoReopensTheSeries() {
-        FearlessSeries ended = series(Format.BO3).withGame(draft(0), Result.WIN, "", NOW).endedAt(NOW);
+        FearlessSeries ended = series(Format.BO3).withGame(draft(0), Result.WIN, "", NOW, Map.of()).endedAt(NOW);
         FearlessSeries reopened = ended.withoutLastGame();
         assertTrue(reopened.active());
         assertTrue(reopened.games().isEmpty());
@@ -114,9 +114,9 @@ class FearlessSeriesTest {
     @Test
     void gamesCanBeReorderedWithResultsAndLocksFollowing() {
         FearlessSeries series = series(Format.BO5)
-                .withGame(draft(0), Result.WIN, "", NOW)
-                .withGame(draft(10), Result.LOSS, "", NOW)
-                .withGame(draft(20), null, "", NOW);
+                .withGame(draft(0), Result.WIN, "", NOW, Map.of())
+                .withGame(draft(10), Result.LOSS, "", NOW, Map.of())
+                .withGame(draft(20), null, "", NOW, Map.of());
 
         FearlessSeries swapped = series.withOrder(List.of(2, 1, 3));
         assertEquals(List.of(1, 2, 3), swapped.games().stream().map(FearlessSeries.Game::number).toList(), "Neu durchnummeriert");
@@ -136,9 +136,9 @@ class FearlessSeriesTest {
     void openSeriesCanHaveAChosenNumberOfGames() {
         FearlessSeries open = new FearlessSeries("id", null, Format.OPEN, 2, NOW, null, List.of());
         assertEquals(2, open.maxGames());
-        FearlessSeries one = open.withGame(draft(0), null, "", NOW);
+        FearlessSeries one = open.withGame(draft(0), null, "", NOW, Map.of());
         assertFalse(one.decided());
-        FearlessSeries two = one.withGame(draft(10), Result.WIN, "", NOW);
+        FearlessSeries two = one.withGame(draft(10), Result.WIN, "", NOW, Map.of());
         assertTrue(two.decided(), "Nach der gewählten Spielzahl ist die Serie entschieden");
         assertTrue(two.full());
         assertThrows(IllegalStateException.class, () -> two.withAddedGame(draft(20), "", NOW, Map.of()));
@@ -153,7 +153,7 @@ class FearlessSeriesTest {
 
     @Test
     void numberOfGamesOfAnOpenSeriesCanBeChanged() {
-        FearlessSeries open = series(Format.OPEN).withGame(draft(0), null, "", NOW).withGame(draft(10), null, "", NOW);
+        FearlessSeries open = series(Format.OPEN).withGame(draft(0), null, "", NOW, Map.of()).withGame(draft(10), null, "", NOW, Map.of());
         assertEquals(4, open.withMaxGames(4).maxGames());
         assertTrue(open.withMaxGames(2).decided(), "So viele wie gespielt: alle Spiele gespielt");
         assertThrows(IllegalArgumentException.class, () -> open.withMaxGames(1), "Nicht unter gespielten Spielen");
@@ -170,8 +170,8 @@ class FearlessSeriesTest {
 
     @Test
     void gameDraftCanBeReplacedButNotWithChampionsFromOtherGames() {
-        FearlessSeries series = series(Format.OPEN).withGame(draft(0), null, "", NOW)
-                .withGame(draft(10), Result.LOSS, "16.23.1", NOW).withGame(draft(20), null, "", NOW);
+        FearlessSeries series = series(Format.OPEN).withGame(draft(0), null, "", NOW, Map.of())
+                .withGame(draft(10), Result.LOSS, "16.23.1", NOW, Map.of()).withGame(draft(20), null, "", NOW, Map.of());
         Draft changed = replaced(draft(10, 99), 11, 31);
         FearlessSeries updated = series.withGameDraft(2, changed, Map.of());
 

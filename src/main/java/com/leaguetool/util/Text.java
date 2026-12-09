@@ -1,5 +1,7 @@
 package com.leaguetool.util;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -121,5 +123,10 @@ public final class Text {
             return num(values.get(0));
         }
         return values.stream().map(Text::num).collect(Collectors.joining(" / "));
+    }
+
+    /** URL-Kodierung eines Pfadsegments oder Abfragewerts (UTF-8, Leerzeichen als {@code %20}, nicht {@code +}). */
+    public static String urlEncode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
     }
 }

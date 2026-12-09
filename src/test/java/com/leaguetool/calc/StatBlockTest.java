@@ -26,7 +26,7 @@ class StatBlockTest {
     void withReturnsNewBlockAndLeavesOriginalUnchanged() {
         StatBlock a = StatBlock.of(StatType.ABILITY_POWER, 65);
         StatBlock b = a.with(StatType.ARMOR, 25);
-        assertEquals(1, a.size());
+        assertEquals(1, a.asMap().size());
         assertEquals(0, a.get(StatType.ARMOR));
         assertEquals(65, b.get(StatType.ABILITY_POWER));
         assertEquals(25, b.get(StatType.ARMOR));
@@ -49,7 +49,7 @@ class StatBlockTest {
         assertEquals(105, sum.get(StatType.ABILITY_POWER));
         assertEquals(25, sum.get(StatType.MOVE_SPEED));
         assertEquals(25, sum.get(StatType.ARMOR));
-        assertEquals(3, sum.size());
+        assertEquals(3, sum.asMap().size());
         assertSame(a, a.plus(StatBlock.EMPTY));
         assertSame(b, StatBlock.EMPTY.plus(b));
     }
@@ -82,7 +82,7 @@ class StatBlockTest {
         StatBlock block = StatBlock.of(map);
         map.put(StatType.ARMOR, 1.0);
         assertEquals(50, block.get(StatType.ARMOR));
-        assertEquals(1, block.size());
+        assertEquals(1, block.asMap().size());
         assertSame(StatBlock.EMPTY, StatBlock.of(Map.of()));
     }
 

@@ -27,7 +27,7 @@ class ItemStatParserTest {
     void rabadonsDeathcapHas130AbilityPower() {
         ParsedItemStats p = parse(byId(TestItems.RABADONS_DEATHCAP));
         assertEquals(StatBlock.of(StatType.ABILITY_POWER, 130), p.stats());
-        assertTrue(p.complete());
+        assertTrue(p.unparsed().isEmpty());
     }
 
     @Test
@@ -37,7 +37,7 @@ class ItemStatParserTest {
         assertEquals(0, p.stats().get(StatType.MAGIC_PENETRATION_PERCENT), EPS);
         assertEquals(45, p.stats().get(StatType.MOVE_SPEED), EPS);
         assertEquals(0, p.stats().get(StatType.MOVE_SPEED_PERCENT), EPS);
-        assertEquals(2, p.stats().size());
+        assertEquals(2, p.stats().asMap().size());
         assertTrue(p.unparsed().isEmpty());
     }
 
@@ -65,7 +65,7 @@ class ItemStatParserTest {
     @Test
     void everyFixtureItemIsFullyRecognised() {
         for (Item item : TestItems.fixture().values()) {
-            assertTrue(parse(item).complete(), item.name() + ": " + parse(item).unparsed());
+            assertTrue(parse(item).unparsed().isEmpty(), item.name() + ": " + parse(item).unparsed());
         }
     }
 
@@ -82,7 +82,7 @@ class ItemStatParserTest {
         assertEquals(18, p.stats().get(StatType.LETHALITY), EPS);
         assertEquals(10, p.stats().get(StatType.MOVE_SPEED_PERCENT), EPS);
         assertEquals(20, p.stats().get(StatType.ABILITY_HASTE), EPS);
-        assertTrue(p.complete(), p.unparsed().toString());
+        assertTrue(p.unparsed().isEmpty(), p.unparsed().toString());
     }
 
     @Test
@@ -133,7 +133,7 @@ class ItemStatParserTest {
                 "<attention>2.5%</attention> Omnivamp",
                 "<attention>30%</attention> Tenacity"));
         ParsedItemStats p = parse(synthetic("Alle", html, Map.of(), 0));
-        assertTrue(p.complete(), p.unparsed().toString());
+        assertTrue(p.unparsed().isEmpty(), p.unparsed().toString());
         StatBlock s = p.stats();
         assertEquals(10, s.get(StatType.ABILITY_HASTE), EPS);
         assertEquals(45, s.get(StatType.ABILITY_POWER), EPS);
@@ -167,7 +167,7 @@ class ItemStatParserTest {
                 + "<attention>5</attention> Health Regen per 5 seconds<br>"
                 + "<attention>3</attention> Mana Regen per 5 seconds");
         ParsedItemStats p = parse(synthetic("Andere Modi", html, Map.of(), 0));
-        assertTrue(p.complete(), p.unparsed().toString());
+        assertTrue(p.unparsed().isEmpty(), p.unparsed().toString());
         assertEquals(10, p.stats().get(StatType.COOLDOWN_REDUCTION), EPS);
         assertEquals(5, p.stats().get(StatType.HEALTH_REGEN_FLAT), EPS);
         assertEquals(3, p.stats().get(StatType.MANA_REGEN_FLAT), EPS);
@@ -193,7 +193,7 @@ class ItemStatParserTest {
                 .with(StatType.LIFE_STEAL, 10)
                 .with(StatType.HEALTH_REGEN_FLAT, 5);
         assertEquals(expected, p.stats());
-        assertTrue(p.complete());
+        assertTrue(p.unparsed().isEmpty());
     }
 
     @Test
@@ -211,7 +211,7 @@ class ItemStatParserTest {
         ParsedItemStats p = parse(synthetic("Unbekannt", "", stats, 0));
         assertEquals(StatBlock.of(StatType.ARMOR, 20), p.stats());
         assertEquals(List.of("PercentHPPoolMod = 0.1"), p.unparsed());
-        assertFalse(p.complete());
+        assertFalse(p.unparsed().isEmpty());
     }
 
     @Test
@@ -236,7 +236,7 @@ class ItemStatParserTest {
         String html = description("<attention>15</attention> Ability Haste<br><attention>50</attention> Fähigkeitsstärke");
         ParsedItemStats p = parse(synthetic("Gemischt", html, Map.of("FlatMagicDamageMod", 50.0), 0));
         assertEquals(StatBlock.of(StatType.ABILITY_HASTE, 15).with(StatType.ABILITY_POWER, 50), p.stats());
-        assertTrue(p.complete(), p.unparsed().toString());
+        assertTrue(p.unparsed().isEmpty(), p.unparsed().toString());
     }
 
     @Test
@@ -245,7 +245,7 @@ class ItemStatParserTest {
         Map<String, Double> stats = Map.of("FlatHPPoolMod", 110.0, "FlatHPRegenMod", 0.8);
         ParsedItemStats p = parse(synthetic("Doran", description("<attention>110</attention> Health"), stats, 450));
         assertEquals(StatBlock.of(StatType.HEALTH, 110), p.stats());
-        assertTrue(p.complete());
+        assertTrue(p.unparsed().isEmpty());
     }
 
     @Test

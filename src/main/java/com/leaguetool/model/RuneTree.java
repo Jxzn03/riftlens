@@ -10,10 +10,6 @@ public record RuneTree(int id, String key, String name, String icon, List<List<R
         slots = slots.stream().map(List::copyOf).toList();
     }
 
-    public List<Rune> keystones() {
-        return slots.isEmpty() ? List.of() : slots.get(0);
-    }
-
     public Stream<Rune> runes() {
         return slots.stream().flatMap(List::stream);
     }

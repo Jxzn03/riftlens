@@ -21,16 +21,20 @@ public record StatLine<K>(K key, int games, int wins, double pickRate) implement
         }
     }
 
-    /** Sortierung nach Spielen absteigend, bei Gleichstand nach Wilson-Untergrenze absteigend. */
-    public static <K> Comparator<StatLine<K>> byGames() {
-        return Comparator.<StatLine<K>>comparingInt(StatLine::games).reversed()
-                .thenComparing(Comparator.<StatLine<K>>comparingDouble(StatLine::wilsonLower).reversed());
+    /** Zeile aus Winrate und Spielen, wenn die Quelle keine Siege liefert; die Siege werden zurückgerechnet ({@link #wins}). */
+    public static <K> StatLine<K> ofWinRate(K key, double winRate, int games, double pickRate) {
+        return new StatLine<>(key, games, wins(games, winRate), pickRate);
     }
 
-    /** Sortierung nach Wilson-Untergrenze absteigend, bei Gleichstand nach Spielen absteigend. */
-    public static <K> Comparator<StatLine<K>> byWilsonLower() {
-        return Comparator.<StatLine<K>>comparingDouble(StatLine::wilsonLower).reversed()
-                .thenComparing(Comparator.<StatLine<K>>comparingInt(StatLine::games).reversed());
+    /** Gerundete Siege zu einer Winrate, höchstens {@code games}. */
+    public static int wins(int games, double winRate) {
+        return (int) Math.min(games, Math.round(games * winRate));
+    }
+
+    /** Sortierung nach Spielen absteigend, bei Gleichstand nach Siegen absteigend. */
+    public static <K> Comparator<StatLine<K>> byGames() {
+        return Comparator.<StatLine<K>>comparingInt(StatLine::games).reversed()
+                .thenComparing(Comparator.<StatLine<K>>comparingInt(StatLine::wins).reversed());
     }
 
     /**
@@ -39,12 +43,5 @@ public record StatLine<K>(K key, int games, int wins, double pickRate) implement
      */
     public static <K> List<StatLine<K>> mostFrequent(Collection<StatLine<K>> lines) {
         return lines.stream().sorted(byGames()).toList();
-    }
-
-    /**
-     * Zeilen mit mindestens {@code minGames} Spielen, beste Wilson-Untergrenze zuerst; seltenere fallen weg.
-     */
-    public static <K> List<StatLine<K>> bestByWilson(Collection<StatLine<K>> lines, int minGames) {
-        return lines.stream().filter(l -> l.games() >= minGames).sorted(byWilsonLower()).toList();
     }
 }

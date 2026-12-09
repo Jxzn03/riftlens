@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Skillung aller 18 Level. Lolalytics liefert nur die ersten sechs Skill-Punkte; die folgenden Level ergeben sich aus
@@ -40,6 +41,38 @@ public final class SkillPath {
             ranks.merge(next, 1, Integer::sum);
         }
         return List.copyOf(path);
+    }
+
+    /** Skillung aller Level und wie viele davon gemessen sind (der Rest ist abgeleitet). */
+    public record Choice(List<AbilitySlot> levels, int measured) {
+
+        public Choice {
+            levels = List.copyOf(levels);
+        }
+
+        static final Choice NONE = new Choice(List.of(), 0);
+    }
+
+    /**
+     * Beste komplette Skillung der ersten 15 Level (gleiche Rangliste wie die übrigen Boxen), Level 16–18 aus der besten
+     * Max-Reihenfolge abgeleitet. Fehlt sie (älterer Cache-Eintrag), wie bisher die besten ersten sechs Punkte.
+     *
+     * @param orders Rangliste der Max-Reihenfolgen
+     * @param paths  Rangliste der kompletten Skillungen
+     * @param starts Rangliste der ersten sechs Punkte
+     */
+    public static Choice best(StatRanking<List<AbilitySlot>> orders, StatRanking<List<AbilitySlot>> paths,
+                              StatRanking<List<AbilitySlot>> starts) {
+        Optional<StatLine<List<AbilitySlot>>> order = orders.preferred();
+        if (order.isEmpty()) {
+            return Choice.NONE;
+        }
+        Optional<StatLine<List<AbilitySlot>>> start = paths.preferred().or(starts::preferred);
+        if (start.isEmpty()) {
+            return Choice.NONE;
+        }
+        List<AbilitySlot> levels = firstLevels(start.get().key(), order.get().key());
+        return new Choice(levels, levels.isEmpty() ? 0 : start.get().key().size());
     }
 
     private static AbilitySlot next(Map<AbilitySlot, Integer> ranks, List<AbilitySlot> maxOrder, int level) {

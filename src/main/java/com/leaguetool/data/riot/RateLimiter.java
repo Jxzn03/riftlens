@@ -124,13 +124,6 @@ public final class RateLimiter {
         }
     }
 
-    /** Wartezeit in Nanosekunden, bis eine Anfrage erlaubt wäre (0 = sofort). Verbucht nichts. */
-    public long nanosUntilAvailable() {
-        synchronized (lock) {
-            return Math.max(0, waitNanos(time.nanoTime()));
-        }
-    }
-
     /**
      * Wartezeit in Nanosekunden, bis {@code count} Anfragen hintereinander ohne Warten möglich wären (0 = sofort),
      * z. B. die Profil-Aufrufe einer Summoner-Abfrage. Verbucht nichts.

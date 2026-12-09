@@ -4,37 +4,37 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Optional;
 
-import static com.leaguetool.calc.StatCalculatorTest.AHRI;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class DamageCalculatorTest {
 
     private static final double EPS = 1e-9;
 
     @Test
-    void everyScalingStatReadsItsInputValue() {
-        DamageInput in = new DamageInput(1, 9, 1, 2, 3, 4, 5, 6, 7, 8, 10);
-        assertEquals(1, ScalingStat.AP.valueFrom(in));
-        assertEquals(2, ScalingStat.AD.valueFrom(in));
-        assertEquals(3, ScalingStat.BONUS_AD.valueFrom(in));
-        assertEquals(4, ScalingStat.MAX_HEALTH.valueFrom(in));
-        assertEquals(5, ScalingStat.BONUS_HEALTH.valueFrom(in));
-        assertEquals(6, ScalingStat.ARMOR.valueFrom(in));
-        assertEquals(7, ScalingStat.BONUS_ARMOR.valueFrom(in));
-        assertEquals(8, ScalingStat.MAGIC_RESIST.valueFrom(in));
-        assertEquals(10, ScalingStat.BONUS_MAGIC_RESIST.valueFrom(in));
-        assertEquals(9, ScalingStat.LEVEL.valueFrom(in));
-        assertEquals(10 * 9, new Scaling(10, ScalingStat.LEVEL).contribution(in), EPS);
-    }
-
-    @Test
-    void inputFromFinalStats() {
-        StatBlock bonus = StatBlock.of(StatType.ABILITY_POWER, 130).with(StatType.ATTACK_DAMAGE, 10)
-                .with(StatType.HEALTH, 200).with(StatType.ARMOR, 50).with(StatType.MAGIC_RESIST, 20);
-        FinalStats stats = ChampionBuildCalculator.compute(AHRI, 1, bonus);
-        DamageInput in = DamageInput.of(stats, 3);
-        assertEquals(new DamageInput(3, 1, 130, 63, 10, 790, 200, 71, 50, 50, 20), in);
+    void everyScalingStatReadsItsValue() {
+        FinalStats stats = new FinalStats(9,
+                4, 5, 0,
+                0, 0, 0,
+                2, 3,
+                1,
+                6, 7, 8, 10,
+                0, 0, 0,
+                0,
+                0, 0,
+                0,
+                0,
+                0,
+                StatBlock.EMPTY);
+        assertEquals(1, ScalingStat.AP.valueFrom(stats));
+        assertEquals(2, ScalingStat.AD.valueFrom(stats));
+        assertEquals(3, ScalingStat.BONUS_AD.valueFrom(stats));
+        assertEquals(4, ScalingStat.MAX_HEALTH.valueFrom(stats));
+        assertEquals(5, ScalingStat.BONUS_HEALTH.valueFrom(stats));
+        assertEquals(6, ScalingStat.ARMOR.valueFrom(stats));
+        assertEquals(7, ScalingStat.BONUS_ARMOR.valueFrom(stats));
+        assertEquals(8, ScalingStat.MAGIC_RESIST.valueFrom(stats));
+        assertEquals(10, ScalingStat.BONUS_MAGIC_RESIST.valueFrom(stats));
+        assertEquals(9, ScalingStat.LEVEL.valueFrom(stats));
     }
 
     @Test
@@ -44,11 +44,6 @@ class DamageCalculatorTest {
         assertEquals(750, DamageCalculator.effectiveHealth(1000, -50), EPS);
         assertEquals(1500, DamageCalculator.effectiveHealth(1000, 50), EPS);
         assertEquals(1000 / 1.5, DamageCalculator.effectiveHealth(1000, -100), EPS);
-    }
-
-    @Test
-    void scalingRequiresAStat() {
-        assertThrows(NullPointerException.class, () -> new Scaling(0.5, null));
     }
 
     // --- Texte aus dem Wiki -------------------------------------------------------------------------

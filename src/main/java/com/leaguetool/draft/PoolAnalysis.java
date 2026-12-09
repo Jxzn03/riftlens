@@ -1,7 +1,7 @@
 package com.leaguetool.draft;
 
-import com.leaguetool.data.lolalytics.LolalyticsBlindPick;
-import com.leaguetool.data.lolalytics.LolalyticsCounters;
+import com.leaguetool.stats.lolalytics.LolalyticsBlindPick;
+import com.leaguetool.stats.lolalytics.LolalyticsCounters;
 import com.leaguetool.data.lolalytics.LolalyticsPairs;
 
 import java.util.ArrayList;

@@ -13,7 +13,6 @@ import java.util.List;
  * @param costType    Ressource (z. B. "Mana"), leer wenn unbekannt/keine
  * @param ranges      Reichweite je Rang (Passive: leer)
  * @param imageFile   Bilddatei
- * @param imageGroup  Data-Dragon-Bildgruppe: {@code spell} oder {@code passive}
  */
 public record Ability(
         String championId,
@@ -26,8 +25,7 @@ public record Ability(
         List<Double> costs,
         String costType,
         List<Double> ranges,
-        String imageFile,
-        String imageGroup) {
+        String imageFile) {
 
     public Ability {
         cooldowns = List.copyOf(cooldowns);
@@ -37,5 +35,10 @@ public record Ability(
 
     public boolean isPassive() {
         return slot == AbilitySlot.P;
+    }
+
+    /** Data-Dragon-Bildgruppe der Bilddatei. */
+    public String imageGroup() {
+        return isPassive() ? "passive" : "spell";
     }
 }

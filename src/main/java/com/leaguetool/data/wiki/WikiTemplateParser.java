@@ -50,11 +50,6 @@ public final class WikiTemplateParser {
         }
     }
 
-    /** Benannte Top-Level-Parameter der Seite. */
-    public static Map<String, String> parse(String wikitext) {
-        return parseCall(wikitext).params();
-    }
-
     /**
      * Zerlegt den ersten Template-Aufruf der Seite.
      *

@@ -35,7 +35,7 @@ public final class RiotVerifier {
     private static final String[] STAT_PERK_FIELDS = {"offense", "flex", "defense"};
 
     /** Führt alle Prüfungen aus. Wirft keine Exceptions; Fehler erscheinen als fehlgeschlagene Prüfungen. */
-    public VerificationReport verify(RiotApi api, GameData data) {
+    public VerificationReport verify(RiotApiClient api, GameData data) {
         List<VerificationReport.Check> checks = new ArrayList<>();
         try {
             api.platformStatus();
@@ -151,22 +151,20 @@ public final class RiotVerifier {
      * @return Match oder {@code null}, wenn kein Spieler ein Match hat
      * @throws IOException wenn die Liga nicht abrufbar ist oder alle versuchten Spieler fehlschlagen
      */
-    private static JsonNode findRecentMatch(RiotApi api) throws IOException {
-        List<LeagueEntry> entries = api.apexLeague(RiotApi.RANKED_SOLO_QUEUE, Tier.CHALLENGER);
+    private static JsonNode findRecentMatch(RiotApiClient api) throws IOException {
+        List<LeagueEntry> entries = api.apexLeague(RiotApiClient.RANKED_SOLO_QUEUE, Tier.CHALLENGER);
         int asked = 0;
         IOException lastError = null;
         for (LeagueEntry entry : entries) {
             if (asked >= MAX_PLAYERS) {
                 break;
             }
-            boolean hasPuuid = entry.puuid() != null && !entry.puuid().isBlank();
-            if (!hasPuuid && (entry.summonerId() == null || entry.summonerId().isBlank())) {
+            if (entry.puuid() == null || entry.puuid().isBlank()) {
                 continue;
             }
             asked++;
             try {
-                String puuid = hasPuuid ? entry.puuid() : api.puuidBySummonerId(entry.summonerId());
-                List<String> ids = api.matchIdsByPuuid(puuid, RiotApi.RANKED_SOLO_QUEUE_ID, 0, 1, null);
+                List<String> ids = api.matchIdsByPuuid(entry.puuid(), RiotApiClient.RANKED_SOLO_QUEUE_ID, 0, 1);
                 if (!ids.isEmpty()) {
                     return api.match(ids.get(0));
                 }

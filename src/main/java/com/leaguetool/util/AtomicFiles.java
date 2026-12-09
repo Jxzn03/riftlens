@@ -32,4 +32,14 @@ public final class AtomicFiles {
         }
         return target;
     }
+
+    /**
+     * Legt eine beschädigte Datei als {@code <name>.bad} daneben (eine ältere {@code .bad} wird ersetzt), damit das
+     * nächste Speichern sie nicht überschreibt und der Nutzer sie noch retten kann.
+     *
+     * @return Pfad der beiseitegelegten Datei
+     */
+    public static Path setAside(Path file) throws IOException {
+        return Files.move(file, file.resolveSibling(file.getFileName() + ".bad"), StandardCopyOption.REPLACE_EXISTING);
+    }
 }
