@@ -1,4 +1,4 @@
-# RiftLens – Summoner-Tab: Champions, Empfehlungen, Spielstil, Mastery, Live-Spiel
+# RiftLens – Summoner-Tab: Champions, Empfehlungen, Spielstil, Rekorde, Mastery, Live-Spiel
 
 Teil der Nutzer-Doku zum Summoner-Tab ([`nutzung-summoner.md`](nutzung-summoner.md)). Sortieren, Modus-Filter und
 Auswertungsfenster gelten wie dort beschrieben.
@@ -26,6 +26,15 @@ Auswertungsfenster gelten wie dort beschrieben.
   mit der ganzen Auswahl; blaue und rote Seite; Spiele je Wochentag (Balkenhöhe, Farbe = Winrate); Spiele je Stunde (drei Stunden um die aktuelle
   Uhrzeit und alle 24 Stunden als Farbstreifen); Champion-Pool und -Fokus (Anteil der drei meistgespielten) und
   Leistungsmetriken (Schaden, Gold, CS und Sicht pro Minute, Control Wards, Solo-Kills, Mehrfachkills).
+- **Rekorde:** die fünf besten Einzelspiele je Liste, umschaltbar zwischen Kampf, Mehrfachkills (bei
+  Pentakills mit Gesamtzahl), Farm und Gold, Sicht, Spiel (längstes Spiel, schnellster Sieg) und Fähigkeiten (meiste
+  Casts je Taste mit Champion und Name der Fähigkeit). Gewertet wird nur Summoner's Rift gegen Menschen; der
+  Modus-Filter grenzt das ein, das Auswertungsfenster („Letzte N“) gibt es hier nicht. Oben stehen die Zahl der
+  gewerteten Spiele und das Datum des ältesten. Übertrifft ein Spiel aus ARAM, URF, Arena o. Ä. den ersten Platz einer
+  Liste, steht das als Hinweis darunter (Coop vs. KI und Custom Games zählen nie). Ein Klick auf einen Eintrag klappt die
+  Match-Details in der Karte auf, ein zweiter schließt sie. Cast-Werte kennen nur Spiele, die seit ihrer Einführung
+  abgefragt wurden; fehlen sie, ein Konto einzeln neu abfragen (nachgeladen wird bis zur gewählten Matchanzahl; die
+  Gesamtansicht aller Konten lädt nichts nach).
 - **Mastery Points:** die sieben höchsten Champions (aufklappen zeigt alle; bei Suche alle Treffer) des Kontos mit Stufe, Punkten, Fortschritt zur nächsten Stufe, Noten der laufenden
   Saison-Meilensteine und zuletzt gespielt; sortierbar nach Punkten (Standard, wie op.gg), Stufe, zuletzt gespielt oder
   Name, mit Suche.

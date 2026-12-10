@@ -39,7 +39,8 @@ import java.util.stream.Collectors;
  *
  * <p>Antworten werden im {@link FileCache#GLOBAL}-Scope gespeichert und sind je Art eine Frist lang frisch (meist 3
  * Tage, Itemdaten 1 Tag), höchstens aber bis zum nächsten Patchwechsel ({@code notBefore}); danach wird netz-first
- * geladen, bei Fehlern mit Rückfall auf den veralteten Cache. Alle Arten laufen über denselben Weg ({@link #memo}):
+ * geladen, bei Fehlern mit Rückfall auf den veralteten Cache. Vorher fragt eine kleine Abfrage die Revisionsnummern der
+ * gespeicherten Seiten ab; sind alle unverändert, gilt der Eintrag ohne erneuten Download wieder als frisch. Alle Arten laufen über denselben Weg ({@link #memo}):
  * Das geparste Ergebnis bleibt im Speicher, solange die Cache-Datei frisch und unverändert ist; gleichzeitige Anfragen
  * laden und parsen eine Seite nur einmal. Weiterleitungen (z. B. "The Darkin Blade 2" → "The Darkin Blade") werden
  * von der API aufgelöst ({@code redirects=1}) und nur einmal geliefert. Ausnahme sind die Championdaten
@@ -76,8 +77,12 @@ public final class WikiClient {
      */
     private static final Duration STALE_RETRY = Duration.ofMinutes(1);
     private static final Pattern PATCH_TITLE = Pattern.compile("V\\d{1,2}\\.\\d{1,2}");
-    private static final String QUERY = "?action=query&prop=revisions&rvprop=content&rvslots=main"
+    private static final String QUERY = "?action=query&prop=revisions&rvprop=ids%7Ccontent&rvslots=main"
             + "&format=json&formatversion=2&redirects=1&titles=";
+    /** Nur Seiteninfos samt {@code lastrevid}, ohne Inhalt: prüft, ob ein veralteter Cache-Eintrag noch stimmt. */
+    private static final String INFO_QUERY = "?action=query&prop=info&format=json&formatversion=2&redirects=1&titles=";
+    /** Revisionsnummer für eine Seite, die es (noch) nicht gibt. */
+    private static final long MISSING = 0L;
 
     private final HttpFetcher http;
     private final FileCache cache;
@@ -163,7 +168,7 @@ public final class WikiClient {
     }
 
     private Map<String, WikiChampionData> loadChampionData() throws IOException {
-        return memo(CHAMPION_DATA_KEY, MAX_AGE, page(CHAMPION_DATA_TITLE),
+        return memo(CHAMPION_DATA_KEY, MAX_AGE, List.of(CHAMPION_DATA_TITLE),
                 json -> nonEmptyModule(json, CHAMPION_DATA_TITLE, WikiChampionData::parseModule, "Championdaten"),
                 parsed -> true).value();
     }
@@ -186,7 +191,7 @@ public final class WikiClient {
      * @throws IOException wenn weder Netz noch Cache verfügbar sind oder das Modul nicht lesbar ist
      */
     public Map<Integer, WikiItems.Entry> itemData(boolean refresh) throws IOException {
-        return memo(ITEM_DATA_KEY, refresh ? Duration.ZERO : ITEM_DATA_MAX_AGE, page(ITEM_DATA_TITLE),
+        return memo(ITEM_DATA_KEY, refresh ? Duration.ZERO : ITEM_DATA_MAX_AGE, List.of(ITEM_DATA_TITLE),
                 this::parseItemModule, parsed -> true).value();
     }
 
@@ -217,7 +222,7 @@ public final class WikiClient {
      * @throws IOException wenn weder Netz noch Cache verfügbar sind oder die Tabelle nicht lesbar ist
      */
     public WikiRuneShards.Shards runeShards() throws IOException {
-        return memo(RUNE_PAGE_KEY, MAX_AGE, page(RUNE_PAGE_TITLE),
+        return memo(RUNE_PAGE_KEY, MAX_AGE, List.of(RUNE_PAGE_TITLE),
                 json -> WikiRuneShards.parse(moduleContent(json, RUNE_PAGE_TITLE)), parsed -> true).value();
     }
 
@@ -244,7 +249,7 @@ public final class WikiClient {
             return List.of();
         }
         List<String> titles = requests.stream().map(Request::title).toList();
-        return memo("wiki/abilities/" + ddragonId + ".json", MAX_AGE, () -> fetchPages(titles),
+        return memo("wiki/abilities/" + ddragonId + ".json", MAX_AGE, titles,
                 json -> parseAbilities(champion.get(), requests, json), ParsedAbilities::complete).value().abilities();
     }
 
@@ -262,7 +267,7 @@ public final class WikiClient {
             throw new IllegalArgumentException("Ungültiger Patch-Titel: " + patchTitle);
         }
         return memo("wiki/patch/" + patchTitle + ".json", current ? PATCH_NOTES_MAX_AGE : ONCE_PER_PATCH,
-                page(patchTitle), json -> WikiPatchNotes.parsePatchPage(pageContent(json)), parsed -> !parsed.isEmpty());
+                List.of(patchTitle), json -> WikiPatchNotes.parsePatchPage(pageContent(json)), parsed -> !parsed.isEmpty());
     }
 
     /**
@@ -278,13 +283,22 @@ public final class WikiClient {
             return new Loaded<>(List.of(), false);
         }
         return memo("wiki/patchhistory/" + ddragonId + ".json", ONCE_PER_PATCH,
-                page(champion.get().wikiName() + "/Patch history"),
+                List.of(champion.get().wikiName() + "/Patch history"),
                 json -> WikiPatchNotes.parseChampionHistory(pageContent(json)), parsed -> true);
     }
 
     /** URL einer gebündelten Seitenabfrage (Titel URL-kodiert, getrennt durch {@code %7C}). */
     public String queryUrl(List<String> titles) {
-        return apiUrl + QUERY + titles.stream().map(Text::urlEncode).collect(Collectors.joining("%7C"));
+        return apiUrl + QUERY + joinTitles(titles);
+    }
+
+    /** URL der Abfrage der aktuellen Revisionsnummern (ohne Inhalt). */
+    String infoUrl(List<String> titles) {
+        return apiUrl + INFO_QUERY + joinTitles(titles);
+    }
+
+    private static String joinTitles(List<String> titles) {
+        return titles.stream().map(Text::urlEncode).collect(Collectors.joining("%7C"));
     }
 
     /** Seitentitel {@code Template:Data_<Wiki-Name>/<Fähigkeit>}. */
@@ -311,11 +325,6 @@ public final class WikiClient {
         R apply(T value) throws IOException;
     }
 
-    /** Abruf einer einzelnen Seite (gzip). */
-    private FileCache.IoSupplier<String> page(String title) {
-        return () -> http.getTextCompressed(queryUrl(List.of(title)));
-    }
-
     /**
      * Lädt einen Eintrag über {@link #load} und hält das Ergebnis im Speicher. Ein vollständiger Stand gilt dort,
      * solange die Cache-Datei frisch ist und dieselbe Änderungszeit hat wie beim Parsen; ein mangels Netz veralteter
@@ -324,7 +333,7 @@ public final class WikiClient {
      * statt selbst abzurufen (auch bei {@code maxAge} 0).
      */
     @SuppressWarnings("unchecked")
-    private <T> Loaded<T> memo(String key, Duration maxAge, FileCache.IoSupplier<String> fetch,
+    private <T> Loaded<T> memo(String key, Duration maxAge, List<String> titles,
                                IoFunction<String, T> parser, Predicate<T> complete) throws IOException {
         Memo<T> seen = (Memo<T>) memos.get(key);
         if (seen != null && valid(key, seen, maxAge)) {
@@ -337,7 +346,7 @@ public final class WikiClient {
             if (current != null && (current != seen || valid(key, current, maxAge))) {
                 return current.loaded();
             }
-            Loaded<T> loaded = load(key, maxAge, fetch, parser, complete);
+            Loaded<T> loaded = load(key, maxAge, titles, parser, complete);
             Optional<Instant> modified = cache.lastModified(FileCache.GLOBAL, key);
             if (modified.isPresent() && complete.test(loaded.value())) {
                 memos.put(key, new Memo<>(loaded, modified.get(), Instant.now()));
@@ -365,11 +374,26 @@ public final class WikiClient {
      * Eintrag) und parst ihn. Netzantworten werden vor dem Speichern geparst, damit eine unlesbare Antwort den
      * Cache nicht überschreibt. Ein frischer, aber unlesbarer Eintrag wird verworfen und neu geladen; ein frischer
      * Eintrag, der laut {@code complete} nicht mehr zur Anfrage passt, ebenfalls (ohne Netz bleibt er nutzbar).
+     * Ein veralteter Eintrag wird zuerst per {@link #unchangedCache} geprüft: Hat sich keine seiner Seiten geändert,
+     * gilt er wieder als frisch, ohne den Inhalt erneut herunterzuladen.
      */
-    private <T> Loaded<T> load(String key, Duration maxAge, FileCache.IoSupplier<String> fetch,
+    private <T> Loaded<T> load(String key, Duration maxAge, List<String> titles,
                                IoFunction<String, T> parser, Predicate<T> complete) throws IOException {
+        FileCache.IoSupplier<String> fetch = () -> fetchPages(titles);
         List<T> fromNetwork = new ArrayList<>(1);
         FileCache.CacheResult r = cache.getFreshOrStale(FileCache.GLOBAL, key, maxAge, notBefore.get(), () -> {
+            Optional<String> unchanged = unchangedCache(key, titles);
+            if (unchanged.isPresent()) {
+                try {
+                    T value = parser.apply(unchanged.get());
+                    if (complete.test(value)) {
+                        fromNetwork.add(value);
+                        return unchanged.get(); // wird neu geschrieben und ist damit wieder frisch
+                    }
+                } catch (IOException | RuntimeException e) {
+                    // nicht lesbar oder unvollständig: wie bisher vollständig laden
+                }
+            }
             String content = fetch.get();
             fromNetwork.add(parser.apply(content));
             return content;
@@ -405,6 +429,77 @@ public final class WikiClient {
         return value;
     }
 
+    // ---------------------------------------------------------------- Revisionen prüfen
+
+    /**
+     * Gespeicherte Antwort zu {@code key}, wenn sich laut Wiki keine ihrer Seiten seit dem Speichern geändert hat: eine
+     * kleine Abfrage der Revisionsnummern ({@code prop=info}) statt des ganzen Inhalts (z. B. 444 KB Itemdaten). Leer,
+     * wenn kein Eintrag da ist, er keine Revisionsnummern enthält (ältere Einträge), eine Seite neu, geändert oder
+     * umgeleitet ist oder die Antwort nicht lesbar ist; dann wird wie bisher vollständig geladen.
+     * Abgefragt werden die angefragten {@code titles}, nicht die gespeicherten Zielseiten: Nur so fällt eine geänderte
+     * Weiterleitung auf.
+     *
+     * @throws IOException bei Netzfehlern (der Aufrufer fällt dann auf den veralteten Eintrag zurück)
+     */
+    private Optional<String> unchangedCache(String key, List<String> titles) throws IOException {
+        Optional<String> cached = cache.readText(FileCache.GLOBAL, key);
+        if (cached.isEmpty()) {
+            return Optional.empty();
+        }
+        Map<String, Long> stored = storedRevisions(cached.get());
+        if (stored.isEmpty()) {
+            return Optional.empty();
+        }
+        Map<String, Long> current = new HashMap<>();
+        for (int i = 0; i < titles.size(); i += MAX_TITLES_PER_QUERY) {
+            String json = http.getTextCompressed(infoUrl(titles.subList(i, Math.min(titles.size(),
+                    i + MAX_TITLES_PER_QUERY))));
+            Map<String, Long> part = currentRevisions(json);
+            if (part.isEmpty()) {
+                return Optional.empty();
+            }
+            current.putAll(part);
+        }
+        return current.equals(stored) ? cached : Optional.empty();
+    }
+
+    /** Seitentitel → Revisionsnummer ({@link #MISSING} für fehlende Seiten); leer, wenn eine Nummer fehlt. */
+    private static Map<String, Long> storedRevisions(String json) {
+        Map<String, Long> out = new HashMap<>();
+        try {
+            for (JsonNode page : Json.MAPPER.readTree(json).path("query").path("pages")) {
+                long revision = page.path("missing").asBoolean(false) ? MISSING
+                        : page.path("revisions").path(0).path("revid").asLong(-1);
+                String title = page.path("title").asText("");
+                if (revision < 0 || title.isEmpty() || page.path("invalid").asBoolean(false)) {
+                    return Map.of();
+                }
+                out.put(title, revision);
+            }
+        } catch (IOException e) {
+            return Map.of();
+        }
+        return out;
+    }
+
+    /** Wie {@link #storedRevisions}, aus einer {@code prop=info}-Antwort ({@code lastrevid}). */
+    private static Map<String, Long> currentRevisions(String json) {
+        Map<String, Long> out = new HashMap<>();
+        try {
+            for (JsonNode page : Json.MAPPER.readTree(json).path("query").path("pages")) {
+                long revision = page.path("missing").asBoolean(false) ? MISSING : page.path("lastrevid").asLong(-1);
+                String title = page.path("title").asText("");
+                if (revision < 0 || title.isEmpty()) {
+                    return Map.of();
+                }
+                out.put(title, revision);
+            }
+        } catch (IOException e) {
+            return Map.of();
+        }
+        return out;
+    }
+
     // ---------------------------------------------------------------- Fähigkeiten
 
     private static List<Request> requests(WikiChampionData champion) {
@@ -421,8 +516,14 @@ public final class WikiClient {
         return out;
     }
 
-    /** Holt alle Titel (in Blöcken zu max. 50) und fasst die Antworten zu einer zusammen. */
+    /**
+     * Holt alle Titel (gzip, in Blöcken zu max. 50); mehrere Blöcke werden zu einer Antwort zusammengefasst, ein
+     * einzelner bleibt unverändert.
+     */
     private String fetchPages(List<String> titles) throws IOException {
+        if (titles.size() <= MAX_TITLES_PER_QUERY) {
+            return http.getTextCompressed(queryUrl(titles));
+        }
         ObjectNode merged = Json.MAPPER.createObjectNode();
         ObjectNode query = merged.putObject("query");
         ArrayNode normalized = query.putArray("normalized");

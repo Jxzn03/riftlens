@@ -1,6 +1,6 @@
 // App-Rahmen: Navigation, Filterleiste, Schnellsuche, Dialoge, Statuszeile.
 import { html, useState, useEffect, useMemo, useRef } from '/vendor/htm-preact.js';
-import { store, useStore, useFetch, useStatsUrl, api, go, normalize, percent, toast, setPref, TIERS, gamePatch,
+import { store, useStore, useFetch, useStatsUrl, api, go, normalize, percent, toast, setPref, TIERS, REGIONS, gamePatch,
   clearResponseCache, cancelSummonerLoad, flashStatus, useRiotWait, waitText,
   useAdvancedTips,
 } from './core.js';
@@ -131,6 +131,7 @@ function TopBar({ data, view }) {
     </button>
     ${STAT_VIEWS.includes(view) ? html`<div class="filters">
       <${Segmented} label="Zeitraum" value=${dataSource.period} options=${advancedTips ? PERIODS : PERIODS.map(({ tip, ...option }) => option)} onChange=${(period) => setSource({ period })} />
+      <${Select} label="Server" value=${dataSource.region} options=${REGIONS} onChange=${(region) => setSource({ region })} />
       <${Select} label="Rang-Bereich" value=${dataSource.tier} options=${TIERS} onChange=${(tier) => setSource({ tier })} />
       ${ROLE_FILTER_VIEWS.includes(view) ? html`<${Select} label="Rolle" value=${filter.role} onChange=${(role) => setFilter({ role })}
         options=${[{ value: '', label: 'Alle Rollen' }, ...(meta.data ? meta.data.roles : [])]} />` : null}

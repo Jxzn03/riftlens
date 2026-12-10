@@ -123,6 +123,11 @@ public final class RiotApiClient {
         return getJson(platform.matchBaseUrl() + "/lol/match/v5/matches/" + segment(matchId));
     }
 
+    /** match-v5 {@code /lol/match/v5/matches/{matchId}/timeline} (rohes TimelineDto). */
+    public JsonNode matchTimeline(String matchId) throws IOException {
+        return getJson(platform.matchBaseUrl() + "/lol/match/v5/matches/" + segment(matchId) + "/timeline");
+    }
+
     /** lol-status-v4 {@code /lol/status/v4/platform-data}: günstiger Aufruf zur Key-Prüfung. */
     public JsonNode platformStatus() throws IOException {
         return getJson(platform.platformBaseUrl() + "/lol/status/v4/platform-data");

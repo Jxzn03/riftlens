@@ -110,8 +110,8 @@ function rememberDraftResult(body, result) {
  * braucht sie keine Wartezeit, die schnelle Klickfolgen zusammenfasst.
  */
 function loadKey(body) {
-  const { ally, enemy, side, tier, period } = JSON.parse(body);
-  return JSON.stringify([ally, enemy, side, tier, period]);
+  const { ally, enemy, side, tier, region, period } = JSON.parse(body);
+  return JSON.stringify([ally, enemy, side, tier, region, period]);
 }
 
 function useDraftResult(view, dataSource, locked) {
@@ -124,7 +124,7 @@ function useDraftResult(view, dataSource, locked) {
     minGames: !view.rarePicks || view.minGames === AUTO_MIN_GAMES ? null : Number(view.minGames),
     minPickRate: view.rarePicks || !view.minPickRate || view.minPickRate === AUTO_MIN_GAMES ? null : Number(view.minPickRate),
     ignoreChampionWinRates: view.ignoreChampionWinRates,
-    tier: dataSource.tier, period: dataSource.period,
+    tier: dataSource.tier, region: dataSource.region, period: dataSource.period,
   });
   // Beim erneuten Öffnen des Tabs steht ein gemerktes Ergebnis schon im ersten Bild.
   const [state, setState] = useState(() => {

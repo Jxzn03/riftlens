@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,11 +25,14 @@ import java.util.regex.Pattern;
  * Empfehlungen lesen sie ständig, die Teilnehmer braucht nur das Aufklappen eines Matches.
  *
  * <p>Die PUUIDs bleiben in der Datei und im Backend; die Anzeige bekommt Platznummern ({@code slot}).
+ *
+ * <p>Version 2 speichert zusätzlich die erweiterten Werte ({@link Advanced}) und {@code remake}. Version 1 bleibt
+ * lesbar und wird beim Aufklappen neu geladen, wenn Riot erreichbar ist.
  */
 public final class MatchParticipants {
 
     private static final System.Logger LOG = System.getLogger(MatchParticipants.class.getName());
-    static final int VERSION = 1;
+    static final int VERSION = 2;
     public static final String DIR = "riot/participants";
     /** Riot-Match-ID, z. B. {@code EUW1_7012345678}. */
     private static final Pattern MATCH_ID = Pattern.compile("[A-Z0-9]{2,6}_\\d{1,15}");
@@ -36,11 +40,72 @@ public final class MatchParticipants {
     private static final List<String> OBJECTIVES = List.of("champion", "tower", "inhibitor", "dragon", "baron", "horde",
             "riftHerald", "atakhan");
 
-    /** Ein Spieler in der Anzeige, ohne PUUID; {@code slot} ist sein Platz in der gespeicherten Liste. */
+    /** Erweiterte Werte aus dem Teilnehmer selbst: Name in der Anzeige und Feld bei Riot. */
+    private static final Map<String, String> ADV_PARTICIPANT = Map.ofEntries(
+            Map.entry("damagePhysical", "physicalDamageDealtToChampions"),
+            Map.entry("damageMagic", "magicDamageDealtToChampions"),
+            Map.entry("damageTrue", "trueDamageDealtToChampions"),
+            Map.entry("damageObjectives", "damageDealtToObjectives"),
+            Map.entry("damageTurrets", "damageDealtToTurrets"),
+            Map.entry("turretTakedowns", "turretTakedowns"),
+            Map.entry("mitigated", "damageSelfMitigated"),
+            Map.entry("healTeam", "totalHealsOnTeammates"),
+            Map.entry("shieldTeam", "totalDamageShieldedOnTeammates"),
+            Map.entry("ccTime", "timeCCingOthers"),
+            Map.entry("deadTime", "totalTimeSpentDead"),
+            Map.entry("largestMultiKill", "largestMultiKill"));
+    /** Erweiterte Werte aus {@code challenges} (fehlt in manchen Modi). */
+    private static final Map<String, String> ADV_CHALLENGES = Map.of(
+            "damageShare", "teamDamagePercentage",
+            "maxCsAdvantage", "maxCsAdvantageOnLaneOpponent",
+            "plates", "turretPlatesTaken",
+            "soloKills", "soloKills",
+            "visionPerMinute", "visionScorePerMinute");
+    /** Einsätze der vier Fähigkeiten und der zwei Beschwörerzauber, in dieser Reihenfolge. */
+    private static final List<String> CASTS = List.of("spell1Casts", "spell2Casts", "spell3Casts", "spell4Casts",
+            "summoner1Casts", "summoner2Casts");
+    /** Ping-Arten; bei Riot jeweils mit der Endung {@code Pings}. */
+    private static final List<String> PINGS = List.of("allIn", "assistMe", "basic", "command", "danger", "enemyMissing",
+            "enemyVision", "getBack", "hold", "needVision", "onMyWay", "push", "retreat", "visionCleared");
+
+    /** Splitter der Runenseite in dieser Reihenfolge ({@code perks.statPerks}). */
+    private static final List<String> SHARDS = List.of("offense", "flex", "defense");
+
+    /**
+     * Ganze Runenseite eines Spielers.
+     *
+     * @param perks  gewählte Runen, erst die des Hauptpfads, dann die des Nebenpfads
+     * @param shards Splitter Angriff, Flex, Verteidigung; {@code null}, wenn Riot keine liefert
+     */
+    public record RunePage(Integer primaryStyle, Integer subStyle, List<Integer> perks, List<Integer> shards) {
+    }
+
+    /**
+     * Erweiterte Werte eines Spielers. Was Riot nicht liefert, ist {@code null} (nicht 0).
+     *
+     * @param damageShare Anteil am Teamschaden (0..1)
+     * @param ccTime      Sekunden
+     * @param deadTime    Sekunden
+     * @param casts       Q, W, E, R, Zauber 1, Zauber 2
+     * @param pings       Ping-Art auf Anzahl, nur Werte über 0
+     */
+    public record Advanced(Integer damagePhysical, Integer damageMagic, Integer damageTrue, Double damageShare,
+                           Integer damageObjectives, Integer damageTurrets, Integer turretTakedowns, Integer mitigated,
+                           Integer healTeam, Integer shieldTeam, Integer ccTime, Integer deadTime, Integer csAt10,
+                           Double maxCsAdvantage, Integer plates, Integer soloKills, Double visionPerMinute,
+                           Integer largestMultiKill, Boolean firstBlood, List<Integer> casts,
+                           Map<String, Integer> pings, RunePage runePage) {
+    }
+
+    /**
+     * Ein Spieler in der Anzeige, ohne PUUID; {@code slot} ist sein Platz in der gespeicherten Liste.
+     *
+     * @param adv erweiterte Werte, {@code null} bei einer Datei der Version 1
+     */
     public record Player(int slot, boolean bot, String name, String tag, int championKey, String championName, int level,
                          String position, int kills, int deaths, int assists, Double kp, int cs, int gold, int damage,
                          int taken, int vision, int wardsPlaced, int wardsKilled, int controlWards, List<Integer> items,
-                         List<Integer> spells, List<Integer> runes, boolean self, boolean own) {
+                         List<Integer> spells, List<Integer> runes, boolean self, boolean own, Advanced adv) {
     }
 
     /**
@@ -53,7 +118,13 @@ public final class MatchParticipants {
                        Map<String, Integer> objectives, List<Player> players) {
     }
 
-    public record View(String id, String mode, long durationSec, boolean arena, List<Team> teams) {
+    /**
+     * @param detailed die Datei hat die aktuelle Version, die Spieler tragen {@link Advanced}
+     * @param remake   Spiel früh abgebrochen (bei Version 1 unbekannt, dann {@code false})
+     * @param ratings  Wertung je {@code slot} ({@link MatchRating}), leer, wenn nicht bewertbar
+     */
+    public record View(String id, String mode, long durationSec, boolean arena, boolean detailed, boolean remake,
+                       List<Team> teams, Map<Integer, MatchRating.Rating> ratings) {
     }
 
     private MatchParticipants() {
@@ -90,8 +161,10 @@ public final class MatchParticipants {
                 }
             }
         }
+        boolean remake = false;
         ArrayNode players = out.putArray("players");
         for (JsonNode p : info.path("participants")) {
+            remake |= p.path("gameEndedInEarlySurrender").asBoolean(false);
             ObjectNode player = players.addObject()
                     .put("puuid", p.path("puuid").asText(""))
                     .put("name", p.path("riotIdGameName").asText(p.path("summonerName").asText("")))
@@ -127,8 +200,81 @@ public final class MatchParticipants {
             JsonNode styles = p.path("perks").path("styles");
             player.put("keystone", styles.path(0).path("selections").path(0).path("perk").asInt())
                     .put("subStyle", styles.path(1).path("style").asInt());
+            compactAdvanced(p, player.putObject("adv"));
         }
+        out.put("remake", remake);
         return out;
+    }
+
+    /** Erweiterte Werte eines Teilnehmers; gespeichert wird nur, was Riot liefert. */
+    private static void compactAdvanced(JsonNode p, ObjectNode adv) {
+        JsonNode challenges = p.path("challenges");
+        ADV_PARTICIPANT.forEach((name, field) -> copyNumber(p.path(field), adv, name));
+        ADV_CHALLENGES.forEach((name, field) -> copyNumber(challenges.path(field), adv, name));
+        JsonNode lane = challenges.path("laneMinionsFirst10Minutes");
+        JsonNode jungle = challenges.path("jungleCsBefore10Minutes");
+        if (lane.isNumber() || jungle.isNumber()) {
+            adv.put("csAt10", (int) Math.round(lane.asDouble(0) + jungle.asDouble(0)));
+        }
+        if (p.path("firstBloodKill").isBoolean()) {
+            adv.put("firstBlood", p.path("firstBloodKill").asBoolean());
+        }
+        if (CASTS.stream().anyMatch(field -> p.path(field).isNumber())) {
+            ArrayNode casts = adv.putArray("casts");
+            for (String field : CASTS) {
+                if (p.path(field).isNumber()) {
+                    casts.add(p.path(field).asInt());
+                } else {
+                    casts.addNull();
+                }
+            }
+        }
+        if (PINGS.stream().anyMatch(name -> p.path(name + "Pings").isNumber())) {
+            ObjectNode pings = adv.putObject("pings");
+            for (String name : PINGS) {
+                int count = p.path(name + "Pings").asInt();
+                if (count > 0) {
+                    pings.put(name, count);
+                }
+            }
+        }
+        compactRunePage(p.path("perks"), adv);
+    }
+
+    /** Runenseite; ohne Hauptpfad (Modi ohne Runen) fehlt sie. */
+    private static void compactRunePage(JsonNode perks, ObjectNode adv) {
+        JsonNode styles = perks.path("styles");
+        if (styles.path(0).path("style").asInt() <= 0) {
+            return;
+        }
+        ObjectNode page = adv.putObject("runePage");
+        copyNumber(styles.path(0).path("style"), page, "primaryStyle");
+        copyNumber(styles.path(1).path("style"), page, "subStyle");
+        ArrayNode selected = page.putArray("perks");
+        for (JsonNode style : styles) {
+            style.path("selections").forEach(s -> {
+                if (s.path("perk").asInt() > 0) {
+                    selected.add(s.path("perk").asInt());
+                }
+            });
+        }
+        JsonNode statPerks = perks.path("statPerks");
+        if (SHARDS.stream().anyMatch(name -> statPerks.path(name).isNumber())) {
+            ArrayNode shards = page.putArray("shards");
+            for (String name : SHARDS) {
+                if (statPerks.path(name).isNumber()) {
+                    shards.add(statPerks.path(name).asInt());
+                } else {
+                    shards.addNull();
+                }
+            }
+        }
+    }
+
+    private static void copyNumber(JsonNode value, ObjectNode to, String name) {
+        if (value.isNumber()) {
+            to.set(name, value);
+        }
     }
 
     /**
@@ -154,7 +300,7 @@ public final class MatchParticipants {
         return cache.contains(FileCache.GLOBAL, cacheKey(matchId));
     }
 
-    /** Gespeicherte Teilnehmer oder leer (fehlt, beschädigt oder anderes Format). */
+    /** Gespeicherte Teilnehmer (Version 1 oder 2) oder leer (fehlt, beschädigt oder anderes Format). */
     public static Optional<JsonNode> read(FileCache cache, String matchId) {
         Optional<Path> file = cache.file(FileCache.GLOBAL, cacheKey(matchId));
         if (file.isEmpty()) {
@@ -162,10 +308,16 @@ public final class MatchParticipants {
         }
         try {
             JsonNode root = Json.gunzip(Files.readAllBytes(file.get()));
-            return root != null && root.path("v").asInt() == VERSION ? Optional.of(root) : Optional.empty();
+            int version = root == null ? 0 : root.path("v").asInt();
+            return version >= 1 && version <= VERSION ? Optional.of(root) : Optional.empty();
         } catch (IOException e) {
             return Optional.empty();
         }
+    }
+
+    /** Enthält der gespeicherte Stand die erweiterten Werte (aktuelle Version)? */
+    public static boolean isDetailed(JsonNode stored) {
+        return stored.path("v").asInt() == VERSION;
     }
 
     /** PUUID des Spielers auf Platz {@code slot} oder leer (Bot, unbekannt). */
@@ -186,16 +338,22 @@ public final class MatchParticipants {
      */
     public static View view(String matchId, JsonNode stored, Set<String> viewed, Set<String> own) {
         JsonNode players = stored.path("players");
+        boolean detailed = isDetailed(stored);
         boolean arena = false;
         for (JsonNode p : players) {
             arena |= p.path("subteam").asInt(0) > 0;
+        }
+        // Teamschaden für den Schadensanteil, falls Riot ihn nicht mitliefert.
+        Map<Integer, Integer> teamDamage = new HashMap<>();
+        for (JsonNode p : players) {
+            teamDamage.merge(group(p, arena), p.path("damage").asInt(), Integer::sum);
         }
         Map<Integer, List<Player>> groups = new LinkedHashMap<>();
         Map<Integer, Integer> placement = new LinkedHashMap<>();
         Map<Integer, Boolean> wins = new LinkedHashMap<>();
         for (int slot = 0; slot < players.size(); slot++) {
             JsonNode p = players.get(slot);
-            int group = arena ? p.path("subteam").asInt() : p.path("teamId").asInt();
+            int group = group(p, arena);
             String puuid = p.path("puuid").asText("");
             boolean bot = !RiotMatch.isPlayer(puuid);
             List<Integer> items = ids(p.path("items"));
@@ -210,7 +368,8 @@ public final class MatchParticipants {
                     p.path("cs").asInt(), p.path("gold").asInt(), p.path("damage").asInt(),
                     p.path("taken").asInt(), p.path("vision").asInt(),
                     p.path("wardsPlaced").asInt(), p.path("wardsKilled").asInt(), p.path("controlWards").asInt(),
-                    items, spells, runes, !bot && viewed.contains(puuid), !bot && own.contains(puuid)));
+                    items, spells, runes, !bot && viewed.contains(puuid), !bot && own.contains(puuid),
+                    detailed ? advanced(p, teamDamage.get(group)) : null));
             placement.putIfAbsent(group, p.path("placement").asInt(0));
             wins.putIfAbsent(group, p.path("win").asBoolean());
         }
@@ -234,8 +393,65 @@ public final class MatchParticipants {
                     arena ? placement.get(group) : null, wins.get(group), kills, gold, bans, objectives, members));
         }
         long duration = Math.max(0, MatchRow.durationSeconds(stored));
+        boolean remake = stored.path("remake").asBoolean(false);
         int queue = stored.path("queueId").asInt();
-        return new View(matchId, MatchRow.modeLabel(queue, stored.path("gameMode").asText("")), duration, arena, teams);
+        return new View(matchId, MatchRow.modeLabel(queue, stored.path("gameMode").asText("")), duration, arena,
+                detailed, remake, teams, MatchRating.rate(arena, detailed, remake, teams));
+    }
+
+    /** Gruppe eines Spielers: Team, in der Arena das Duo. */
+    private static int group(JsonNode player, boolean arena) {
+        return player.path(arena ? "subteam" : "teamId").asInt();
+    }
+
+    private static Advanced advanced(JsonNode player, int teamDamage) {
+        JsonNode adv = player.path("adv");
+        Double share = decimal(adv, "damageShare");
+        if (share == null && teamDamage > 0) {
+            share = (double) player.path("damage").asInt() / teamDamage;
+        }
+        Map<String, Integer> pings = null;
+        if (adv.path("pings").isObject()) {
+            pings = new LinkedHashMap<>();
+            for (Map.Entry<String, JsonNode> e : adv.path("pings").properties()) {
+                pings.put(e.getKey(), e.getValue().asInt());
+            }
+        }
+        return new Advanced(integer(adv, "damagePhysical"), integer(adv, "damageMagic"), integer(adv, "damageTrue"),
+                share, integer(adv, "damageObjectives"), integer(adv, "damageTurrets"),
+                integer(adv, "turretTakedowns"), integer(adv, "mitigated"), integer(adv, "healTeam"),
+                integer(adv, "shieldTeam"), integer(adv, "ccTime"), integer(adv, "deadTime"), integer(adv, "csAt10"),
+                decimal(adv, "maxCsAdvantage"), integer(adv, "plates"), integer(adv, "soloKills"),
+                decimal(adv, "visionPerMinute"), integer(adv, "largestMultiKill"),
+                adv.path("firstBlood").isBoolean() ? Boolean.valueOf(adv.path("firstBlood").asBoolean()) : null,
+                numbers(adv.path("casts")), pings, runePage(adv.path("runePage")));
+    }
+
+    private static RunePage runePage(JsonNode page) {
+        return page.isObject() ? new RunePage(integer(page, "primaryStyle"), integer(page, "subStyle"),
+                numbers(page.path("perks")), numbers(page.path("shards"))) : null;
+    }
+
+    /** Zahlenliste mit Lücken ({@code null}) oder {@code null}, wenn die Liste fehlt. */
+    private static List<Integer> numbers(JsonNode array) {
+        if (!array.isArray()) {
+            return null;
+        }
+        List<Integer> out = new ArrayList<>();
+        for (JsonNode value : array) {
+            out.add(value.isNumber() ? Integer.valueOf(value.asInt()) : null);
+        }
+        return out;
+    }
+
+    private static Integer integer(JsonNode node, String field) {
+        JsonNode value = node.path(field);
+        return value.isNumber() ? Integer.valueOf(value.asInt()) : null;
+    }
+
+    private static Double decimal(JsonNode node, String field) {
+        JsonNode value = node.path(field);
+        return value.isNumber() ? Double.valueOf(value.asDouble()) : null;
     }
 
     /** Gesetzte IDs (Items, Zauber, Runen); 0 steht für einen leeren Platz. */

@@ -82,7 +82,7 @@ final class Dto {
                 "statNames", statNames(locale),
                 "runeTrees", data.runeTrees().stream().map(Dto::runeTree).toList(),
                 "spells", data.summonerSpells().stream().map(s -> spell(s, patch)).toList(),
-                "shards", StatShard.ALL.stream().map(s -> obj("id", s.id(), "name", s.name())).toList(),
+                "shards", StatShard.ALL.stream().map(s -> obj("id", s.id(), "name", s.name(), "icon", runeIcon(s.icon()))).toList(),
                 "shardRows", RuneEffects.shardRows(),
                 "runeEffects", RuneEffects.all().stream().map(e -> obj("id", e.id(), "kind", e.kind().name().toLowerCase(Locale.ROOT),
                         "maxStacks", e.maxStacks(), "stackLabel", e.stackLabel(), "summary", e.summary())).toList());

@@ -14,7 +14,7 @@ sie ein oder aus, darunter steht ihr aktueller Stand. Darunter rechts neben „D
 Picks zeigen“ stattdessen die Mindestspiele, „Games“) zum schnellen Nachstellen und **Optionen** mit den Schaltern
 „Nur Synergien und Matchups“, „Seltene Picks zeigen“, „Nur Favoriten“ und „Bilanz rollenunabhängig“ (deine Bilanz an
 jedem Gegner, Standard aus; siehe [`nutzung-summoner-konten.md`](nutzung-summoner-konten.md)). Ist einer davon an, zeigt der Knopf ihre Anzahl, und über der
-Vorschlagsliste steht er als Tag; ✕ schaltet ihn wieder aus. Zeitraum und Rang-Bereich stellst du wie in den anderen Tabs oben in der Kopfleiste ein.
+Vorschlagsliste steht er als Tag; ✕ schaltet ihn wieder aus. Zeitraum, Server und Rang-Bereich stellst du wie in den anderen Tabs oben in der Kopfleiste ein.
 
 **Favoriten:** In den **Optionen** stehen alle Favoriten (Stern im Champions-Tab oder „+“ hier). Der Stern speichert die gerade angezeigte Rolle gleich als feste Rolle mit (von Hand gewählt, sonst Rollenfilter, sonst die häufigste Rolle); „+“ legt den Favoriten ohne feste Rolle an. Ein Klick auf ein Icon
 öffnet darunter die Rollen (mehrere wählbar, z. B. Top und Mid), die Schalter **Üben** und **Off-Meta** (unkonventioneller

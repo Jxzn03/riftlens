@@ -546,6 +546,54 @@ export function RuneIcons({ data, ids, size = 30, details = null, marked = null 
   })}</span>`;
 }
 
+/** Name und Wert eines Shards, z. B. „Adaptive Force · +9 adaptive Kraft“. */
+function shardTip(data, id) {
+  const effect = data.runeEffectById.get(id);
+  const name = data.shardById.get(id) || `Shard ${id}`;
+  return effect ? `${name} · ${effect.summary}` : name;
+}
+
+/** Rundes Shard-Symbol wie auf Lolalytics. */
+export function ShardIcon({ data, id, size = 22 }) {
+  const icon = data.shardIcon.get(id);
+  return icon
+    ? html`<span class="shard-icon"><${Img} src=${icon} size=${size} /></span>`
+    : html`<span class="muted">Shard ${id}</span>`;
+}
+
+/**
+ * Gewählte Shards nebeneinander (kompakte Listen); ein Klick öffnet die Runenseite. {@code details}: Tooltip-Zusatz je
+ * Stelle; {@code marked}: hervorgehobene Stellen (beides nach Stelle, weil derselbe Shard in zwei Reihen stehen kann).
+ */
+export function ShardIcons({ data, ids, size = 20, details = null, marked = null }) {
+  return html`<span class="icon-row">${ids.map((id, i) => {
+    if (id === null) {
+      return null;
+    }
+    const name = data.shardById.get(id) || `Shard ${id}`;
+    const tip = details && details[i] ? `${name} · ${details[i]}` : shardTip(data, id);
+    return html`<button key=${i} type="button" class=${`icon-link shard-link ${marked && marked.has(i) ? 'marked' : ''}`}
+      data-tip=${tip} aria-label=${name} onClick=${() => go('runes', 'page')}><${ShardIcon} data=${data} id=${id} size=${size} /></button>`;
+  })}</span>`;
+}
+
+/**
+ * Alle drei Shard-Reihen als Symbole wie auf Lolalytics, die Wahl hervorgehoben, der Rest ausgegraut.
+ *
+ * @param selected gewählte ID je Reihe
+ * @param onPick (Reihe, ID) beim Anklicken
+ */
+export function ShardGrid({ data, selected, onPick, size = 24 }) {
+  const labels = ['Offensive', 'Flex', 'Defensive'];
+  return html`<div class="shard-grid">
+    ${(data.shardRows || []).map((row, i) => html`<div key=${i} class="shard-grid-row" role="group" aria-label=${labels[i]}>
+      ${row.map((id) => html`<button type="button" key=${id} class=${`shard-btn ${selected[i] === id ? 'selected' : ''}`}
+        data-tip=${shardTip(data, id)} aria-label=${data.shardById.get(id) || `Shard ${id}`} aria-pressed=${selected[i] === id}
+        onClick=${() => onPick(i, id)}><${ShardIcon} data=${data} id=${id} size=${size} /></button>`)}
+    </div>`)}
+  </div>`;
+}
+
 export function SpellIcons({ data, keys, size = 30 }) {
   return html`<span class="icon-row">${keys.map((key, i) => {
     const spell = data.spellByKey.get(key);

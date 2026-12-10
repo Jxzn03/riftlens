@@ -4,6 +4,7 @@ import com.leaguetool.cache.FileCache;
 import com.leaguetool.data.lolalytics.LolalyticsClient;
 import com.leaguetool.data.lolalytics.LolalyticsPages;
 import com.leaguetool.data.lolalytics.LolalyticsPeriod;
+import com.leaguetool.data.lolalytics.LolalyticsSegment;
 import com.leaguetool.draft.RolePredictor.Slot;
 import com.leaguetool.model.Role;
 import com.leaguetool.testutil.FakeHttpFetcher;
@@ -65,7 +66,7 @@ class DraftDataLoaderTraceTest {
                      boolean forEnemy, boolean quick) throws IOException {
         trace.append("=== ").append(name).append('\n');
         DraftDataLoader.Loaded loaded = loader.load(client,
-                new DraftDataLoader.Request(ally, enemy, TIER, LolalyticsPeriod.LAST_30_DAYS, forEnemy, quick),
+                new DraftDataLoader.Request(ally, enemy, LolalyticsSegment.global(TIER), LolalyticsPeriod.LAST_30_DAYS, forEnemy, quick),
                 key -> "Champ" + key,
                 (done, total) -> trace.append("Schritt ").append(done).append('/').append(total).append('\n'),
                 () -> false);

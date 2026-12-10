@@ -41,6 +41,7 @@ function poolOf(favorites, info, role) {
 export function PoolPanel({ onClose }) {
   const data = useStore((s) => s.data);
   const tier = useStore((s) => s.dataSource.tier);
+  const region = useStore((s) => s.dataSource.region);
   const advancedTips = useAdvancedTips();
   const sourceLabel = useSourceLabel();
   const favoritesSet = useFavorites();
@@ -49,11 +50,11 @@ export function PoolPanel({ onClose }) {
   const [view, setView] = useViewState('pool', DEFAULTS);
   const [state, setState] = useState({ loading: false, error: null, result: null, key: null });
   const pool = useMemo(() => poolOf(favorites, info, view.role), [favorites, info, view.role]);
-  const requestKey = JSON.stringify([view.role, view.topX, tier, pool.champions]);
+  const requestKey = JSON.stringify([view.role, view.topX, tier, region, pool.champions]);
 
   const analyse = () => {
     setState({ loading: true, error: null, result: null, key: requestKey });
-    api.post('/api/pool', { role: view.role, champions: pool.champions, fixed: pool.fixed, topX: Number(view.topX), tier })
+    api.post('/api/pool', { role: view.role, champions: pool.champions, fixed: pool.fixed, topX: Number(view.topX), tier, region })
       .then((result) => setState({ loading: false, error: null, result, key: requestKey }))
       .catch((error) => setState({ loading: false, error, result: null, key: requestKey }));
   };

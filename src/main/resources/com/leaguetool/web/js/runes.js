@@ -4,13 +4,14 @@ import {
   useStore, useViewState, select, go, normalize, EMPTY_RUNE_PAGE, store, gamePatch, 
   useAdvancedTips,
 } from './core.js';
-import { Img, Card, SearchInput, DataGrid, MasterDetail, Empty, Tag, Button, Slider, Switch, Icon } from './ui.js';
+import {
+  Img, Card, SearchInput, DataGrid, MasterDetail, Empty, Tag, Button, Slider, Switch, Icon, ShardGrid, ShardIcon,
+} from './ui.js';
 import { setRunePage, runePageRunes, useBuildItems, JACK_RUNE, jackText, useBuildTotals } from './build.js';
 
 const DEFAULTS = { q: '' };
 const PAGE_ID = 'page';
 const rowLabel = (slot) => (slot === 0 ? 'Keystone' : `Reihe ${slot}`);
-const SHARD_ROW_LABELS = ['Offensive', 'Flex', 'Defensive'];
 // Bildgrößen der Runen [Keystone, übrige Reihen]: Runenseite und größere Baum-Ansicht.
 const PAGE_SIZES = [50, 36];
 const TREE_SIZES = [58, 40];
@@ -82,7 +83,6 @@ function RunePageEditor({ data }) {
   const build = useBuildItems();
   const primary = page.primary ? data.treeById.get(page.primary) : null;
   const secondary = page.secondary ? data.treeById.get(page.secondary) : null;
-  const shardRows = data.shardRows || [];
 
   // Immer vom aktuellen Stand ausgehen, nicht von dem beim letzten Rendern (schnelle Klicks hintereinander).
   const current = () => store.get().runePage;
@@ -149,18 +149,7 @@ function RunePageEditor({ data }) {
         </div>` : html`<p class="muted small">Sekundärbaum wählen: zwei Runen aus verschiedenen Reihen.</p>`}
 
         <h4 class="shard-title">Shards</h4>
-        <div class="shard-rows">
-          ${shardRows.map((row, i) => html`<div class="shard-row" key=${i}>
-            <span class="rune-row-label">${SHARD_ROW_LABELS[i]}</span>
-            <div class="shard-options">
-              ${row.map((id) => html`<button type="button" key=${id} class=${`shard-btn ${page.shards[i] === id ? 'selected' : ''}`}
-                onClick=${() => pickShard(i, id)}>
-                <strong>${data.shardById.get(id) || id}</strong>
-                <small>${(data.runeEffectById.get(id) || {}).summary || ''}</small>
-              </button>`)}
-            </div>
-          </div>`)}
-        </div>
+        <${ShardGrid} data=${data} selected=${page.shards} onPick=${pickShard} />
       <//>
     </div>
 
@@ -178,18 +167,20 @@ function TreePicker({ data, value, onPick, exclude }) {
 }
 
 /**
- * Eine Reihe Runen zum Anklicken (Runenseite und Baum-Ansicht).
+ * Eine Reihe Runen zum Anklicken (Runenseite, Baum-Ansicht und Build eines Matches im Summoner-Tab).
  *
  * @param sizes Bildgröße [Keystone, übrige Reihen]
  * @param keystoneLabel Beschriftung der Keystone-Reihe
+ * @param compact nur Symbole (Name im Tooltip), ohne Reihenbeschriftung
  */
-function RuneRow({ row, slot, selected, onPick, sizes = PAGE_SIZES, keystoneLabel = rowLabel(0) }) {
+export function RuneRow({ row, slot, selected, onPick, sizes = PAGE_SIZES, keystoneLabel = rowLabel(0), compact = false }) {
   return html`<div class="rune-row">
-    <span class="rune-row-label">${slot === 0 ? keystoneLabel : rowLabel(slot)}</span>
+    ${compact ? null : html`<span class="rune-row-label">${slot === 0 ? keystoneLabel : rowLabel(slot)}</span>`}
     <div class="rune-row-items">
-      ${row.map((r) => html`<button type="button" key=${r.id} data-tip=${r.short}
+      ${row.map((r) => html`<button type="button" key=${r.id} data-tip=${compact ? r.name : r.short}
+        aria-label=${compact ? r.name : undefined} aria-pressed=${compact ? selected(r) : undefined}
         class=${`rune-btn ${slot === 0 ? 'keystone' : ''} ${selected(r) ? 'selected' : ''}`} onClick=${() => onPick(r)}>
-        <${Img} src=${r.icon} size=${sizes[slot === 0 ? 0 : 1]} /><span>${r.name}</span>
+        <${Img} src=${r.icon} size=${sizes[slot === 0 ? 0 : 1]} />${compact ? null : html`<span>${r.name}</span>`}
       </button>`)}
     </div>
   </div>`;
@@ -230,7 +221,7 @@ function RuneEffectsCard({ data, page, build }) {
         </div>`;
       })}
       ${shards.map((s) => html`<div class="rune-effect" key=${`s${s.row}`}>
-        <span class="shard-dot">${SHARD_ROW_LABELS[s.row][0]}</span>
+        <${ShardIcon} data=${data} id=${s.id} size=${24} />
         <div class="rune-effect-text">
           <strong>${data.shardById.get(s.id) || s.id}</strong>
           <small class="muted">${(data.runeEffectById.get(s.id) || {}).summary || ''}</small>
@@ -269,6 +260,7 @@ function TreeDetail({ tree, rune, data }) {
       </div>
     </header>
 
+    <div class="rune-split">
     <div class="rune-tree">
       ${tree.slots.map((row, slot) => html`<${RuneRow} key=${slot} row=${row} slot=${slot} sizes=${TREE_SIZES} keystoneLabel="Keystones"
         selected=${(r) => rune && r.id === rune.id} onPick=${(r) => select('runes', r.id)} />`)}
@@ -287,10 +279,12 @@ function TreeDetail({ tree, rune, data }) {
         <p class="muted small">Build-Rechner: ${effect ? effect.summary : 'keine dauerhaften Werte, wird nicht verrechnet'}</p>`
         : html`<p class="muted">Rune anklicken, um Details zu sehen.</p>`}
     <//>
+    </div>
 
     <${Card} title="Rune-Shards">
       <p class="muted small">Nicht in Data Dragon enthalten; IDs wie in Match-Daten (perks.statPerks). Werte laut Wiki.</p>
-      <${DataGrid} head=${['ID', 'Shard', 'Wert']} rows=${data.shards.map((s) => [html`<span class="muted">${s.id}</span>`, s.name,
+      <${DataGrid} head=${['ID', 'Shard', 'Wert']} rows=${data.shards.map((s) => [html`<span class="muted">${s.id}</span>`,
+        html`<span class="shard-name"><${ShardIcon} data=${data} id=${s.id} size=${18} />${s.name}</span>`,
         data.runeEffectById.has(s.id) ? data.runeEffectById.get(s.id).summary : html`<span class="muted">nicht mehr wählbar</span>`])} />
     <//>
   </div>`;

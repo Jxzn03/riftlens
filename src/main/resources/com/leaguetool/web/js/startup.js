@@ -55,6 +55,7 @@ async function loadBootstrap() {
       }
     });
     data.shardById = new Map(data.shards.map((s) => [s.id, s.name]));
+    data.shardIcon = new Map(data.shards.map((s) => [s.id, s.icon]));
     data.runeEffectById = new Map((data.runeEffects || []).map((e) => [e.id, e]));
     clearResponseCache();
     // Erster Start nach einem Patchwechsel: einmal je Programmlauf melden.

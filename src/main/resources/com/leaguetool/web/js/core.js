@@ -34,7 +34,7 @@ export const store = createStore({
   route: { view: 'champions', id: null },
   theme: 'dark',
   filter: { role: '' },
-  dataSource: { period: '30', tier: 'emerald_plus' },
+  dataSource: { period: '30', tier: 'emerald_plus', region: 'all' },
   avgWinRate: null,
   summonerRecent: [],
   summonerFavorites: [], // gemerkte fremde Summoner {riotId, platform}: bleiben in der Schnellwahl, fallen nie heraus
@@ -303,7 +303,7 @@ export function useFetch(url, { keep = false } = {}) {
 }
 
 /**
- * Aktuelle Statistik-URL, die sich mit Rolle, Zeitraum und Rang-Bereich ändert. Die URL ist auch der Cache-Schlüssel
+ * Aktuelle Statistik-URL, die sich mit Rolle, Zeitraum, Rang-Bereich und Server ändert. Die URL ist auch der Cache-Schlüssel
  * von {@link useFetch}: Reihenfolge der Parameter nicht ändern.
  *
  * @param role Rolle statt des Rollenfilters (z. B. die Rolle eines Champions); weggelassen = Rollenfilter
@@ -318,7 +318,7 @@ export function useStatsUrl(path, role) {
 }
 
 export function statsUrlOf(path, role, dataSource) {
-  const params = new URLSearchParams({ role, period: dataSource.period, laTier: dataSource.tier });
+  const params = new URLSearchParams({ role, period: dataSource.period, laTier: dataSource.tier, laRegion: dataSource.region });
   return `${path}?${params}`;
 }
 
@@ -381,6 +381,12 @@ export const TIERS = [
   { value: 'challenger', label: 'Challenger' },
 ];
 
+/** Server von Lolalytics; {@code all} = global. */
+export const REGIONS = [
+  { value: 'all', label: 'Global' },
+  ...['br', 'eune', 'euw', 'jp', 'kr', 'lan', 'las', 'na', 'oce', 'ru', 'tr'].map((value) => ({ value, label: value.toUpperCase() })),
+];
+
 /** Kurzbeschreibung des gewählten Datensatzes für Kartenköpfe. */
 export function useSourceLabel(fixedPeriod) {
   const source = useStore((s) => s.dataSource);
@@ -388,7 +394,8 @@ export function useSourceLabel(fixedPeriod) {
   // Feste Zeiträume für Daten, die es nur so gibt (Team-Werte der Pairings: immer '30').
   const period = fixedPeriod || source.period;
   const tierLabel = (TIERS.find((t) => t.value === tier) || TIERS[9]).label;
-  return `Lolalytics · ${tierLabel} · ${period === '30' ? '30 Tage' : 'letzter Patch'}`;
+  const server = source.region === 'all' ? '' : ` ${source.region.toUpperCase()} ·`;
+  return `Lolalytics ·${server} ${tierLabel} · ${period === '30' ? '30 Tage' : 'letzter Patch'}`;
 }
 
 /**

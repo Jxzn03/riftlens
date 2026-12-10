@@ -120,7 +120,6 @@
         "primary" : [ 8128, 8143, 8140, 8105 ],
         "sub" : [ 8226, 8234 ],
         "shardIds" : [ 5008, 5008, 5001 ],
-        "shards" : "Adaptive / Adaptive / HP-Scaling",
         "estimated" : true,
         "runeStats" : [ {
           "id" : 8128,
@@ -171,7 +170,6 @@
         "primary" : [ 8112, 8139, 8140, 8105 ],
         "sub" : [ 8226, 8210 ],
         "shardIds" : [ 5005, 5008, 5001 ],
-        "shards" : "Attack Speed / Adaptive / HP-Scaling",
         "estimated" : true,
         "runeStats" : [ {
           "id" : 8112,
@@ -223,7 +221,6 @@
         "primary" : [ 8112, 8139, 8140, 8105 ],
         "sub" : [ 8226, 8210 ],
         "shardIds" : [ 5005, 5008, 5001 ],
-        "shards" : "Attack Speed / Adaptive / HP-Scaling",
         "estimated" : true,
         "runeStats" : [ {
           "id" : 8112,
@@ -268,7 +265,6 @@
       "primary" : [ 8112, 8143, 8140, 8105 ],
       "sub" : [ 8226, 8234 ],
       "shardIds" : [ 5008, 5008, 5001 ],
-      "shards" : "Adaptive / Adaptive / HP-Scaling",
       "estimated" : true,
       "runeStats" : [ {
         "id" : 8112,

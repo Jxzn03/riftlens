@@ -52,7 +52,7 @@ public final class WebServer implements AutoCloseable {
     private static final Pattern IMAGE_FILE = Pattern.compile("[A-Za-z0-9._-]+\\.(?:png|jpg|webp)");
     private static final Pattern RUNE_ICON = Pattern.compile("[A-Za-z0-9._/-]+\\.(?:png|jpg|webp)");
     private static final Pattern SPLASH = Pattern.compile("[A-Za-z0-9]+_0\\.jpg");
-    private static final List<String> IMAGE_GROUPS = List.of("champion", "item", "spell", "passive", "profileicon");
+    private static final List<String> IMAGE_GROUPS = List.of("champion", "item", "spell", "passive", "profileicon", "map");
 
     private final WebContext ctx;
     private final ApiRoutes routes;
@@ -289,6 +289,8 @@ public final class WebServer implements AutoCloseable {
             case "spell" -> ImageRef.spell(parts[0], parts[2]);
             case "profileicon" -> new ImageRef(DDragonClient.BASE_URL + "/cdn/" + parts[0] + "/img/profileicon/" + parts[2],
                     parts[0], "img/profileicon/" + parts[2]);
+            case "map" -> new ImageRef(DDragonClient.BASE_URL + "/cdn/" + parts[0] + "/img/map/" + parts[2],
+                    parts[0], "img/map/" + parts[2]);
             default -> ImageRef.passive(parts[0], parts[2]);
         };
     }

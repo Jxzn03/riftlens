@@ -129,13 +129,14 @@ final class ApiRoutes {
     private Object draft(byte[] body) throws IOException {
         var client = stats.client();
         JsonNode request = Input.jsonObject(body);
-        return draft.handle(client, request, StatsEndpoint.statTier(request.path("tier").asText("")),
+        return draft.handle(client, request, StatsEndpoint.segment(request.path("tier").asText(""), request.path("region").asText("")),
                 StatsEndpoint.period(request.path("period").asText("")));
     }
 
     private Object pool(byte[] body) throws IOException {
         JsonNode request = Input.jsonObject(body);
-        return pool.handle(stats.client(), request, StatsEndpoint.statTier(request.path("tier").asText("")));
+        return pool.handle(stats.client(), request,
+                StatsEndpoint.segment(request.path("tier").asText(""), request.path("region").asText("")));
     }
 
     /** {@code POST verify}: prüft die Riot-API mit dem eingetragenen Key. */

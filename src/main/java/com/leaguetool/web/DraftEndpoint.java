@@ -5,6 +5,7 @@ import com.leaguetool.data.GameData;
 import com.leaguetool.data.lolalytics.LolalyticsBuild;
 import com.leaguetool.data.lolalytics.LolalyticsClient;
 import com.leaguetool.data.lolalytics.LolalyticsPeriod;
+import com.leaguetool.data.lolalytics.LolalyticsSegment;
 import com.leaguetool.draft.DraftAnalyzer;
 import com.leaguetool.draft.DraftAnalyzer.ChampionResult;
 import com.leaguetool.draft.DraftAnalyzer.PairResult;
@@ -52,7 +53,7 @@ final class DraftEndpoint {
         this.ctx = ctx;
     }
 
-    Object handle(LolalyticsClient client, JsonNode body, String tier, LolalyticsPeriod period) throws IOException {
+    Object handle(LolalyticsClient client, JsonNode body, LolalyticsSegment segment, LolalyticsPeriod period) throws IOException {
         GameData data = ctx.awaitData();
         List<Slot> ally = BoardInput.slots(body.path("ally"), data);
         List<Slot> enemy = BoardInput.slots(body.path("enemy"), data);
@@ -69,7 +70,7 @@ final class DraftEndpoint {
 
         DraftDataLoader.Loaded loaded;
         try {
-            loaded = loader.load(client, new DraftDataLoader.Request(ally, enemy, tier, period, forEnemy, quick),
+            loaded = loader.load(client, new DraftDataLoader.Request(ally, enemy, segment, period, forEnemy, quick),
                     data::championName,
                     (done, total) -> ctx.publish("draft-progress", Json.obj("requestId", requestId, "done", done, "total", total)),
                     registerRequest(body.path("client").asText(""), requestId));

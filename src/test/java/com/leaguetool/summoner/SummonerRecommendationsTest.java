@@ -204,7 +204,7 @@ class SummonerRecommendationsTest {
     @Test
     void ownMatchupsAnyCountsEnemiesOnEveryPosition() {
         MatchRow.Details team = new MatchRow.Details("", null, 0, null, 0, 0, 0, 0, 0, 0, List.of(), null, null,
-                new MatchRow.Opponent(163, "Taliyah"), List.of(163, 5, 9));
+                new MatchRow.Opponent(163, "Taliyah"), List.of(163, 5, 9), null);
         MatchRow won = new MatchRow("", 420, "", false, 91, "", true, 0, 0, 0, 0, 1800, 0, 0, Role.MIDDLE, List.of(), List.of(),
                 team, null, null, null);
         OwnMatchups.Result result = OwnMatchups.of(List.of(won, stored(91, 5, false, 420)));

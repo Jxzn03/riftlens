@@ -26,8 +26,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class WikiClientTest {
 
     private static final String API = "https://wiki.test/api.php";
-    private static final String QUERY = API + "?action=query&prop=revisions&rvprop=content&rvslots=main"
+    private static final String QUERY = API + "?action=query&prop=revisions&rvprop=ids%7Ccontent&rvslots=main"
             + "&format=json&formatversion=2&redirects=1&titles=";
+    private static final String INFO = API + "?action=query&prop=info&format=json&formatversion=2&redirects=1&titles=";
+    private static final String CHAMPION_INFO_URL = INFO + "Module%3AChampionData%2Fdata";
     private static final String CHAMPION_URL = QUERY + "Module%3AChampionData%2Fdata";
     private static final String AHRI_URL = QUERY
             + "Template%3AData_Ahri%2FEssence%20Theft%7CTemplate%3AData_Ahri%2FOrb%20of%20Deception"
@@ -156,6 +158,96 @@ class WikiClientTest {
         assertFalse(c.championData().containsKey("Alt"));
         assertEquals(Fixtures.read("wiki/championdata.json"),
                 cache.readText(FileCache.GLOBAL, "wiki/championdata.json").orElseThrow());
+    }
+
+    /** Fixture der Championdaten mit Revisionsnummer, wie sie seit {@code rvprop=ids|content} gespeichert wird. */
+    private static String championDataWithRevision(long revid) throws IOException {
+        var root = (com.fasterxml.jackson.databind.node.ObjectNode) com.leaguetool.util.Json.MAPPER
+                .readTree(Fixtures.read("wiki/championdata.json"));
+        var revision = (com.fasterxml.jackson.databind.node.ObjectNode) root.path("query").path("pages").path(0)
+                .path("revisions").path(0);
+        revision.put("revid", revid);
+        return com.leaguetool.util.Json.MAPPER.writeValueAsString(root);
+    }
+
+    private static String info(String title, long lastrevid) {
+        return "{\"batchcomplete\":true,\"query\":{\"pages\":[{\"pageid\":7,\"ns\":828,\"title\":\"" + title
+                + "\",\"lastrevid\":" + lastrevid + "}]}}";
+    }
+
+    @Test
+    void unchangedPagesAreNotDownloadedAgain() throws IOException {
+        cache.writeText(FileCache.GLOBAL, "wiki/championdata.json", championDataWithRevision(42));
+        makeOld("wiki/championdata.json");
+        http.respond(CHAMPION_INFO_URL, info(WikiClient.CHAMPION_DATA_TITLE, 42));
+
+        WikiClient c = client();
+        assertEquals(5, c.championData().size());
+        assertEquals(List.of(CHAMPION_INFO_URL), http.requests(), "nur die Revisionsnummer, kein Inhalt");
+        assertTrue(cache.isFresh(FileCache.GLOBAL, "wiki/championdata.json", Duration.ofMinutes(1), Instant.EPOCH),
+                "Eintrag gilt wieder als frisch");
+        assertEquals(5, new WikiClient(http, cache, API).championData().size());
+        assertEquals(1, http.requests().size(), "neue Instanz liest den wieder frischen Eintrag ohne Abfrage");
+    }
+
+    @Test
+    void changedPagesAreDownloaded() throws IOException {
+        cache.writeText(FileCache.GLOBAL, "wiki/championdata.json", championDataWithRevision(42));
+        makeOld("wiki/championdata.json");
+        http.respond(CHAMPION_INFO_URL, info(WikiClient.CHAMPION_DATA_TITLE, 43));
+
+        assertEquals(5, client().championData().size());
+        assertEquals(List.of(CHAMPION_INFO_URL, CHAMPION_URL), http.requests());
+    }
+
+    @Test
+    void entriesWithoutRevisionOrUnreadableInfoAreDownloaded() throws IOException {
+        // älterer Eintrag ohne Revisionsnummer: keine Prüfung, direkt der Inhalt
+        cache.writeText(FileCache.GLOBAL, "wiki/championdata.json", Fixtures.read("wiki/championdata.json"));
+        makeOld("wiki/championdata.json");
+        assertEquals(5, client().championData().size());
+        assertEquals(List.of(CHAMPION_URL), http.requests());
+
+        // Fehlerantwort der Info-Abfrage: vollständig laden
+        FakeHttpFetcher failing = new FakeHttpFetcher()
+                .respond(CHAMPION_INFO_URL, "{\"error\":{\"code\":\"maxlag\",\"info\":\"lag\"}}")
+                .respond(CHAMPION_URL, Fixtures.read("wiki/championdata.json"));
+        cache.writeText(FileCache.GLOBAL, "wiki/championdata.json", championDataWithRevision(42));
+        makeOld("wiki/championdata.json");
+        assertEquals(5, new WikiClient(failing, cache, API).championData().size());
+        assertEquals(List.of(CHAMPION_INFO_URL, CHAMPION_URL), failing.requests());
+    }
+
+    @Test
+    void revisionCheckWithoutNetworkKeepsTheStaleEntry() throws IOException {
+        cache.writeText(FileCache.GLOBAL, "wiki/championdata.json", championDataWithRevision(42));
+        makeOld("wiki/championdata.json");
+        http.setOffline(true);
+
+        assertEquals(5, client().championData().size());
+        assertEquals(List.of(CHAMPION_INFO_URL), http.requests());
+    }
+
+    @Test
+    void missingPagesCountAsUnchangedWhileStillMissing() throws IOException {
+        client().championData();
+        String stored = WUKONG_RESPONSE.replace("\"revisions\":[{\"slots\"", "\"revisions\":[{\"revid\":5,\"slots\"");
+        cache.writeText(FileCache.GLOBAL, "wiki/abilities/MonkeyKing.json", stored);
+        makeOld("wiki/abilities/MonkeyKing.json");
+        // Abgefragt werden die angefragten Titel in Anfrage-Reihenfolge, nicht die gespeicherten Seiten.
+        String infoUrl = INFO + WUKONG_URL.substring(WUKONG_URL.indexOf("&titles=") + "&titles=".length());
+        http.respond(infoUrl, """
+                {"query":{"pages":[
+                 {"ns":10,"title":"Template:Data Wukong/Crushing Blow","missing":true},
+                 {"ns":10,"title":"Template:Data Wukong/Cyclone","missing":true},
+                 {"pageid":1,"ns":10,"title":"Template:Data Wukong/Nimbus Strike","lastrevid":5},
+                 {"pageid":2,"ns":10,"title":"Template:Data Wukong/Warrior Trickster","lastrevid":5},
+                 {"pageid":3,"ns":10,"title":"Template:Data Wukong/Stone Skin","lastrevid":5}]}}""");
+
+        WikiClient c = client();
+        assertEquals(List.of("Stone Skin", "Nimbus Strike"),
+                c.abilities("MonkeyKing").stream().map(WikiAbility::name).toList());
+        assertFalse(http.requests().contains(WUKONG_URL), "kein erneuter Download");
     }
 
     @Test

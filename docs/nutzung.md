@@ -48,8 +48,9 @@ enthält dieselben Werte (dazu Fähigkeitsstärke, Haste, Krit usw.) und führt 
 
 ### Statistiken (Lolalytics)
 
-**Auswahl:** In der Leiste oben wählst du den Zeitraum (**30 Tage** als Standard oder **Letzter Patch**) und den
-Rang-Bereich von Iron bis Challenger (Standard **Emerald+**). Die Wahl bleibt gespeichert.
+**Auswahl:** In der Leiste oben wählst du den Zeitraum (**30 Tage** als Standard oder **Letzter Patch**), den
+Server (Standard **Global**; BR, EUNE, EUW, JP, KR, LAN, LAS, NA, OCE, RU, TR) und den Rang-Bereich von Iron bis
+Challenger (Standard **Emerald+**). Die Wahl bleibt gespeichert. Einzelne Server haben weniger Spiele als Global.
 
 **Datenquellen:** Eine Tierlisten-Seite liefert alle Champions (ohne Rollenfilter je Champion die Hauptlane), eine
 Champion-Seite Builds, Runen, Spells und Skill-Reihenfolgen. Der Core-Build enthält auch Boots.
@@ -83,7 +84,7 @@ Ablauf frisch geholt. Abrufe, auf die du wartest, haben dabei Vorrang.
 - Die dritte Zeile ist eine Empfehlung: die meistgespielte Seite, in der einzelne Runen oder Shards durch eine klar
   bessere Wahl derselben Reihe ersetzt sind. Keystone und Bäume bleiben gleich. Dort steht die geschätzte Winrate, in
   Klammern der Unterschied zur meistgespielten Seite in Prozentpunkten, z. B. „53.36 % (+0.38 %)“. Ausgetauschte Runen
-  sind umrandet, ausgetauschte Shards farbig; was ersetzt wurde, zeigt der Tooltip bei „Show Advanced Tooltips“. Gleicht
+  sind umrandet, ebenso ausgetauschte Shards; was ersetzt wurde, zeigt der Tooltip bei „Show Advanced Tooltips“. Gleicht
   die Empfehlung einer der beiden anderen Seiten, entfällt sie.
 - Die Skillung zeigt Level 1–15 aus der besten kompletten Skillung laut Lolalytics; Level 16–18 sind aus der besten
   Max-Reihenfolge ergänzt.
@@ -97,5 +98,5 @@ Ablauf frisch geholt. Abrufe, auf die du wartest, haben dabei Vorrang.
 
 ### Summoner-Tab (Riot-API)
 
-Abfrage eines Spielers mit Rängen, Champions und Matchups, Spielstil, Meisterschaften und Live-Spiel; ein Konto lässt
+Abfrage eines Spielers mit Rängen, Match-Details, Champions und Matchups, Spielstil, Rekorden, Meisterschaften und Live-Spiel; ein Konto lässt
 sich als eigenes festlegen, dann zeigt der Draft deine Matchup-Bilanz: [`nutzung-summoner.md`](nutzung-summoner.md).

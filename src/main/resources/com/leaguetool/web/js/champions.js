@@ -8,7 +8,7 @@ import {
 } from './core.js';
 import {
   Icon, Img, Card, Button, SearchInput, Segmented, Slider, Tag, Meter, DataGrid, RateCell, VirtualTable, MasterDetail, HelpTip,
-  Empty, Loading, Skeleton, ErrorNote, ItemIcons, RuneIcons, SpellIcons, FavoriteToggle,
+  Empty, Loading, Skeleton, ErrorNote, ItemIcons, RuneIcons, ShardIcons, SpellIcons, FavoriteToggle,
   SortButton,
 } from './ui.js';
 import { ChampionPatchChanges } from './patch.js';
@@ -281,7 +281,7 @@ function BuildValues({ levels, level, build, data }) {
       <${Button} kind="ghost" onClick=${() => go('runes', 'page')}>Runen bearbeiten<//>`}>
     ${build.length === 0 && !levels.runeCount
       ? html`<p class="muted">Kein Build – in der Ansicht Items Gegenstände zum Build-Rechner hinzufügen und unter Runen eine Runenseite wählen.</p>`
-      : html`<div class="build-strip"><${ItemIcons} data=${data} ids=${build} size=${32} /><${RuneIcons} data=${data} ids=${runes} size=${28} />
+      : html`<div class="build-strip"><${ItemIcons} data=${data} ids=${build} size=${32} /><${RuneIcons} data=${data} ids=${runes} size=${28} /><${ShardIcons} data=${data} ids=${runePage.shards} />
           <span class="muted">${levels.itemCount} Items (${number(levels.gold)} Gold), ${runeText}, Level ${level}. Mit dauerhaften prozentualen Item-Effekten (z. B. Rabadon's), ohne sonstige Passiven.</span></div>
         <${StatTable} head=${['Wert', 'Gesamt', 'davon Bonus']} rows=${levels.finals[level - 1]}
           cells=${(r) => [r.label, html`<strong>${r.total}</strong>`, r.bonus]} />
@@ -431,11 +431,14 @@ const CORE_TIP = 'Builds mit denselben zwei Items in derselben Reihenfolge zähl
 
 const RUNE_PAGE_TIP = 'Lolalytics liefert je Runenseite nur Winrate und Spiele des Keystones. Geschätzt: mittlere Abweichung der sechs Runen und drei Shards von der Winrate des Champions (Log-Odds), Spiele = kleinste Spielzahl der Runen und Shards (Obergrenze). Winrate und Spiele je Rune stehen im Tooltip des Icons. Empfehlung: die meistgespielte Seite, in der je Reihe eine Rune oder ein Shard nur ersetzt wird, wenn eine andere Wahl derselben Reihe in der Rangliste vorn liegt; Keystone und Bäume bleiben. Gezeigt wird die geschätzte Winrate, in Klammern der Unterschied zur meistgespielten Seite in Prozentpunkten.';
 
-/** Runen-ID → „52,00 % WR · 89.355 Spiele“ für den Icon-Tooltip. */
+/** „52,00 % WR · 89.355 Spiele“ für den Icon-Tooltip. */
+const statText = (s) => `${percent(s.winRate, WR_DECIMALS)} WR · ${number(s.games)} Spiele`;
+
+/** Runen-ID → Tooltip-Zusatz. */
 function runeDetails(page) {
   const details = {};
   for (const s of page.runeStats || []) {
-    details[s.id] = `${percent(s.winRate, WR_DECIMALS)} WR · ${number(s.games)} Spiele`;
+    details[s.id] = statText(s);
   }
   return details;
 }
@@ -446,11 +449,10 @@ function runeDetails(page) {
  */
 function RunePageView({ page, data, champion, marked = null, markedShards = null }) {
   const details = runeDetails(page);
-  const shardLabels = page.shards.split(' / ');
-  const shards = markedShards && page.shardIds.length === shardLabels.length
-    ? shardLabels.map((label, i) => html`${i > 0 ? ' / ' : ''}<span class=${markedShards.has(i) ? 'marked-text' : ''}>${label}</span>`)
-    : page.shards;
-  return html`<span class="rune-page"><${RuneIcons} data=${data} ids=${page.primary} size=${26} details=${details} marked=${marked} /><${RuneIcons} data=${data} ids=${page.sub} size=${26} details=${details} marked=${marked} /><small class="muted">${shards}</small>
+  // Shards stehen in Reihenfolge am Ende; fehlt einer, ist die Zuordnung zur Stelle unsicher.
+  const shardStats = (page.runeStats || []).filter((s) => data.shardById.has(s.id));
+  const shardDetails = shardStats.length === page.shardIds.length ? shardStats.map(statText) : null;
+  return html`<span class="rune-page"><${RuneIcons} data=${data} ids=${page.primary} size=${26} details=${details} marked=${marked} /><${RuneIcons} data=${data} ids=${page.sub} size=${26} details=${details} marked=${marked} /><${ShardIcons} data=${data} ids=${page.shardIds} details=${shardDetails} marked=${markedShards} />
     <button type="button" class="chip-link import" onClick=${() => importRunePage(page, champion)}>In Build-Rechner</button></span>`;
 }
 

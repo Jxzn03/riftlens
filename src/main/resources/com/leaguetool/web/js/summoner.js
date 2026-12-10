@@ -1,9 +1,12 @@
 // Ansicht "Summoner": Abfrage eines Spielers über die Riot-API mit Rängen, Champions, Spielmodi und Match-Verlauf.
-import { html, useCallback, useEffect, useMemo, useRef, useState } from '/vendor/htm-preact.js';
-import { store, useStore, useViewState, useFetch, api, go, percent, number, toast, cancelSummonerLoad, useRiotWait, waitText, MAX_SUMMONER_FAVORITES, useAdvancedTips, winRateTone } from './core.js';
-import { Icon, Img, Button, Select, Segmented, Card, Spinner, Empty, Tag, SortGrid, ItemIcons, RuneIcons, SpellIcons, MoreToggle, StepToggle, ChampionLink } from './ui.js';
+import { html, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from '/vendor/htm-preact.js';
+import { store, useStore, useViewState, api, go, percent, number, toast, cancelSummonerLoad, useRiotWait, waitText, MAX_SUMMONER_FAVORITES, useAdvancedTips, winRateTone } from './core.js';
+import { Icon, Img, Button, Select, Segmented, Card, Spinner, Empty, Tag, SortGrid, ItemIcons, SpellIcons, MoreToggle, StepToggle, ChampionLink } from './ui.js';
 import { ChampionsSection, StyleSection, MasterySection, statGroup, addStat, byGames } from './summoner-stats.js';
+import { RecordsCard } from './summoner-records.js';
 import { LiveSection } from './summoner-live.js';
+import { MatchDetail, OTHER_PLAYER_COUNT } from './summoner-match.js';
+import { kda, duration } from './summoner-match-base.js';
 
 const TOP_N = 5; // Standardansicht Mitspieler: nur die ersten 5 Einträge
 const TOP_CHAMPS = 5; // Standardansicht Champions
@@ -33,6 +36,7 @@ const SECTIONS = [
   { value: 'overview', label: 'Übersicht' },
   { value: 'champions', label: 'Champions' },
   { value: 'style', label: 'Spielstil' },
+  { value: 'records', label: 'Rekorde' },
   { value: 'mastery', label: 'Mastery Points' },
   { value: 'live', label: 'Live-Spiel' },
 ];
@@ -40,10 +44,17 @@ const COUNTS = [20, 50, 100, 200, 300, 500, 1000].map((n) => ({ value: String(n)
 // Virtueller Modus-Filter: alle Spiele mit direktem Lane-Gegner (Summoner's Rift, feste Positionen).
 const RIFT = '__rift';
 const MAX_RECENT = 8;
-// Klick auf einen anderen Spieler (Match-Teilnehmer, Mitspieler) lädt nur so viele Matches, unabhängig von der Auswahl (Nutzerwunsch).
-const OTHER_PLAYER_COUNT = '20';
 // Wiederherstellen des zuletzt gesuchten Summoners nur einmal je App-Start.
 let restoreTried = false;
+/**
+ * Stand der Ergebnisliste, der den Tab-Wechsel übersteht (Nutzerwunsch): aufgeklappte Matches mit ihrem Reiter
+ * (`tabs`), angezeigte Seiten, „alle Champions“ und Gruppe samt aufgeklapptem Match der Rekorde (`records`). Gilt je
+ * Profil und beginnt bei einem anderen Profil leer.
+ */
+const OPEN_DEFAULTS = { tabs: {}, paging: null, champs: false, records: null };
+// Scrollstand und eigene Konten bleiben für die Rückkehr in den Tab erhalten, damit die Seite gleich wieder so hoch ist.
+let scrollMemory = 0;
+let knownAccounts = [];
 // Dev-Key: 100 Anfragen in 2 Minuten, also gut 1,2 s je Match, sobald das Kontingent aufgebraucht ist.
 const SECONDS_PER_MATCH = 1.2;
 const SLOW_COUNT = 200;
@@ -53,14 +64,9 @@ const HUGE_COUNT = 1000;
 const queueOrder = (queue) => (queue === 'Solo/Duo' ? 0 : queue === 'Flex' ? 1 : 2);
 /** Tabellenzelle mit eingefärbter Winrate; `tip` optional als Hover-Text. */
 const wrCell = (wins, games, tip) => html`<strong class=${winRateTone(wins / games)} data-tip=${tip}>${percent(wins / games)}</strong>`;
-const kda = (kills, deaths, assists) => (deaths === 0 ? 'Perfekt' : ((kills + assists) / deaths).toFixed(2));
 // Sortwerte: „Perfekt“ (keine Tode) zählt als höchste KDA; Champion-Namen wie angezeigt.
 const kdaValue = (g) => (g.deaths === 0 ? Infinity : (g.kills + g.assists) / g.deaths);
 const champName = (data, key, name) => data.championByKey.get(key)?.name || name || `Champion ${key}`;
-
-function duration(seconds) {
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-}
 
 function ago(timestamp) {
   const minutes = Math.max(0, Math.round((Date.now() - timestamp) / 60000));
@@ -231,9 +237,26 @@ export function SummonerView() {
   }, [dialog]);
 
   // Eigene Konten (nur lokal gespeichert, z. B. Haupt- und Zweitkonto): Schnellzugriff, Live-Spiel, Bilanz im Draft.
-  const [accounts, setAccounts] = useState([]);
+  const [accounts, setAccounts] = useState(knownAccounts);
   useEffect(() => {
     api.get('/api/summoner/own').then((r) => setAccounts(r.accounts || [])).catch(() => setAccounts([]));
+  }, []);
+  useEffect(() => {
+    knownAccounts = accounts;
+  }, [accounts]);
+
+  // Beim Zurückwechseln in den Tab wieder an die verlassene Stelle (z. B. zum aufgeklappten Match) springen.
+  const page = useRef(null);
+  useLayoutEffect(() => {
+    const top = scrollMemory;
+    const restore = () => {
+      if (page.current) {
+        page.current.scrollTop = top;
+      }
+    };
+    restore();
+    const frame = requestAnimationFrame(restore); // falls Inhalt erst nach dem ersten Zeichnen seine Höhe bekommt
+    return () => cancelAnimationFrame(frame);
   }, []);
   const saveOwn = async (riotId, region, remove = false) => {
     try {
@@ -293,6 +316,12 @@ export function SummonerView() {
       search(target.riotId, target.platform, target.count || view.count, 'back');
     }
   };
+  // Ein anderes Profil beginnt mit zugeklappten Matches.
+  const forgetOpen = (result) => {
+    if (!sameEntry(entryOf(view.result), entryOf(result))) {
+      store.set({ views: { ...store.get().views, 'summoner-open': OPEN_DEFAULTS } });
+    }
+  };
   const search = async (riotId, region, count = view.count, nav = 'new') => {
     const query = riotId.trim();
     // 'more' (ältere nachladen) und 'refresh' (Cache-Stand neu abfragen) behalten Modus-Filter, Bereich und Zurück-Liste.
@@ -309,7 +338,7 @@ export function SummonerView() {
     setView({ query, platform: region, loading: true, error: null, ...(keep ? {} : { mode: [] }), section: view.section === 'live' ? 'overview' : view.section || 'overview' });
     store.set({ summonerProgress: null, summonerLoading: true, summonerCancelling: false, riotWaitUntil: 0 });
     try {
-      const params = new URLSearchParams({ riotId: query, platform: region, count, laTier: store.get().dataSource.tier });
+      const params = new URLSearchParams({ riotId: query, platform: region, count, laTier: store.get().dataSource.tier, laRegion: store.get().dataSource.region });
       if (keep) {
         params.set('fresh', '1'); // ausdrücklich bei Riot laden, nicht aus dem Cache, auch wenn das Rate-Limit bremst
       }
@@ -319,6 +348,7 @@ export function SummonerView() {
       }
       const name = riotIdOf(result);
       result.requestedCount = count;
+      forgetOpen(result);
       setView({ result, query: name, loading: false, back: nextBack(result, nav) });
       if (result.cancelled) {
         toast(`Laden abgebrochen: ${result.matches.length} Matches angezeigt. Geladenes bleibt gespeichert, der Rest kommt bei der nächsten Abfrage.`);
@@ -359,11 +389,12 @@ export function SummonerView() {
     setView({ loading: true, error: null, mode: [], section: view.section === 'live' ? 'overview' : view.section || 'overview' });
     store.set({ summonerProgress: null });
     try {
-      const params = new URLSearchParams({ laTier: store.get().dataSource.tier });
+      const params = new URLSearchParams({ laTier: store.get().dataSource.tier, laRegion: store.get().dataSource.region });
       const result = await api.get(`/api/summoner/combined?${params}`);
       if (seq !== searchSeq) {
         return;
       }
+      forgetOpen(result);
       setView({ result, loading: false, back: nextBack(result, nav) });
       store.set({ summonerLast: { combined: true, last: store.get().views.summoner?.last || '' } });
     } catch (error) {
@@ -373,7 +404,7 @@ export function SummonerView() {
     }
   };
 
-  return html`<div class="page">
+  return html`<div class="page" ref=${page} onScroll=${(e) => { scrollMemory = e.currentTarget.scrollTop; }}>
     <section class="card summoner-search">
       <div class="summoner-form">
         <label class="search">
@@ -518,7 +549,8 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
   searchRef.current = onSearch;
   const searchLatest = useCallback((...args) => searchRef.current(...args), []);
   const [matesOpen, setMatesOpen] = useState(false);
-  const [champsOpen, setChampsOpen] = useState(false);
+  const [open, setOpen] = useViewState('summoner-open', OPEN_DEFAULTS);
+  const champsOpen = open.champs;
   const [masteryShown, setMasteryShown] = useState(TOP_MASTERY);
   const modes = useMemo(() => modesOf(result.matches), [result]);
   // Mehrere Modi zusammen (Vereinigung); „Summoner's Rift“ = alle Spiele mit direktem Lane-Gegner. Alt: ein Modus als Text.
@@ -548,7 +580,8 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
   const mates = useMemo(() => matesOf(result.mates || [], matches, minShared), [result, matches]);
   // Angezeigte Matches je Auswahl; ein Wechsel von Modus oder Fenster beginnt wieder mit der ersten Seite.
   const pageKey = `${selected.join(",")}|${lastN}`;
-  const [paging, setPaging] = useState({ key: pageKey, shown: MATCH_PAGE });
+  const paging = open.paging || { key: pageKey, shown: MATCH_PAGE };
+  const setPaging = (next) => setOpen({ paging: next });
   const shown = paging.key === pageKey ? paging.shown : MATCH_PAGE;
   // Auch zurück zur vorigen Auswahl nur die erste Seite, sonst stünden nach „Alle“ wieder alle Zeilen da.
   useEffect(() => {
@@ -621,12 +654,14 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
           data-tip="Alle Spiele auf Summoner's Rift mit direktem Lane-Gegner, egal in welcher Queue" onClick=${() => toggleMode(RIFT)}>Summoner's Rift <small>${riftGames}</small></button>` : null}
         ${[...modes].sort((a, b) => Number(a.rift) - Number(b.rift) || b.games - a.games).map((m) => html`<button type="button" key=${m.mode} class=${selected.includes(m.mode) ? 'active' : ''} aria-pressed=${selected.includes(m.mode)} onClick=${() => toggleMode(m.mode)}>${m.mode} <small>${m.games}</small></button>`)}
       </div>
-      ${available > LAST_STEPS[0] ? html`<${Select} label="Auswertung" value=${lastN ? String(lastN) : ''} onChange=${onLast} options=${lastOptions(available)}
+      ${available > LAST_STEPS[0] && section !== 'records' ? html`<${Select} label="Auswertung" value=${lastN ? String(lastN) : ''} onChange=${onLast} options=${lastOptions(available)}
         tip="Übersicht, Champions und Spielstil nur aus den neuesten Spielen der Auswahl rechnen; abgerufen bleiben alle Matches" />` : null}
     </div>` : null}
 
     ${section === 'champions' ? html`<${ChampionsSection} matches=${matches} data=${data} recommendations=${result.recommendations} />` : null}
     ${section === 'style' ? html`<${StyleSection} matches=${matches} data=${data} totalChampions=${data.champions.length} />` : null}
+    ${section === 'records' ? html`<${RecordsCard} matches=${inMode} all=${result.matches} data=${data}
+      accounts=${result.combined ? result.accounts : null} state=${open.records} onState=${(records) => setOpen({ records })} onSearch=${searchLatest} />` : null}
     ${section === 'overview' ? html`<div class="report-head">
       <div class="kpi"><strong>${total.games}</strong><span>${lastN ? `der letzten ${lastN} von ${available} Spielen ausgewertet` : 'Matches ausgewertet'}${remakes > 0 ? ` (${remakes} Remakes ohne Wertung)` : ''}</span></div>
       <div class="kpi"><strong class=${total.games ? winRateTone(total.wins / total.games) : ''}>${total.games ? percent(total.wins / total.games) : '–'}</strong><span>${total.wins} S / ${total.games - total.wins} N</span></div>
@@ -652,7 +687,7 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
             `${(c.kills / c.games).toFixed(1)} / ${(c.deaths / c.games).toFixed(1)} / ${(c.assists / c.games).toFixed(1)}`,
             c.seconds ? (c.cs / (c.seconds / 60)).toFixed(1) : '–',
           ]} />`}
-        ${stats.champions.length > TOP_CHAMPS ? html`<${MoreToggle} open=${champsOpen} total=${stats.champions.length} top=${TOP_CHAMPS} onToggle=${() => setChampsOpen(!champsOpen)} />` : null}
+        ${stats.champions.length > TOP_CHAMPS ? html`<${MoreToggle} open=${champsOpen} total=${stats.champions.length} top=${TOP_CHAMPS} onToggle=${() => setOpen({ champs: !champsOpen })} />` : null}
       <//>
       <${Card} title="Letzte Matches" aside=${html`<span class="muted">${hiddenMatches > 0 ? `${matchRows.length} von ${matches.length}` : matches.length} angezeigt</span>`}>
         <div class="match-list">${matchRows}</div>
@@ -717,12 +752,25 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
 
 /** Eine Zeile der Match-Liste; ein Klick auf die Zeile (außer auf Symbole) oder den Pfeil klappt alle Teilnehmer auf. */
 function MatchRow({ match: m, data, account, onSearch }) {
-  const [open, setOpen] = useState(false);
+  // Reiter des aufgeklappten Matches; `undefined` = zugeklappt. Frisch aufgeklappt beginnt es mit der Übersicht.
+  const tab = useStore((s) => s.views['summoner-open']?.tabs[m.id]);
+  const open = Boolean(tab);
+  const setTab = (next) => {
+    const views = store.get().views;
+    const state = views['summoner-open'] || OPEN_DEFAULTS;
+    const tabs = { ...state.tabs };
+    if (next) {
+      tabs[m.id] = next;
+    } else {
+      delete tabs[m.id];
+    }
+    store.set({ views: { ...views, 'summoner-open': { ...state, tabs } } });
+  };
   const outcome = m.remake ? 'remake' : m.win ? 'win' : 'loss';
   const champion = data.championByKey.get(m.championKey);
   const toggle = (e) => {
     if (!e.target.closest('button:not(.match-toggle), a')) {
-      setOpen(!open);
+      setTab(open ? null : 'overview');
     }
   };
   return html`<div class=${`match-entry${open ? ' open' : ''}`}>
@@ -736,91 +784,6 @@ function MatchRow({ match: m, data, account, onSearch }) {
       <button type="button" class="match-toggle" aria-expanded=${open} aria-label=${open ? 'Teilnehmer ausblenden' : 'Alle Teilnehmer anzeigen'}
         title=${open ? 'Teilnehmer ausblenden' : 'Alle Teilnehmer anzeigen'}><${Icon} name="chevron" size=${16} /></button>
     </div>
-    ${open ? html`<${MatchDetail} id=${m.matchId || m.id} data=${data} onSearch=${onSearch} />` : null}
-  </div>`;
-}
-
-const OBJECTIVES = [
-  ['tower', 'Türme'], ['inhibitor', 'Inhibitoren'], ['horde', 'Grubs'], ['riftHerald', 'Herold'], ['dragon', 'Drachen'],
-  ['baron', 'Baron'], ['atakhan', 'Atakhan'],
-];
-const shortNumber = (value) => (value >= 1000 ? `${(value / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 })}k` : String(value));
-
-/**
- * Alle Teilnehmer eines Matches wie bei op.gg: beide Teams (Arena: Duos nach Platzierung) mit KDA, Schaden, CS, Gold,
- * Sicht, Runen, Spells und Items. Daten aus dem Cache, fehlt das Match dort, lädt das Backend es einmal nach. Ein Klick
- * auf einen Namen fragt dessen aktuelle Riot-ID ab und öffnet sein Profil.
- */
-function MatchDetail({ id, data, onSearch }) {
-  const { data: match, error, loading } = useFetch(`/api/summoner/match/${encodeURIComponent(id)}`);
-  const [opening, setOpening] = useState(null);
-  const [openError, setOpenError] = useState(null);
-  const advancedTips = useAdvancedTips(); // Tooltip am Namen nur bei „Show Advanced Tooltips“ (Nutzerwunsch)
-  if (loading && !match) {
-    return html`<div class="match-detail"><${Spinner} /></div>`;
-  }
-  if (error || !match) {
-    return html`<div class="match-detail"><p class="muted">${error?.message || 'Teilnehmer nicht verfügbar.'}</p></div>`;
-  }
-  const players = match.teams.flatMap((t) => t.players);
-  const maxDamage = Math.max(1, ...players.map((p) => p.damage));
-  const minutes = Math.max(1, match.durationSec / 60);
-  const openProfile = async (p) => {
-    setOpening(p.slot);
-    setOpenError(null);
-    try {
-      const r = await api.get(`/api/summoner/match/${encodeURIComponent(id)}/player/${p.slot}`);
-      onSearch(r.riotId, r.platform, OTHER_PLAYER_COUNT, 'player');
-    } catch (e) {
-      // Abgebrochen (409): kein Fehlertext, der Nutzer hat es selbst beendet.
-      if (e.status !== 409) {
-        setOpenError(e.message);
-      }
-    } finally {
-      setOpening(null);
-    }
-  };
-  return html`<div class="match-detail">
-    ${openError ? html`<p class="bad small">${openError}</p>` : null}
-    ${match.teams.map((team, index) => {
-      const objectives = OBJECTIVES.filter(([key]) => team.objectives[key] > 0).map(([key, label]) => `${label} ${team.objectives[key]}`);
-      const title = match.arena ? `Platz ${team.placement || '–'}` : `${team.side === 'blue' ? 'Blaues' : team.side === 'red' ? 'Rotes' : ''} Team`;
-      return html`<div key=${index} class=${`match-team ${team.win ? 'win' : 'loss'}`}>
-        <div class="match-team-head">
-          <strong>${team.win ? 'Sieg' : 'Niederlage'}</strong><span class="muted">${title}</span>
-          <span class="muted">${team.kills} Kills · ${shortNumber(team.gold)} Gold${objectives.length ? ` · ${objectives.join(' · ')}` : ''}</span>
-          ${team.bans.length ? html`<span class="match-bans" data-tip="Bans"><${Icon} name="x" size=${12} />${team.bans.map((key) => {
-            const c = data.championByKey.get(key);
-            return c ? html`<${Img} key=${key} src=${c.icon} size=${20} cls="round" tip=${c.name} />` : null;
-          })}</span>` : null}
-        </div>
-        <table class="data match-players">
-          <thead><tr><th>Champion</th><th>Spieler</th><th>KDA</th><th>Schaden</th><th>CS</th><th>Gold</th><th>Sicht</th><th>Items</th></tr></thead>
-          <tbody>${team.players.map((p) => {
-            const c = data.championByKey.get(p.championKey);
-            return html`<tr key=${p.slot} class=${p.self ? 'self' : ''}>
-              <td><span class="match-player-champ">
-                <span class="match-champ-icon">${c ? html`<${Img} src=${c.icon} size=${32} cls="round" tip=${c.name} />` : p.championName}<small>${p.level}</small></span>
-                <span class="match-player-loadout"><${SpellIcons} data=${data} keys=${p.spells} size=${15} /><${RuneIcons} data=${data} ids=${p.runes} size=${15} /></span>
-              </span></td>
-              <td class="match-player-name">${p.bot ? html`<span class="muted">KI-Spieler</span>`
-                : p.self ? html`<strong>${p.name}</strong>`
-                : html`<button type="button" class="mate-link" disabled=${opening !== null} onClick=${() => openProfile(p)}
-                    data-tip=${advancedTips ? `Profil dieses Spielers abfragen (letzte ${OTHER_PLAYER_COUNT} Matches)` : undefined}>${p.name || 'Unbekannt'}<span class="muted">#${p.tag}</span>${opening === p.slot ? html` <${Spinner} />` : null}</button>`}
-                ${p.own && !p.self ? html` <${Tag} kind="soft">Mein Konto<//>` : null}</td>
-              <td class="nowrap"><strong>${p.kills} / ${p.deaths} / ${p.assists}</strong>
-                <small class="muted">${kda(p.kills, p.deaths, p.assists)}${p.kp !== null ? ` · ${percent(p.kp, 0)} KP` : ''}</small></td>
-              <td><span class="match-damage" data-tip=${`${number(p.damage)} Schaden an Champions · ${number(p.taken)} erlitten`}>
-                <small>${number(p.damage)}</small><span class="match-damage-bar"><span style=${{ width: `${(p.damage / maxDamage) * 100}%` }}></span></span></span></td>
-              <td class="nowrap">${p.cs}<small class="muted">${(p.cs / minutes).toFixed(1)}/Min</small></td>
-              <td>${shortNumber(p.gold)}</td>
-              <td class="nowrap" data-tip=${`Wards gesetzt ${p.wardsPlaced} · zerstört ${p.wardsKilled} · Control Wards ${p.controlWards}`}>${p.vision}
-                <small class="muted">${p.wardsPlaced} / ${p.wardsKilled}</small></td>
-              <td><${ItemIcons} data=${data} ids=${p.items} size=${22} /></td>
-            </tr>`;
-          })}</tbody>
-        </table>
-      </div>`;
-    })}
+    ${open ? html`<${MatchDetail} id=${m.matchId || m.id} data=${data} onSearch=${onSearch} tab=${tab} onTab=${setTab} />` : null}
   </div>`;
 }

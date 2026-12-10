@@ -8,6 +8,7 @@ import com.leaguetool.data.GameData;
 import com.leaguetool.data.lolalytics.LolalyticsClient;
 import com.leaguetool.data.lolalytics.LolalyticsFullTierList;
 import com.leaguetool.data.lolalytics.LolalyticsPeriod;
+import com.leaguetool.data.lolalytics.LolalyticsSegment;
 import com.leaguetool.data.riot.LeagueEntry;
 import com.leaguetool.data.riot.Platform;
 import com.leaguetool.data.riot.RiotAccount;
@@ -20,7 +21,9 @@ import com.leaguetool.summoner.HistoryStore;
 import com.leaguetool.summoner.Mastery;
 import com.leaguetool.summoner.MatchOverview;
 import com.leaguetool.summoner.MatchParticipants;
+import com.leaguetool.summoner.MatchRating;
 import com.leaguetool.summoner.MatchRow;
+import com.leaguetool.summoner.MatchTimeline;
 import com.leaguetool.summoner.OwnAccounts;
 import com.leaguetool.summoner.OwnMatchups;
 import com.leaguetool.summoner.RankedEntry;
@@ -59,7 +62,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *   <li>{@code GET summoner/live/<n>/champion}: Winrate des Spielers {@code n} mit seinem Champion in den letzten
  *       {@value ChampionStats#RECENT_MATCHES} Ranked-Spielen, nur auf Knopfdruck (bis zu 21 Aufrufe)</li>
  *   <li>{@code GET summoner/match/<matchId>}: alle Teilnehmer eines Matches (beim Aufklappen); aus dem Cache, sonst ein
- *       match-v5-Aufruf</li>
+ *       match-v5-Aufruf. Ein Stand ohne erweiterte Werte wird dabei neu geladen, wenn das ohne Warten möglich ist.</li>
+ *   <li>{@code GET summoner/match/<matchId>/timeline}: Verlauf des Matches, nur beim Öffnen des Reiters; aus dem Cache,
+ *       sonst ein match-v5-Aufruf</li>
  *   <li>{@code GET summoner/match/<matchId>/player/<n>}: aktuelle Riot-ID des Teilnehmers {@code n} (account-v1), nur
  *       auf Klick, damit die Oberfläche sein Profil abfragen kann</li>
  * </ul>
@@ -107,11 +112,11 @@ final class SummonerEndpoint {
         }
         // Alle eigenen Konten zusammen: Matches aus dem Cache auch ohne Key, Ränge und Meisterschaft nur mit Key.
         if ("GET".equals(method) && "combined".equals(sub)) {
-            return combined(StatsEndpoint.statTier(params.get("laTier")));
+            return combined(StatsEndpoint.segment(params.get("laTier"), params.get("laRegion")));
         }
         // Teilnehmer eines Matches: aus dem Cache auch ohne Key, nachladen und Profil öffnen nur mit Key.
         if ("GET".equals(method) && "match".equals(sub)) {
-            return cancellations.run(cancel -> match(path));
+            return cancellations.run(cancel -> match(path, cancel));
         }
         // Abbrechen des Ladens neuer Matches: ohne Körper und ohne Key-Prüfung.
         if ("POST".equals(method) && "cancel".equals(sub)) {
@@ -127,8 +132,8 @@ final class SummonerEndpoint {
             case "GET " -> {
                 int count = (int) Input.doubleParam(params, "count", 50);
                 int limited = Math.max(1, Math.min(SummonerLookup.MAX_MATCHES, count));
-                String laTier = StatsEndpoint.statTier(params.get("laTier"));
-                yield cancellations.run(cancel -> lookup(params, limited, laTier, cancel));
+                LolalyticsSegment segment = StatsEndpoint.segment(params.get("laTier"), params.get("laRegion"));
+                yield cancellations.run(cancel -> lookup(params, limited, segment, cancel));
             }
             case "POST own" -> setOwn(request);
             case "GET live" -> cancellations.run(cancel -> path.size() > 2 ? liveChampion(path) : live(params));
@@ -138,11 +143,15 @@ final class SummonerEndpoint {
 
     /** 412, wenn die Riot-API nicht eingerichtet ist. */
     void requireRiotConfigured() {
-        if (ctx.settings().riotApiKey().isEmpty() || ctx.riotApi().isEmpty()) {
+        if (!riotConfigured()) {
             throw new ApiException(412, "Für diese Funktion in den Optionen die Riot-API aktivieren und einen "
                     + "API-Key eintragen (oder die Umgebungsvariable " + AppSettings.ENV_RIOT_KEY
                     + " setzen). Kostenlose Dev-Keys gibt es unter developer.riotgames.com.");
         }
+    }
+
+    private boolean riotConfigured() {
+        return ctx.settings().riotApiKey().isPresent() && ctx.riotApi().isPresent();
     }
 
     // ------------------------------------------------------------------ Profil
@@ -167,7 +176,7 @@ final class SummonerEndpoint {
                                     String riotNote, boolean own, Recommendations recommendations) {
     }
 
-    private Object lookup(Map<String, String> params, int count, String laTier, AtomicBoolean cancel) throws IOException {
+    private Object lookup(Map<String, String> params, int count, LolalyticsSegment segment, AtomicBoolean cancel) throws IOException {
         Platform platform = platform(params.get("platform"));
         // waitSeconds > 0: Riots Rate-Limit hält die Downloads gerade so lange auf (Anzeige in Gelb).
         SummonerLookup.Progress progress = (done, total, cached, waitSeconds) -> ctx.publish("summoner-progress",
@@ -193,11 +202,11 @@ final class SummonerEndpoint {
             }
         }
         SummonerLookup.Data data = result.data();
-        return new ProfileResponse(data, recommendations(data.matches(), data.mastery(), otherRows, laTier), own);
+        return new ProfileResponse(data, recommendations(data.matches(), data.mastery(), otherRows, segment), own);
     }
 
     private Recommendations recommendations(List<MatchRow> rows, List<Mastery> masteries, List<MatchRow> otherRows,
-                                                String laTier) {
+                                                LolalyticsSegment segment) {
         GameData data = ctx.awaitData();
         Map<Integer, List<String>> tags = new HashMap<>();
         for (Champion c : data.champions()) {
@@ -211,10 +220,10 @@ final class SummonerEndpoint {
             for (Role role : Role.values()) {
                 try {
                     // Nur Cache, auch veraltet: Empfehlungen lösen nie einen Lolalytics-Abruf aus.
-                    LolalyticsFullTierList list = client.get().fullTierList(laTier, LolalyticsClient.lane(role),
+                    LolalyticsFullTierList list = client.get().fullTierList(segment, LolalyticsClient.lane(role),
                             LolalyticsPeriod.LAST_30_DAYS, LolalyticsClient.Read.CACHED_ANY);
                     if (list == null) {
-                        list = client.get().fullTierList(laTier, LolalyticsClient.lane(role), LolalyticsPeriod.CURRENT_PATCH,
+                        list = client.get().fullTierList(segment, LolalyticsClient.lane(role), LolalyticsPeriod.CURRENT_PATCH,
                                 LolalyticsClient.Read.CACHED_ANY);
                     }
                     if (list != null) {
@@ -236,7 +245,7 @@ final class SummonerEndpoint {
      * Riot-API eingerichtet, kommen je Konto Ränge (league-v4) und Meisterschaft (champion-mastery-v4) dazu, also
      * höchstens zwei Aufrufe je Konto; schlägt das fehl, bleibt die Übersicht ohne sie.
      */
-    private Object combined(String laTier) {
+    private Object combined(LolalyticsSegment segment) {
         List<AppSettings.OwnAccount> accounts = ctx.settings().ownAccounts();
         if (accounts.isEmpty()) {
             throw new ApiException(400, "Noch keine eigenen Konten festgelegt. Ein Konto abfragen und „Als mein Konto festlegen“ wählen.");
@@ -276,7 +285,7 @@ final class SummonerEndpoint {
         SummonerLookup.Data data = new SummonerLookup.Data("Alle meine Konten", "", "", 0, null, ranked, mastery,
                 overview.matches(), overview.mates(), MatchOverview.MIN_SHARED_GAMES, false, false, 0);
         return new CombinedResponse(data, true, accountRows, riotNote, false,
-                recommendations(overview.matches(), mastery, List.of(), laTier));
+                recommendations(overview.matches(), mastery, List.of(), segment));
     }
 
     // ------------------------------------------------------------------ Eigenes Konto
@@ -345,18 +354,26 @@ final class SummonerEndpoint {
 
     /**
      * {@code match/<id>}: alle Teilnehmer, aus dem Cache oder mit einem match-v5-Aufruf (dann gespeichert);
-     * {@code match/<id>/player/<n>}: aktuelle Riot-ID des Teilnehmers (account-v1). Vor jedem Abruf muss die Riot-API
-     * eingerichtet sein.
+     * {@code match/<id>/player/<n>}: aktuelle Riot-ID des Teilnehmers (account-v1);
+     * {@code match/<id>/timeline}: Verlauf ({@link #timeline}). Vor jedem Abruf muss die Riot-API eingerichtet sein.
      */
-    private Object match(List<String> path) throws IOException {
+    private Object match(List<String> path, AtomicBoolean cancel) throws IOException {
         String id = path.size() > 2 ? path.get(2) : "";
         if (!MatchParticipants.isMatchId(id)) {
             throw new ApiException(400, "Ungültige Match-ID");
         }
         Platform platform = platform(id.substring(0, id.indexOf('_')));
+        String action = path.size() > 3 ? path.get(3) : "";
+        if ("timeline".equals(action)) {
+            return timelineResponse(id, timeline(id, platform));
+        }
         Optional<JsonNode> stored = MatchParticipants.read(ctx.cache(), id);
         if (stored.isPresent()) {
             ctx.cache().touch(FileCache.GLOBAL, MatchParticipants.cacheKey(id));
+            // Nur beim Aufklappen, nicht beim Name-Klick.
+            if (!"player".equals(action) && !MatchParticipants.isDetailed(stored.get())) {
+                stored = Optional.of(upgrade(id, platform, stored.get(), cancel));
+            }
         }
         try {
             if (stored.isEmpty()) {
@@ -393,6 +410,68 @@ final class SummonerEndpoint {
             throw e;
         }
         return MatchParticipants.view(id, stored.get(), viewed, OwnAccounts.puuids(ctx.settings().ownAccounts()));
+    }
+
+    /**
+     * Lädt ein ohne erweiterte Werte gespeichertes Match neu. Geht das nicht (Riot nicht eingerichtet, Rate-Limit,
+     * offline, Riot kennt es nicht mehr oder meldet einen Fehler), bleibt es ohne Meldung beim alten Stand.
+     */
+    private JsonNode upgrade(String id, Platform platform, JsonNode old, AtomicBoolean cancel) throws IOException {
+        if (!riotConfigured()) {
+            return old;
+        }
+        RiotApiClient api = ctx.riotClient(platform);
+        if (api.nanosUntilAvailable(1) >= SummonerLookup.RATE_LIMIT_NOTICE_SECONDS * 1_000_000_000L) {
+            return old;
+        }
+        try {
+            JsonNode info = api.match(id).path("info");
+            if (info.path("participants").isEmpty()) {
+                return old;
+            }
+            MatchParticipants.tryStore(ctx.cache(), id, info);
+            return MatchParticipants.compact(info);
+        } catch (IOException e) {
+            if (cancel.get()) {
+                throw e;
+            }
+            return old;
+        }
+    }
+
+    /** Antwort von {@code match/<id>/timeline}: der Verlauf und dazu die Wertung je Spieler und Messpunkt. */
+    record TimelineResponse(String id, List<Integer> times, List<MatchTimeline.Player> players,
+                            List<MatchTimeline.Event> events, Map<Integer, List<Double>> scores) {
+    }
+
+    /** Die Wertung braucht die gespeicherten Teilnehmer (beim Aufklappen geladen), sonst bleibt sie leer. */
+    private TimelineResponse timelineResponse(String id, MatchTimeline.View timeline) {
+        Map<Integer, List<Double>> scores = MatchParticipants.read(ctx.cache(), id)
+                .map(stored -> MatchRating.curve(MatchParticipants.view(id, stored, Set.of(), Set.of()), timeline))
+                .orElse(Map.of());
+        return new TimelineResponse(id, timeline.times(), timeline.players(), timeline.events(), scores);
+    }
+
+    /** Verlauf eines Matches: aus dem Cache (auch ohne Key), sonst ein match-v5-Aufruf. */
+    private MatchTimeline.View timeline(String id, Platform platform) throws IOException {
+        Optional<MatchTimeline.View> stored = MatchTimeline.read(ctx.cache(), id);
+        if (stored.isPresent()) {
+            ctx.cache().touch(FileCache.GLOBAL, MatchTimeline.cacheKey(id));
+            return stored.get();
+        }
+        requireRiotConfigured();
+        String missing = "Riot hat für dieses Match keine Timeline.";
+        try {
+            MatchTimeline.View view = MatchTimeline.compact(id, ctx.riotClient(platform).matchTimeline(id))
+                    .orElseThrow(() -> new ApiException(404, missing));
+            MatchTimeline.tryStore(ctx.cache(), view);
+            return view;
+        } catch (RiotApiException e) {
+            if (e.isNotFound()) {
+                throw new ApiException(404, missing);
+            }
+            throw e;
+        }
     }
 
     /**

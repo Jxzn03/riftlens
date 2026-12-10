@@ -1,13 +1,15 @@
 # RiftLens – Speicherplatz und Cache-Grenzen
 
 Kein Cache wächst unbegrenzt. Beim Programmstart (und nach jeder Summoner-Abfrage) räumt RiftLens im Hintergrund auf:
-Es bleiben die zuletzt geschriebenen bzw. zuletzt benutzten Einträge, ältere werden gelöscht und bei Bedarf neu geladen.
+Es bleiben die zuletzt geschriebenen bzw. zuletzt benutzten Einträge, ältere werden gelöscht und bei Bedarf neu geladen. Beim Start fallen auch Lolalytics-Einträge aus einem früheren
+Format weg; zum Aufräumen wird nichts abgerufen.
 Speicherorte: [`konfiguration.md`](konfiguration.md).
 
 | Ordner unter `~/.leaguetool/` | Grenze |
 |---|---|
 | `cache/<patch>/…` | aktueller Patch, neuere und ein älterer als Rückfall ohne Netz |
-| `cache/_global/riot/participants/` | 5000 Matches oder 15 MB (je Match rund 2 KB, auf der Platte 4 KB); zuletzt aufgeklappte bleiben zuerst |
+| `cache/_global/riot/participants/` | 5000 Matches oder 15 MB (je Match rund 3,5 KB, auf der Platte meist 4 KB); zuletzt aufgeklappte bleiben zuerst |
+| `cache/_global/riot/timeline/` | 500 Matches oder 10 MB (je Match rund 10 KB), nur geöffnete Zeitverläufe; zuletzt geöffnete bleiben zuerst |
 | `cache/_global/riot/history/` | 40 Spieler oder 40 MB, je Spieler höchstens 1200 Matches; zuletzt abgefragte bleiben zuerst, eigene Konten und Summoner-Favoriten immer |
 | `cache/_global/riot/ids.json` | eine Datei, höchstens 300 Riot-IDs mit PUUID (für die Anzeige aus dem Cache im Rate-Limit); älteste fallen zuerst heraus |
 | `cache/_global/riot/match/` | 2000 Dateien oder 20 MB (früherer Cache, wird nicht mehr beschrieben) |
@@ -19,5 +21,5 @@ Speicherorte: [`konfiguration.md`](konfiguration.md).
 Die übrigen Dateien (Einstellungen, Patch-Liste, Abgleichsstände) haben eine feste Größe und werden nur überschrieben;
 Draft-Archiv und Fearless-Serien begrenzt ihre Einstellung in den Optionen.
 
-**Beispiel:** Ein Spieler mit 1000 abgefragten Matches belegt etwa 0,3 MB Historie und rund 2 MB Teilnehmer
-(auf der Platte etwa 4 MB, weil Windows je Datei mindestens 4 KB belegt).
+**Beispiel:** Ein Spieler mit 1000 abgefragten Matches belegt etwa 0,3 MB Historie und rund 3,5 MB Teilnehmer
+(auf der Platte etwas mehr als 4 MB, weil Windows je Datei mindestens 4 KB belegt).

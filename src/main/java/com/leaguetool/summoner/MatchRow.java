@@ -32,18 +32,19 @@ public record MatchRow(String id, int queueId, String mode, boolean remake, int 
 
     /**
      * Werte für Champions-Tabelle und Spielstil (wie op.gg): Seite, Kill-Beteiligung, Schaden und Anteil, Sicht, Gold,
-     * Mehrfachkills, Lane-Vorsprung und der Champion des Lane-Gegners. Fehlende Riot-Felder bleiben {@code null}.
+     * Mehrfachkills, Lane-Vorsprung, der Champion des Lane-Gegners und die Casts je Taste. Fehlende Riot-Felder bleiben {@code null}.
      */
     record Details(String side, Double kp, long damage, Double damageShare, long damageTaken, long gold, int vision,
                    int wardsPlaced, int wardsKilled, int controlWards, List<Integer> multi, Integer soloKills,
                    Boolean laneLead, Opponent opponent,
-                   @JsonIgnore List<Integer> enemies) {
-        /** Ohne die Gegner-Champions (Einträge, die vor deren Speicherung entstanden sind). */
+                   @JsonIgnore List<Integer> enemies,
+                   @JsonInclude(JsonInclude.Include.NON_NULL) List<Integer> casts) {
+        /** Ohne Gegner-Champions und Casts (Einträge, die vor deren Speicherung entstanden sind). */
         Details(String side, Double kp, long damage, Double damageShare, long damageTaken, long gold, int vision,
                 int wardsPlaced, int wardsKilled, int controlWards, List<Integer> multi, Integer soloKills,
                 Boolean laneLead, Opponent opponent) {
             this(side, kp, damage, damageShare, damageTaken, gold, vision, wardsPlaced, wardsKilled, controlWards, multi,
-                    soloKills, laneLead, opponent, null);
+                    soloKills, laneLead, opponent, null, null);
         }
     }
 
@@ -136,7 +137,20 @@ public record MatchRow(String id, int queueId, String mode, boolean remake, int 
                 soloKills, laneLead,
                 opponent.isObject() ? new Opponent(opponent.path("championId").asInt(),
                         opponent.path("championName").asText("")) : null,
-                enemies(info.path("e")));
+                enemies(info.path("e")), casts(p));
+    }
+
+    /** Eingesetzte Fähigkeiten in der Reihenfolge Q, W, E, R oder {@code null}, wenn der Eintrag sie nicht kennt. */
+    private static List<Integer> casts(JsonNode p) {
+        List<Integer> out = new ArrayList<>();
+        for (int slot = 1; slot <= 4; slot++) {
+            JsonNode casts = p.path("spell" + slot + "Casts");
+            if (!casts.isNumber()) {
+                return null;
+            }
+            out.add(casts.asInt());
+        }
+        return out;
     }
 
     /** Champions des gegnerischen Teams (Feld {@code e}) oder {@code null}, wenn der Eintrag sie nicht kennt. */

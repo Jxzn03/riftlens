@@ -8,7 +8,7 @@ import {
   roleLabel, 
 } from './core.js';
 import {
-  Img, Card, Button, Select, SearchInput, Switch, Tag, DataGrid, VirtualTable, MasterDetail, Empty, Icon, RuneIcons,
+  Img, Card, Button, Select, SearchInput, Switch, Tag, DataGrid, VirtualTable, MasterDetail, Empty, Icon, RuneIcons, ShardIcons,
   PickerDialog,
 } from './ui.js';
 import { addToBuild, removeFromBuild, moveInBuild, MAX_BUILD, runePageRunes, useBuildItems, canAddToBuild, setBuildMode, isBoots, isJunglePet, isSupportItem, supportLocked, upgradedBootsLocked, JACK_RUNE, jackText, modeForRole, roleForMode, useBuildTotals, useBuildChampion } from './build.js';
@@ -367,6 +367,7 @@ function BuildPanel({ data, selected, drag, setDrag }) {
       Jack of All Trades: <strong>${jackText(all.length ? totals : null)}</strong></p>` : null}
     <div class="build-runes">
       ${runes.length ? html`<${RuneIcons} data=${data} ids=${runes} size=${26} />` : html`<span class="muted small">Keine Runenseite</span>`}
+      <${ShardIcons} data=${data} ids=${runePage.shards} />
       <${Button} kind="ghost" onClick=${() => go('runes', 'page')}>${runes.length ? 'Runen bearbeiten' : 'Runen wählen'}<//>
     </div>
     ${all.length && totals ? html`<div class="stat-chips">${totals.stats.map((s) => html`<span class="stat-chip" key=${s.label}><strong>${s.value}</strong> ${s.label}</span>`)}</div>

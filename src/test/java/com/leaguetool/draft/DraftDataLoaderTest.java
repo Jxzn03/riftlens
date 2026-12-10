@@ -4,6 +4,7 @@ import com.leaguetool.cache.FileCache;
 import com.leaguetool.data.lolalytics.LolalyticsClient;
 import com.leaguetool.data.lolalytics.LolalyticsPages;
 import com.leaguetool.data.lolalytics.LolalyticsPeriod;
+import com.leaguetool.data.lolalytics.LolalyticsSegment;
 import com.leaguetool.draft.DraftDataset.Pick;
 import com.leaguetool.draft.RolePredictor.Slot;
 import com.leaguetool.model.Role;
@@ -61,7 +62,7 @@ class DraftDataLoaderTest {
     }
 
     private DraftDataLoader.Request request(List<Slot> ally, List<Slot> enemy) {
-        return new DraftDataLoader.Request(ally, enemy, TIER, LolalyticsPeriod.LAST_30_DAYS, false, false);
+        return new DraftDataLoader.Request(ally, enemy, LolalyticsSegment.global(TIER), LolalyticsPeriod.LAST_30_DAYS, false, false);
     }
 
     private DraftDataLoader.Loaded load(DraftDataLoader loader, List<Slot> ally, List<Slot> enemy) throws IOException {
@@ -154,7 +155,7 @@ class DraftDataLoaderTest {
 
     private DraftDataLoader.Loaded loadQuick(DraftDataLoader loader, List<Slot> ally, List<Slot> enemy, List<int[]> steps)
             throws IOException {
-        return loader.load(client, new DraftDataLoader.Request(ally, enemy, TIER, LolalyticsPeriod.LAST_30_DAYS, false, true),
+        return loader.load(client, new DraftDataLoader.Request(ally, enemy, LolalyticsSegment.global(TIER), LolalyticsPeriod.LAST_30_DAYS, false, true),
                 key -> "Champ" + key, (done, total) -> steps.add(new int[] {done, total}), () -> false);
     }
 
@@ -275,7 +276,7 @@ class DraftDataLoaderTest {
     @Test
     void currentPatchTierListIsNeverServedOutdated() throws IOException {
         respondPatchLists(51);
-        DraftDataLoader.Request patch = new DraftDataLoader.Request(List.of(), List.of(), TIER, LolalyticsPeriod.CURRENT_PATCH, false, false);
+        DraftDataLoader.Request patch = new DraftDataLoader.Request(List.of(), List.of(), LolalyticsSegment.global(TIER), LolalyticsPeriod.CURRENT_PATCH, false, false);
         DraftDataLoader loader = new DraftDataLoader();
         loader.load(client, patch, key -> "Champ", (done, total) -> { }, () -> false);
         for (Role role : Role.values()) {

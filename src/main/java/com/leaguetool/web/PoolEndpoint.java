@@ -7,6 +7,7 @@ import com.leaguetool.data.lolalytics.LolalyticsClient;
 import com.leaguetool.data.lolalytics.LolalyticsFullTierList;
 import com.leaguetool.stats.lolalytics.LolalyticsMinGames;
 import com.leaguetool.data.lolalytics.LolalyticsPeriod;
+import com.leaguetool.data.lolalytics.LolalyticsSegment;
 import com.leaguetool.draft.DraftAnalyzer;
 import com.leaguetool.draft.PoolAnalysis;
 import com.leaguetool.model.Role;
@@ -37,7 +38,7 @@ final class PoolEndpoint {
         this.ctx = ctx;
     }
 
-    Object handle(LolalyticsClient client, JsonNode body, String tier) throws IOException {
+    Object handle(LolalyticsClient client, JsonNode body, LolalyticsSegment segment) throws IOException {
         GameData data = ctx.awaitData();
         String roleText = body.path("role").asText("");
         if (roleText.isEmpty()) {
@@ -59,7 +60,7 @@ final class PoolEndpoint {
         int topX = Math.max(1, Math.min(MAX_TOP_X, body.path("topX").asInt(1)));
 
         String lane = LolalyticsClient.lane(role);
-        LolalyticsFullTierList tierList = client.fullTierList(tier, lane, LolalyticsPeriod.LAST_30_DAYS, LolalyticsClient.Read.STALE_THEN_REFRESH);
+        LolalyticsFullTierList tierList = client.fullTierList(segment, lane, LolalyticsPeriod.LAST_30_DAYS, LolalyticsClient.Read.STALE_THEN_REFRESH);
         List<PoolAnalysis.Opponent> opponents = new ArrayList<>();
         tierList.rows().forEach((champion, row) -> {
             if (lane.equals(row.lane()) && row.pickRate() >= DraftAnalyzer.COMMON_MIN_PICK_RATE
@@ -90,7 +91,7 @@ final class PoolEndpoint {
                 continue;
             }
             try {
-                LolalyticsBuild build = client.build(slug, tier, lane, LolalyticsPeriod.LAST_30_DAYS, LolalyticsClient.Read.STALE_THEN_REFRESH);
+                LolalyticsBuild build = client.build(slug, segment, lane, LolalyticsPeriod.LAST_30_DAYS, LolalyticsClient.Read.STALE_THEN_REFRESH);
                 int minGames = LolalyticsMinGames.rankings(build.games());
                 members.add(new PoolAnalysis.Member(champion, build.winRate(), build.games(), minGames, build.matchups()));
             } catch (InterruptedIOException e) {

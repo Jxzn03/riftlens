@@ -14,7 +14,6 @@ import com.leaguetool.stats.lolalytics.LolalyticsReport;
 import com.leaguetool.stats.lolalytics.LolalyticsRunePages;
 import com.leaguetool.model.AbilitySlot;
 import com.leaguetool.model.Role;
-import com.leaguetool.model.StatShard;
 import com.leaguetool.stats.RankingBox;
 import com.leaguetool.stats.RunePageKey;
 import com.leaguetool.stats.StatLine;
@@ -61,17 +60,8 @@ final class StatsDto {
         return order.stream().map(AbilitySlot::label).toList();
     }
 
-    /** Kurznamen der Shards für die Runenseiten der Match-Statistik; die übrigen behalten ihren Namen. */
-    private static final Map<Integer, String> SHARD_LABELS = Map.of(5008, "Adaptive", 5001, "HP-Scaling",
-            5013, "Tenacity", 5011, "HP-Flat");
-
-    static String shardLabel(int id) {
-        return SHARD_LABELS.getOrDefault(id, StatShard.nameOf(id));
-    }
-
     private static Map<String, Object> runePage(RunePageKey key, LolalyticsRunePages.Estimate estimate) {
-        Map<String, Object> m = obj("primary", key.primaryPerks(), "sub", key.subPerks(), "shardIds", key.shards(),
-                "shards", key.shards().stream().map(StatsDto::shardLabel).collect(Collectors.joining(" / ")));
+        Map<String, Object> m = obj("primary", key.primaryPerks(), "sub", key.subPerks(), "shardIds", key.shards());
         m.put("estimated", estimate.estimated());
         m.put("runeStats", estimate.runes().stream()
                 .map(s -> obj("id", s.id(), "winRate", s.winRate(), "games", s.games())).toList());

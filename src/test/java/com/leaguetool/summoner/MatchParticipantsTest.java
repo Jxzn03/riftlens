@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -16,6 +17,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MatchParticipantsTest {
@@ -98,6 +100,104 @@ class MatchParticipantsTest {
         assertEquals(0.5, self.kp());
         assertFalse(Json.MAPPER.writeValueAsString(view).contains("\"puuid\""), "PUUIDs bleiben im Backend");
         assertFalse(Json.MAPPER.writeValueAsString(view).contains("\"p6\""));
+    }
+
+    @Test
+    void viewCarriesAdvancedValues() {
+        ObjectNode info = riftInfo();
+        ObjectNode p = (ObjectNode) info.path("participants").get(0);
+        p.put("physicalDamageDealtToChampions", 100).put("magicDamageDealtToChampions", 200)
+                .put("trueDamageDealtToChampions", 30).put("damageDealtToObjectives", 4000).put("damageDealtToTurrets", 2000)
+                .put("turretTakedowns", 3).put("damageSelfMitigated", 5000).put("totalHealsOnTeammates", 600)
+                .put("totalDamageShieldedOnTeammates", 700).put("timeCCingOthers", 25).put("totalTimeSpentDead", 90)
+                .put("largestMultiKill", 2).put("firstBloodKill", true).put("gameEndedInEarlySurrender", true)
+                .put("spell1Casts", 11).put("spell2Casts", 12).put("spell3Casts", 13).put("summoner1Casts", 2)
+                .put("summoner2Casts", 0).put("onMyWayPings", 5).put("basicPings", 0).put("enemyMissingPings", 1);
+        ((ObjectNode) p.path("challenges")).put("teamDamagePercentage", 0.31).put("laneMinionsFirst10Minutes", 61)
+                .put("jungleCsBefore10Minutes", 4.6).put("maxCsAdvantageOnLaneOpponent", 23.0).put("turretPlatesTaken", 4)
+                .put("soloKills", 1).put("visionScorePerMinute", 1.25);
+
+        MatchParticipants.View view = MatchParticipants.view("EUW1_1", MatchParticipants.compact(info), Set.of(), Set.of());
+
+        assertTrue(view.detailed());
+        assertTrue(view.remake());
+        MatchParticipants.Advanced adv = player(view, 0).adv();
+        assertEquals(new MatchParticipants.Advanced(100, 200, 30, 0.31, 4000, 2000, 3, 5000, 600, 700, 25, 90, 66, 23.0,
+                4, 1, 1.25, 2, true, Arrays.asList(11, 12, 13, null, 2, 0), Map.of("onMyWay", 5, "enemyMissing", 1),
+                new MatchParticipants.RunePage(8000, 8100, List.of(8005), null)), adv);
+    }
+
+    @Test
+    void viewCarriesTheWholeRunePage() {
+        ObjectNode info = riftInfo();
+        ObjectNode perks = (ObjectNode) info.path("participants").get(0).path("perks");
+        ArrayNode primary = (ArrayNode) perks.path("styles").get(0).path("selections");
+        primary.addObject().put("perk", 9111);
+        primary.addObject().put("perk", 9104);
+        primary.addObject().put("perk", 8014);
+        ArrayNode secondary = ((ObjectNode) perks.path("styles").get(1)).putArray("selections");
+        secondary.addObject().put("perk", 8139);
+        secondary.addObject().put("perk", 8135);
+        perks.putObject("statPerks").put("defense", 5001).put("flex", 5008).put("offense", 5005);
+        ((ObjectNode) info.path("participants").get(1)).remove("perks");
+
+        MatchParticipants.View view = MatchParticipants.view("EUW1_1", MatchParticipants.compact(info), Set.of(), Set.of());
+
+        assertEquals(new MatchParticipants.RunePage(8000, 8100, List.of(8005, 9111, 9104, 8014, 8139, 8135),
+                List.of(5005, 5008, 5001)), player(view, 0).adv().runePage());
+        assertEquals(List.of(8005, 8100), player(view, 0).runes(), "bisheriges Feld bleibt");
+        assertNull(player(view, 1).adv().runePage());
+    }
+
+    @Test
+    void missingValuesStayNullAndDamageShareFallsBackToTheTeam() {
+        ObjectNode info = riftInfo();
+        ((ObjectNode) info.path("participants").get(1)).remove("challenges");
+        ((ObjectNode) info.path("participants").get(2).path("challenges")).put("jungleCsBefore10Minutes", 40);
+
+        MatchParticipants.View view = MatchParticipants.view("EUW1_1", MatchParticipants.compact(info), Set.of(), Set.of());
+
+        assertFalse(view.remake());
+        MatchParticipants.Advanced adv = player(view, 1).adv();
+        // Team der Plätze 0..4: 0 + 1000 + 2000 + 3000 + 4000 Schaden.
+        assertEquals(0.1, adv.damageShare(), 1e-9);
+        assertNull(adv.damagePhysical());
+        assertNull(adv.csAt10());
+        assertNull(adv.maxCsAdvantage());
+        assertNull(adv.plates());
+        assertNull(adv.soloKills());
+        assertNull(adv.visionPerMinute());
+        assertNull(adv.firstBlood());
+        assertNull(adv.casts());
+        assertNull(adv.pings());
+        assertEquals(40, player(view, 2).adv().csAt10(), "ein fehlender Teil zählt als 0");
+    }
+
+    @Test
+    void versionOneFilesStayReadableWithoutAdvancedValues() throws Exception {
+        FileCache cache = new FileCache(home);
+        ObjectNode old = MatchParticipants.compact(riftInfo()).put("v", 1);
+        old.remove("remake");
+        old.path("players").forEach(p -> ((ObjectNode) p).remove("adv"));
+        cache.writeBytes(FileCache.GLOBAL, MatchParticipants.cacheKey("EUW1_1"), com.leaguetool.util.Json.gzip(old));
+
+        JsonNode stored = MatchParticipants.read(cache, "EUW1_1").orElseThrow();
+        MatchParticipants.View view = MatchParticipants.view("EUW1_1", stored, Set.of(), Set.of());
+
+        assertFalse(MatchParticipants.isDetailed(stored));
+        assertFalse(view.detailed());
+        assertFalse(view.remake());
+        assertNull(player(view, 0).adv());
+        assertEquals(160, player(view, 0).cs());
+
+        cache.writeBytes(FileCache.GLOBAL, MatchParticipants.cacheKey("EUW1_1"),
+                com.leaguetool.util.Json.gzip(old.put("v", MatchParticipants.VERSION + 1)));
+        assertEquals(Optional.empty(), MatchParticipants.read(cache, "EUW1_1"), "unbekanntes Format");
+    }
+
+    private static MatchParticipants.Player player(MatchParticipants.View view, int slot) {
+        return view.teams().stream().flatMap(t -> t.players().stream()).filter(p -> p.slot() == slot)
+                .findFirst().orElseThrow();
     }
 
     @Test

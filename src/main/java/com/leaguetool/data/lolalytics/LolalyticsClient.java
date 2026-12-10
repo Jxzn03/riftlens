@@ -176,17 +176,17 @@ public final class LolalyticsClient {
      * @param lane {@code all} (je Champion die Hauptlane) oder eine einzelne Lane
      * @return {@code null} nur bei {@code CACHED_…} ohne passenden Eintrag
      */
-    public LolalyticsFullTierList fullTierList(String tier, String lane, LolalyticsPeriod period, Read read)
+    public LolalyticsFullTierList fullTierList(LolalyticsSegment segment, String lane, LolalyticsPeriod period, Read read)
             throws IOException {
-        return read(tierListSource(tier, lane, period), read, LolalyticsState::parseTierList);
+        return read(tierListSource(segment, lane, period), read, LolalyticsState::parseTierList);
     }
 
-    private Source tierListSource(String tier, String lane, LolalyticsPeriod period) {
-        String t = safe(tier, DEFAULT_TIER);
+    private Source tierListSource(LolalyticsSegment segment, String lane, LolalyticsPeriod period) {
+        String t = safe(segment.tier(), DEFAULT_TIER);
         String l = safe(lane, "all");
         // "v4": enthält PBI und Lane-Anteil; ältere Cache-Einträge ohne diese Felder dürfen nicht weiterverwendet werden.
-        String key = CACHE_DIR + "/" + TIER_LIST_PREFIX + t + "_" + l + "_" + period.cacheSuffix() + ".json";
-        String url = BASE_URL + "?tier=" + t + "&lane=" + l + patchQuery(period);
+        String key = CACHE_DIR + "/" + TIER_LIST_PREFIX + keyPart(t, segment) + "_" + l + "_" + period.cacheSuffix() + ".json";
+        String url = BASE_URL + "?tier=" + t + "&lane=" + l + patchQuery(period) + regionQuery(segment);
         return new Source(key, url, notBefore.get(), LolalyticsState::extractTierList);
     }
 
@@ -197,19 +197,19 @@ public final class LolalyticsClient {
      * @param lane eine Lane oder {@code null} für die Hauptlane des Champions
      * @return {@code null} nur bei {@code CACHED_…} ohne passenden Eintrag
      */
-    public LolalyticsBuild build(String slug, String tier, String lane, LolalyticsPeriod period, Read read)
+    public LolalyticsBuild build(String slug, LolalyticsSegment segment, String lane, LolalyticsPeriod period, Read read)
             throws IOException {
-        return read(buildSource(slug, tier, lane, period), read, LolalyticsState::parseBuild);
+        return read(buildSource(slug, segment, lane, period), read, LolalyticsState::parseBuild);
     }
 
-    private Source buildSource(String slug, String tier, String lane, LolalyticsPeriod period) {
+    private Source buildSource(String slug, LolalyticsSegment segment, String lane, LolalyticsPeriod period) {
         requireSlug(slug);
-        String t = safe(tier, DEFAULT_TIER);
+        String t = safe(segment.tier(), DEFAULT_TIER);
         String l = lane == null ? null : safe(lane, "all");
         // "v4": enthält Matchups mit Delta-Werten, Schaden, Spieldauer und Itemplätze; ältere Cache-Einträge haben diese Felder nicht.
-        String key = CACHE_DIR + "/" + BUILD_PREFIX + slug + "_" + t + "_" + (l == null ? "main" : l) + "_" + period.cacheSuffix() + ".json";
+        String key = CACHE_DIR + "/" + BUILD_PREFIX + slug + "_" + keyPart(t, segment) + "_" + (l == null ? "main" : l) + "_" + period.cacheSuffix() + ".json";
         String url = "https://lolalytics.com/lol/" + slug + "/build/?tier=" + t + (l == null ? "" : "&lane=" + l)
-                + patchQuery(period);
+                + patchQuery(period) + regionQuery(segment);
         Instant boundary = notBefore.get();
         return new Source(key, url, boundary.isAfter(BUILD_FORMAT_SINCE) ? boundary : BUILD_FORMAT_SINCE, LolalyticsState::extractBuild);
     }
@@ -220,17 +220,17 @@ public final class LolalyticsClient {
      *
      * @return {@code null} nur bei {@code CACHED_…} ohne passenden Eintrag
      */
-    public LolalyticsPairs teammates(String slug, String tier, String lane, Read read) throws IOException {
-        return read(teamSource(slug, tier, lane), read, LolalyticsState::parseTeam);
+    public LolalyticsPairs teammates(String slug, LolalyticsSegment segment, String lane, Read read) throws IOException {
+        return read(teamSource(slug, segment, lane), read, LolalyticsState::parseTeam);
     }
 
-    private static Source teamSource(String slug, String tier, String lane) {
+    private static Source teamSource(String slug, LolalyticsSegment segment, String lane) {
         requireSlug(slug);
-        String t = safe(tier, DEFAULT_TIER);
+        String t = safe(segment.tier(), DEFAULT_TIER);
         String l = safe(lane, "all");
-        String key = CACHE_DIR + "/" + TEAM_PREFIX + slug + "_" + t + "_" + l + "_30d.json";
+        String key = CACHE_DIR + "/" + TEAM_PREFIX + slug + "_" + keyPart(t, segment) + "_" + l + "_30d.json";
         String url = TEAM_API_URL + "?ep=build-team&v=1&patch=" + LolalyticsPeriod.LAST_30_DAYS.patchParam() + "&c=" + slug
-                + "&lane=" + l + "&tier=" + t + "&queue=ranked&region=all";
+                + "&lane=" + l + "&tier=" + t + "&queue=ranked&region=" + segment.region();
         // Bewusst ohne Patch-Grenze: Für Draft-Synergien und Pairings gelten 12 h Cache (Vorgabe des Nutzers).
         return new Source(key, url, Instant.EPOCH, LolalyticsState::extractTeam);
     }
@@ -243,6 +243,16 @@ public final class LolalyticsClient {
 
     private static String patchQuery(LolalyticsPeriod period) {
         return period.patchParam() == null ? "" : "&patch=" + period.patchParam();
+    }
+
+    /** Rang-Bereich im Cache-Schlüssel; ein Server hängt sein Kürzel an, global bleibt der bisherige Schlüssel. */
+    private static String keyPart(String tier, LolalyticsSegment segment) {
+        return segment.isGlobal() ? tier : tier + "-" + segment.region();
+    }
+
+    /** Server in den URLs der Seiten; global ohne Parameter wie bisher. */
+    private static String regionQuery(LolalyticsSegment segment) {
+        return segment.isGlobal() ? "" : "&region=" + segment.region();
     }
 
     /** Ein Cache-Eintrag samt Herkunft; {@code notBefore} ist die Patch-Grenze, ab der er als veraltet gilt. */

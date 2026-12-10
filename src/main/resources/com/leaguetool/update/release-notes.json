@@ -1,5 +1,37 @@
 [
   {
+    "version": "2.7.0",
+    "date": "2026-12-10",
+    "title": "Summoner: Match-Details und Rekorde",
+    "sections": [
+      {
+        "kind": "new",
+        "items": [
+          "Summoner: Neuer Bereich „Rekorde“ mit den fünf besten Spielen je Kategorie, von Kills und Pentakills bis zu den Casts je Taste",
+          "Summoner: Ein aufgeklapptes Match hat Reiter für Build, Team-Analyse, Schaden, Abwehr, CS, Vision, Casts & Pings und Timeline",
+          "Summoner: Eigene Wertung je Spieler, auch im Verlauf des Spiels",
+          "Statistik: Der Server ist wählbar (Standard: Global)"
+        ]
+      },
+      {
+        "kind": "improved",
+        "items": [
+          "Summoner: Ältere Spiele werden bei der nächsten Abfrage bis zur gewählten Match-Anzahl einmalig neu geladen, damit die Cast-Werte vorliegen; bei vielen Matches dauert das",
+          "Summoner: Offene Matches bleiben beim Tab-Wechsel offen",
+          "Runen: Shards als Symbole, die Rune-Details stehen neben dem Baum",
+          "Statistik: Die Filter oben brechen bei schmalem Fenster um",
+          "Wiki: Daten werden nur noch bei Änderungen neu geladen"
+        ]
+      },
+      {
+        "kind": "fixed",
+        "items": [
+          "Summoner: Die Spielzeit konnte „8 Std. 60 Min.“ anzeigen"
+        ]
+      }
+    ]
+  },
+  {
     "version": "2.6.3",
     "date": "2026-12-09",
     "title": "Summoner: Bilanz gegen Champions und Live-Spiel",

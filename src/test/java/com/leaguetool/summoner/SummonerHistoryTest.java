@@ -104,6 +104,20 @@ class SummonerHistoryTest {
     }
 
     @Test
+    void storesSpellCastsAndReloadsEntriesWithoutThem() {
+        SummonerHistory history = new SummonerHistory(ME);
+        ObjectNode info = info(1, List.of("a"), List.of("e"));
+        ((ObjectNode) info.path("participants").get(0)).put("spell1Casts", 11).put("spell2Casts", 12)
+                .put("spell3Casts", 13).put("spell4Casts", 4);
+        assertTrue(history.add("NEW", info));
+        assertEquals(List.of(11, 12, 13, 4), MatchRow.of("NEW", history.match("NEW").orElseThrow()).details().casts());
+
+        assertTrue(history.add("OLD", info(2, List.of("a"), List.of("e")), 3));
+        assertFalse(history.contains("OLD"), "Schema 3 kennt keine Casts: neu laden");
+        assertNull(MatchRow.of("OLD", history.match("OLD").orElseThrow()).details().casts(), "ohne Werte nicht 0");
+    }
+
+    @Test
     void laneOpponentNeedsExactlyOneEnemyOnTheSamePosition() {
         ObjectNode info = info(1, List.of("a", "b", "c", "d"), List.of("e", "f", "g", "h", "i"));
         ArrayNode p = (ArrayNode) info.path("participants");

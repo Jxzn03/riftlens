@@ -27,15 +27,15 @@ weiterhin: den alten Ordner durch den neuen ersetzen. Einstellungen und Cache bl
 | Tab | Was er kann |
 |---|---|
 | **Draft** | Picks und Bans beider Teams eintragen, die fünf besten Picks je Situation, erwartete Winrate, Matchups, Synergien, Schadensverteilung und ein lokales Archiv vergangener Drafts. Optional liest RiftLens die Champion-Auswahl aus dem League-Client mit (standardmäßig aus), Fearless-Serien für Scrims und Bo3/Bo5. |
-| **Champions** | Sortierbare Tabelle mit Winrate, Pickrate und Stärke je Rolle und Rang-Bereich, dazu Builds, Runen, Skill-Reihenfolge und Counters je Champion. |
+| **Champions** | Sortierbare Tabelle mit Winrate, Pickrate und Stärke je Rolle, Server und Rang-Bereich, dazu Builds, Runen, Skill-Reihenfolge und Counters je Champion. |
 | **Items, Runen, Abilities** | Build-Rechner: Werte nach Level mit Items und Runenseite, Cooldowns mit Ability Haste, Schadensvorschau der Fähigkeiten. |
-| **Summoner** | Ränge, meistgespielte Champions, häufige Mitspieler, Rollen und Match-Verlauf über die Riot-API (bis 1000 Spiele). |
+| **Summoner** | Ränge, meistgespielte Champions, häufige Mitspieler, Rollen, Rekorde und Match-Verlauf über die Riot-API (bis 1000 Spiele), je Match Details mit eigener Wertung, Build, Team-Vergleich und Timeline. |
 
 Schnellsuche über alles mit `Strg`+`K`. Helles und dunkles Design; Build, Filter und Layout bleiben gespeichert.
 
 ## Erste Schritte
 
-- **Statistiken:** Oben Zeitraum (30 Tage oder letzter Patch) und Rang-Bereich wählen, Standard ist Emerald+.
+- **Statistiken:** Oben Zeitraum (30 Tage oder letzter Patch), Server und Rang-Bereich wählen, Standard ist Global und Emerald+.
 - **Summoner-Tab:** Braucht einen eigenen Riot-API-Key. Den Key unter *Einstellungen* eintragen und die
   Riot-Abfragen dort aktivieren (standardmäßig aus). RiftLens enthält keinen eigenen Key.
 - **Client-Abgleich:** Im Draft-Tab einschalten (standardmäßig aus). RiftLens liest nur die Champion-Auswahl, klickt
@@ -105,7 +105,7 @@ automatisch im Browser (bevorzugt `BROWSER`, sonst Chromium/Chrome als App-Fenst
 ## Weitere Details
 
 - [Bedienung im Detail](docs/nutzung.md): Statistiken, Stärke-Formel, Startparameter
-- [Summoner-Tab](docs/nutzung-summoner.md): Champions und Matchups, Spielstil, Meisterschaft, Live-Spiel, eigenes Konto. Eigene Konten und „Alle meine Konten“: [nutzung-summoner-konten.md](docs/nutzung-summoner-konten.md).
+- [Summoner-Tab](docs/nutzung-summoner.md): Match-Details, Champions und Matchups, Spielstil, Rekorde, Meisterschaft, Live-Spiel, eigenes Konto. Eigene Konten und „Alle meine Konten“: [nutzung-summoner-konten.md](docs/nutzung-summoner-konten.md).
 - [Items-Tab und Build-Rechner](docs/nutzung-items.md): Item-Liste, Hinzufügen per „+“ oder Ziehen, Schalter, Rolle
 - [Draft-Tab im Detail](docs/nutzung-draft.md): Rechenmodell, Vorschläge, Client-Abgleich
 - [Draft-Archiv](docs/nutzung-archiv.md): Archiv, Papierkorb, Rollen korrigieren, Ergebnis

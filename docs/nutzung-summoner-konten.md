@@ -12,7 +12,7 @@ als erste Schnellzugriffe unter der Suche, das Live-Spiel hat je Konto einen Kno
 ## Alle meine Konten
 
 Ab zwei eigenen Konten steht unter der Suche der Knopf „Alle meine Konten“. Er zeigt Übersicht,
-Champions, Spielstil und Mastery Points über alle eigenen Konten zusammen: Matches und Mitspieler aus den gespeicherten
+Champions, Spielstil, Rekorde und Mastery Points über alle eigenen Konten zusammen: Matches und Mitspieler aus den gespeicherten
 Spielen (auch ohne API-Key), jedes Match mit seinem Konto. Mit aktivierter Riot-API kommen die Ränge je Konto und die
 Meisterschaft dazu (Punkte zusammengezählt, Stufe vom stärksten Konto). Neue Spiele erscheinen erst, wenn ein Konto
 einzeln abgefragt wurde; die Kontonamen oben führen direkt dorthin. Die Auswahl bleibt wie eine normale Suche nach einem
@@ -39,7 +39,7 @@ Die Draft-Option **„Bilanz rollenunabhängig“** (Optionen im Draft-Tab, Stan
 auf: Deine Bilanz steht dann an jedem Gegner auf dem Brett und an den Vorschlägen jeder Rolle (gegen den Gegner auf
 der Rolle des Vorschlags). Dann zählen auch Spiele, in denen der Gegner auf einer anderen Position stand als du; dafür
 speichert die Match-Historie je neuem 5-gegen-5-Spiel die fünf Gegner-Champions (nur Champions, ca. 20 Byte je Match).
-Ältere gespeicherte Spiele werden bei der nächsten Abfrage im Summoner-Tab (mit Riot-API) automatisch neu geladen; bis dahin
+Ältere gespeicherte Spiele werden bei der nächsten Abfrage im Summoner-Tab (mit Riot-API, bis zur gewählten Matchanzahl) automatisch neu geladen; bis dahin
 zählen sie nur gegen den Lane-Gegner. Das Nachladen kann bei vielen Spielen etwas dauern (Riot-Drosselung). Der Schalter gilt wie die anderen Draft-Optionen nur für die Ansicht; ein Tag in der
 Bereichszeile zeigt, dass er an ist.
 

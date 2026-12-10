@@ -32,7 +32,7 @@ Eine neue Suche während einer laufenden Abfrage bricht diese ab.
 
 Alle Tabellen lassen sich per Klick auf einen Spaltenkopf sortieren (zweiter Klick dreht die Richtung, dritter stellt die ursprüngliche Reihenfolge wieder her); die Champion-Tabellen zeigen vorne die Platznummer. Bei „Meine Champions“ sind die Matchups des Champions auf Platz 1 aufgeklappt, bis du selbst auf- oder zuklappst.
 
-Ein Klick auf einen Spielmodus filtert Übersicht, Champions und Spielstil; mehrere Modi lassen sich zusammen wählen und
+Ein Klick auf einen Spielmodus filtert Übersicht, Champions, Spielstil und Rekorde; mehrere Modi lassen sich zusammen wählen und
 werden addiert, „Alle“ hebt die Auswahl auf. „Summoner's Rift“ fasst alle Spiele mit direktem Lane-Gegner zusammen,
 egal in welcher Queue (Ranked, Normal, Swiftplay, Custom Games …). Danach folgen Modi ohne Lane (ARURF, Arena,
 ARAM …) und dann die einzelnen Summoner's-Rift-Modi. „Summoner's Rift“ schaltet diese Rift-Modi mit an und beim
@@ -45,13 +45,14 @@ Abfragen erhalten; abgerufen und gespeichert werden weiter alle Matches, die Kar
   sieben höchsten Mastery Points (aufklappen: erst 20 weitere, dann alle) und der Match-Verlauf (zuerst 50 Spiele, „weitere anzeigen“ und „Alle anzeigen“ laden den
   Rest). Ein Klick auf ein Match (oder den Pfeil rechts) klappt alle Teilnehmer auf: beide Teams (Arena: Duos nach
   Platzierung) mit Ergebnis, Kills, Gold, Zielen und Bans, je Spieler Champion-Stufe, Spells, Runen, KDA mit
-  Kill-Beteiligung, Schaden an Champions (Balken), CS je Minute, Gold, Sicht und Items. Ein Klick auf einen Namen
+  Kill-Beteiligung, Schaden an Champions (Balken), CS je Minute, Gold, Sicht und Items, dazu weitere Reiter
+  ([`nutzung-summoner-match.md`](nutzung-summoner-match.md)). Ein Klick auf einen Namen
   fragt dessen Profil ab (mit seiner aktuellen Riot-ID, auch nach einer Umbenennung), dabei immer nur die letzten
   20 Matches, egal welche Anzahl gewählt ist (gilt auch für Namen unter „Häufige Mitspieler“); „Zurück zu …“ über dem Profil
   führt zum vorher angezeigten (bis zu 5 Profile, jedes nur einmal). Die Zurück-Liste entsteht nur über solche Klicks auf Spieler; eine normale Abfrage (Suche, zuletzt gesuchte, eigene Konten) beginnt ohne sie.
   Ganz unten unter „Letzte Matches“ lädt „Weitere … Matches laden“ ältere Spiele bei Riot nach: erst bis 50, dann bis
   100 Matches (Modus-Filter und Zurück-Liste bleiben dabei erhalten). Der Knopf fehlt, wenn Riot keine älteren Spiele hat.
-- **Champions, Empfohlene Champions, Spielstil, Mastery Points, Live-Spiel:**
+- **Champions, Empfohlene Champions, Spielstil, Rekorde, Mastery Points, Live-Spiel:**
   [`nutzung-summoner-bereiche.md`](nutzung-summoner-bereiche.md).
 
 **Häufige Mitspieler (Duo):** Riot meldet keine Premades. Als Mitspieler gilt, wer in der Auswahl mindestens dreimal im

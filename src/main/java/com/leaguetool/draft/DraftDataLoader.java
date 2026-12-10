@@ -6,6 +6,7 @@ import com.leaguetool.data.lolalytics.LolalyticsClient.Read;
 import com.leaguetool.data.lolalytics.LolalyticsFullTierList;
 import com.leaguetool.data.lolalytics.LolalyticsPairs;
 import com.leaguetool.data.lolalytics.LolalyticsPeriod;
+import com.leaguetool.data.lolalytics.LolalyticsSegment;
 import com.leaguetool.draft.DraftDataset.Pick;
 import com.leaguetool.draft.DraftDataset.Stat;
 import com.leaguetool.draft.RolePredictor.Prediction;
@@ -53,7 +54,7 @@ public final class DraftDataLoader {
      *                 Seiten seiner Gegner. Die übrigen Daten (Seiten des eigenen Teams, Synergien der Gegner) zählen nur
      *                 für die Gesamtanalyse; sie kommen hier nur aus dem Cache, sonst zählt {@link Loaded#deferred}.
      */
-    public record Request(List<Slot> ally, List<Slot> enemy, String tier, LolalyticsPeriod period, boolean forEnemy,
+    public record Request(List<Slot> ally, List<Slot> enemy, LolalyticsSegment segment, LolalyticsPeriod period, boolean forEnemy,
                           boolean quick) {
     }
 
@@ -97,12 +98,12 @@ public final class DraftDataLoader {
         int listSteps = Role.values().length * (patchOnly ? 2 : 1);
         Progress steps = new Progress(progress, listSteps + requests(request.ally()) + requests(request.enemy()));
 
-        TierLists lists = tierLists(client, request.tier(), patchOnly, steps, superseded);
+        TierLists lists = tierLists(client, request.segment(), patchOnly, steps, superseded);
         Map<Pick, Stat> full = lists.full();
         Prediction allyRoles = RolePredictor.predict(request.ally(), p -> full.getOrDefault(p, Stat.NONE).games());
         Prediction enemyRoles = RolePredictor.predict(request.enemy(), p -> full.getOrDefault(p, Stat.NONE).games());
 
-        TeamLoad load = new TeamLoad(client, request.tier(), full, lists.slugs(), names, steps, superseded);
+        TeamLoad load = new TeamLoad(client, request.segment(), full, lists.slugs(), names, steps, superseded);
         // Erst jetzt steht fest, welche Picks wirklich Abrufe brauchen.
         List<Planned> plan = new ArrayList<>(load.plan(request.ally(), allyRoles, request.quick(), !request.forEnemy()));
         plan.addAll(load.plan(request.enemy(), enemyRoles, request.quick(), request.forEnemy()));
@@ -121,7 +122,7 @@ public final class DraftDataLoader {
                              double selectedAverage, long analysedPicks, String patch) {
     }
 
-    private static TierLists tierLists(LolalyticsClient client, String tier, boolean patchOnly, Progress steps,
+    private static TierLists tierLists(LolalyticsClient client, LolalyticsSegment segment, boolean patchOnly, Progress steps,
                                        BooleanSupplier superseded) throws IOException {
         Map<Pick, Stat> full = new HashMap<>();
         Map<Pick, Stat> selected = new HashMap<>();
@@ -133,7 +134,7 @@ public final class DraftDataLoader {
         for (Role role : Role.values()) {
             String lane = LolalyticsClient.lane(role);
             requireCurrent(superseded);
-            LolalyticsFullTierList list = client.fullTierList(tier, lane, LolalyticsPeriod.LAST_30_DAYS, THIRTY_DAYS);
+            LolalyticsFullTierList list = client.fullTierList(segment, lane, LolalyticsPeriod.LAST_30_DAYS, THIRTY_DAYS);
             steps.advance();
             addRows(list, role, full);
             slugs.putAll(list.slugs());
@@ -142,7 +143,7 @@ public final class DraftDataLoader {
             patch = list.patch();
             if (patchOnly) {
                 requireCurrent(superseded);
-                LolalyticsFullTierList current = client.fullTierList(tier, lane, LolalyticsPeriod.CURRENT_PATCH, Read.FETCH);
+                LolalyticsFullTierList current = client.fullTierList(segment, lane, LolalyticsPeriod.CURRENT_PATCH, Read.FETCH);
                 steps.advance();
                 addRows(current, role, selected);
                 selectedAverage = current.avgWinRate();
@@ -227,17 +228,17 @@ public final class DraftDataLoader {
         final List<String> warnings = new ArrayList<>();
         int deferred;
         private final LolalyticsClient client;
-        private final String tier;
+        private final LolalyticsSegment segment;
         private final Map<Pick, Stat> full;
         private final Map<Integer, String> slugs;
         private final IntFunction<String> names;
         private final Progress steps;
         private final BooleanSupplier superseded;
 
-        TeamLoad(LolalyticsClient client, String tier, Map<Pick, Stat> full, Map<Integer, String> slugs,
+        TeamLoad(LolalyticsClient client, LolalyticsSegment segment, Map<Pick, Stat> full, Map<Integer, String> slugs,
                  IntFunction<String> names, Progress steps, BooleanSupplier superseded) {
             this.client = client;
-            this.tier = tier;
+            this.segment = segment;
             this.full = full;
             this.slugs = slugs;
             this.names = names;
@@ -281,18 +282,18 @@ public final class DraftDataLoader {
             }
             String slug = slugs.get(pick.champion());
             String lane = LolalyticsClient.lane(pick.role());
-            String id = slug + ":" + tier + ":" + lane;
+            String id = slug + ":" + segment + ":" + lane;
             LolalyticsBuild build = attempt("build:" + id, "Matchups für " + label, planned.deferBuild(),
-                    () -> client.build(slug, tier, lane, LolalyticsPeriod.LAST_30_DAYS, THIRTY_DAYS),
-                    () -> client.build(slug, tier, lane, LolalyticsPeriod.LAST_30_DAYS, Read.CACHED_THEN_REFRESH));
+                    () -> client.build(slug, segment, lane, LolalyticsPeriod.LAST_30_DAYS, THIRTY_DAYS),
+                    () -> client.build(slug, segment, lane, LolalyticsPeriod.LAST_30_DAYS, Read.CACHED_THEN_REFRESH));
             if (build != null) {
                 builds.put(pick, build);
                 matchups.put(pick, stats(build.matchups()));
             }
             if (planned.teammates()) {
                 LolalyticsPairs teammates = attempt("team:" + id, "Synergien für " + label, planned.deferTeammates(),
-                        () -> client.teammates(slug, tier, lane, THIRTY_DAYS),
-                        () -> client.teammates(slug, tier, lane, Read.CACHED_THEN_REFRESH));
+                        () -> client.teammates(slug, segment, lane, THIRTY_DAYS),
+                        () -> client.teammates(slug, segment, lane, Read.CACHED_THEN_REFRESH));
                 if (teammates != null) {
                     synergies.put(pick, stats(teammates));
                 }

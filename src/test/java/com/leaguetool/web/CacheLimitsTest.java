@@ -3,6 +3,7 @@ package com.leaguetool.web;
 import com.leaguetool.cache.FileCache;
 import com.leaguetool.config.AppSettings;
 import com.leaguetool.summoner.MatchParticipants;
+import com.leaguetool.summoner.MatchTimeline;
 import com.leaguetool.summoner.RiotIdIndex;
 import com.leaguetool.summoner.SummonerHistory;
 import org.junit.jupiter.api.Test;
@@ -26,8 +27,26 @@ class CacheLimitsTest {
     @Test
     void everyGrowingGlobalFolderHasALimit() {
         List<String> dirs = WebContext.GLOBAL_LIMITS.stream().map(FileCache.Limit::dir).toList();
-        assertTrue(dirs.containsAll(List.of(MatchParticipants.DIR, "riot/history", "riot/match", "lolalytics", "img", "wiki")));
+        assertTrue(dirs.containsAll(List.of(MatchParticipants.DIR, MatchTimeline.DIR, "riot/history", "riot/match",
+                "lolalytics", "img", "wiki")));
         WebContext.GLOBAL_LIMITS.forEach(l -> assertTrue(l.maxFiles() > 0 && l.maxBytes() > 0, l.dir()));
+    }
+
+    @Test
+    void oldestTimelinesAreRemovedAboveTheLimit() throws Exception {
+        AppSettings settings = AppSettings.load(home);
+        FileCache cache = new FileCache(home.resolve("cache"));
+        Instant base = Instant.parse("2026-12-01T00:00:00Z");
+        for (int i = 0; i < 502; i++) {
+            Path p = cache.writeBytes(FileCache.GLOBAL, MatchTimeline.cacheKey("EUW1_" + i), new byte[10]);
+            Files.setLastModifiedTime(p, FileTime.from(base.plusSeconds(i)));
+        }
+
+        WebContext.pruneGlobal(cache, settings);
+
+        assertEquals(500, cache.list(FileCache.GLOBAL, MatchTimeline.DIR).size());
+        assertFalse(cache.contains(FileCache.GLOBAL, MatchTimeline.cacheKey("EUW1_1")));
+        assertTrue(cache.contains(FileCache.GLOBAL, MatchTimeline.cacheKey("EUW1_2")));
     }
 
     @Test

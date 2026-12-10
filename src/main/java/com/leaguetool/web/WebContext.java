@@ -22,6 +22,7 @@ import com.leaguetool.data.riot.RiotApiClient;
 import com.leaguetool.calc.sync.RuneEffectUpdater;
 import com.leaguetool.data.wiki.WikiClient;
 import com.leaguetool.summoner.MatchParticipants;
+import com.leaguetool.summoner.MatchTimeline;
 import com.leaguetool.summoner.SummonerFavorites;
 import com.leaguetool.summoner.SummonerHistory;
 import com.leaguetool.update.UpdateService;
@@ -437,13 +438,15 @@ public final class WebContext implements AutoCloseable {
 
     /**
      * Obergrenzen der patch-unabhängigen Cache-Ordner, damit keiner unbegrenzt wächst. Zuletzt geschriebene (oder bei
-     * Historie und Teilnehmern zuletzt benutzte) Einträge bleiben; Gelöschtes wird bei Bedarf neu geladen. Die übrigen
+     * Historie, Teilnehmern und Timelines zuletzt benutzte) Einträge bleiben; Gelöschtes wird bei Bedarf neu geladen. Die übrigen
      * Ordner in {@link FileCache#GLOBAL} haben feste Dateien, die nur überschrieben werden; Patch-Ordner räumt
      * {@link FileCache#prunePatches} auf.
      */
     static final List<FileCache.Limit> GLOBAL_LIMITS = List.of(
-            // Teilnehmer je Match (~2 KB, auf der Platte 4 KB): reicht für alle Matches einiger großer Profile.
+            // Teilnehmer je Match (wenige KB): reicht für alle Matches einiger großer Profile.
             new FileCache.Limit(MatchParticipants.DIR, 5000, 15L << 20),
+            // Timeline je Match, nur für geöffnete Verläufe.
+            new FileCache.Limit(MatchTimeline.DIR, 500, 10L << 20),
             // Historie je abgefragtem Spieler (bis 1200 Matches, ~0,3 MB); eigene Konten und Summoner-Favoriten bleiben immer.
             new FileCache.Limit("riot/history", 40, 40L << 20),
             // Früherer Match-Cache: wird nur noch gelesen.

@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -155,11 +156,11 @@ class LolalyticsStateTest {
         FakeHttpFetcher http = new FakeHttpFetcher().respond(url, LolalyticsPages.team(777, 52.69, 10_694));
         LolalyticsClient client = new LolalyticsClient(http, new FileCache(tmp));
 
-        LolalyticsPairs team = client.teammates("ahri", "diamond_plus", "middle", Read.FETCH);
+        LolalyticsPairs team = client.teammates("ahri", LolalyticsSegment.global("diamond_plus"), "middle", Read.FETCH);
         assertEquals(0.5269, team.byLane().get("top").get(777).winRate(), 1e-9);
         assertEquals(10_694, team.byLane().get("top").get(777).games());
 
-        client.teammates("ahri", "diamond_plus", "middle", Read.FETCH);
+        client.teammates("ahri", LolalyticsSegment.global("diamond_plus"), "middle", Read.FETCH);
         assertEquals(1, http.requests().size(), "zweiter Aufruf kommt aus dem Cache");
     }
 
@@ -196,14 +197,29 @@ class LolalyticsStateTest {
                 .respond(BASE, LolalyticsPages.tierList());
         LolalyticsClient client = new LolalyticsClient(http, new FileCache(tmp));
 
-        client.fullTierList("emerald_plus", "all", LolalyticsPeriod.LAST_30_DAYS, Read.FETCH);
+        client.fullTierList(LolalyticsSegment.global("emerald_plus"), "all", LolalyticsPeriod.LAST_30_DAYS, Read.FETCH);
         assertEquals(List.of(BASE + "&patch=30"), http.requests());
 
-        client.fullTierList("emerald_plus", "all", LolalyticsPeriod.LAST_30_DAYS, Read.FETCH);
+        client.fullTierList(LolalyticsSegment.global("emerald_plus"), "all", LolalyticsPeriod.LAST_30_DAYS, Read.FETCH);
         assertEquals(1, http.requests().size(), "zweiter Aufruf kommt aus dem Cache");
 
-        client.fullTierList("emerald_plus", "all", LolalyticsPeriod.CURRENT_PATCH, Read.FETCH);
+        client.fullTierList(LolalyticsSegment.global("emerald_plus"), "all", LolalyticsPeriod.CURRENT_PATCH, Read.FETCH);
         assertEquals(List.of(BASE + "&patch=30", BASE), http.requests());
+    }
+
+    @Test
+    void regionSelectsUrlAndSeparateCacheEntry() throws IOException {
+        FileCache cache = new FileCache(tmp);
+        FakeHttpFetcher http = new FakeHttpFetcher()
+                .respond(BASE + "&patch=30&region=euw", LolalyticsPages.tierList())
+                .respond(BASE + "&patch=30", LolalyticsPages.tierList());
+        LolalyticsClient client = new LolalyticsClient(http, cache, Duration.ZERO);
+
+        client.fullTierList(new LolalyticsSegment("emerald_plus", "euw"), "all", LolalyticsPeriod.LAST_30_DAYS, Read.FETCH);
+        assertTrue(cache.contains(FileCache.GLOBAL, "lolalytics/full_v4_emerald_plus-euw_all_30d.json"));
+        // Unbekannte Server gelten als global: URL wie ohne Serverwahl.
+        client.fullTierList(new LolalyticsSegment("emerald_plus", "x&y"), "all", LolalyticsPeriod.LAST_30_DAYS, Read.FETCH);
+        assertEquals(List.of(BASE + "&patch=30&region=euw", BASE + "&patch=30"), http.requests());
     }
 
     @Test
@@ -211,7 +227,7 @@ class LolalyticsStateTest {
         FileCache cache = new FileCache(tmp);
         FakeHttpFetcher http = new FakeHttpFetcher().respond(BASE + "&patch=30", "<html>blockiert</html>");
         LolalyticsClient client = new LolalyticsClient(http, cache);
-        assertThrows(IOException.class, () -> client.fullTierList("emerald_plus", "all", LolalyticsPeriod.LAST_30_DAYS, Read.FETCH));
+        assertThrows(IOException.class, () -> client.fullTierList(LolalyticsSegment.global("emerald_plus"), "all", LolalyticsPeriod.LAST_30_DAYS, Read.FETCH));
         assertTrue(!cache.contains(FileCache.GLOBAL, "lolalytics/full_v4_emerald_plus_all_30d.json"));
     }
 
@@ -219,20 +235,20 @@ class LolalyticsStateTest {
     void tierNamesMayContainDigits() throws IOException {
         String url = "https://lolalytics.com/lol/tierlist/?tier=d2_plus&lane=top&patch=30";
         FakeHttpFetcher http = new FakeHttpFetcher().respond(url, LolalyticsPages.tierList());
-        new LolalyticsClient(http, new FileCache(tmp)).fullTierList("d2_plus", "top", LolalyticsPeriod.LAST_30_DAYS, Read.FETCH);
+        new LolalyticsClient(http, new FileCache(tmp)).fullTierList(LolalyticsSegment.global("d2_plus"), "top", LolalyticsPeriod.LAST_30_DAYS, Read.FETCH);
         assertEquals(List.of(url), http.requests());
     }
 
     @Test
     void tierNamesWithOtherCharactersAreRejected() {
         LolalyticsClient client = new LolalyticsClient(new FakeHttpFetcher(), new FileCache(tmp));
-        assertThrows(IllegalArgumentException.class, () -> client.fullTierList("d2&x=1", "top", LolalyticsPeriod.LAST_30_DAYS, Read.FETCH));
+        assertThrows(IllegalArgumentException.class, () -> client.fullTierList(LolalyticsSegment.global("d2&x=1"), "top", LolalyticsPeriod.LAST_30_DAYS, Read.FETCH));
     }
 
     @Test
     void invalidSlugIsRejected() {
         LolalyticsClient client = new LolalyticsClient(new FakeHttpFetcher(), new FileCache(tmp));
         assertThrows(IllegalArgumentException.class,
-                () -> client.build("../evil", "emerald_plus", null, LolalyticsPeriod.LAST_30_DAYS, Read.FETCH));
+                () -> client.build("../evil", LolalyticsSegment.global("emerald_plus"), null, LolalyticsPeriod.LAST_30_DAYS, Read.FETCH));
     }
 }

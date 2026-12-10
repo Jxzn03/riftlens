@@ -49,18 +49,18 @@ class LolalyticsClientTest {
         LolalyticsClient client = new LolalyticsClient(timed, cache, INTERVAL);
 
         // Zed liegt veraltet im Cache, Ahri wird gerade abgerufen (belegt den Platz der Drosselung).
-        client.build("zed", "emerald_plus", null, LolalyticsPeriod.LAST_30_DAYS, Read.FETCH);
+        client.build("zed", LolalyticsSegment.global("emerald_plus"), null, LolalyticsPeriod.LAST_30_DAYS, Read.FETCH);
         Files.setLastModifiedTime(cache.pathFor(FileCache.GLOBAL, "lolalytics/build_v4_zed_emerald_plus_main_30d.json"),
                 FileTime.from(Instant.now().minus(Duration.ofDays(2))));
         Thread.sleep(INTERVAL.toMillis() + 50);
-        client.build("ahri", "emerald_plus", null, LolalyticsPeriod.LAST_30_DAYS, Read.FETCH);
+        client.build("ahri", LolalyticsSegment.global("emerald_plus"), null, LolalyticsPeriod.LAST_30_DAYS, Read.FETCH);
 
         // Der alte Eintrag kommt sofort, seine Erneuerung wartet auf den nächsten Platz.
-        client.build("zed", "emerald_plus", null, LolalyticsPeriod.LAST_30_DAYS, Read.STALE_THEN_REFRESH);
+        client.build("zed", LolalyticsSegment.global("emerald_plus"), null, LolalyticsPeriod.LAST_30_DAYS, Read.STALE_THEN_REFRESH);
         // Die Erneuerung wartet jetzt schon in der Drosselung (der Platz wird erst 400 ms nach Ahri frei).
         Thread.sleep(150);
         // Lux braucht jemand jetzt: bekommt den nächsten Platz vor der Erneuerung.
-        client.build("lux", "emerald_plus", null, LolalyticsPeriod.LAST_30_DAYS, Read.FETCH);
+        client.build("lux", LolalyticsSegment.global("emerald_plus"), null, LolalyticsPeriod.LAST_30_DAYS, Read.FETCH);
 
         Instant deadline = Instant.now().plusSeconds(10);
         while (fake.requests().stream().filter(buildUrl("zed")::equals).count() < 2 && Instant.now().isBefore(deadline)) {
@@ -92,14 +92,14 @@ class LolalyticsClientTest {
         };
         FileCache cache = new FileCache(tmp);
         LolalyticsClient client = new LolalyticsClient(timed, cache, interval);
-        client.build("zed", "emerald_plus", null, LolalyticsPeriod.LAST_30_DAYS, Read.FETCH);
+        client.build("zed", LolalyticsSegment.global("emerald_plus"), null, LolalyticsPeriod.LAST_30_DAYS, Read.FETCH);
         Files.setLastModifiedTime(cache.pathFor(FileCache.GLOBAL, "lolalytics/build_v4_zed_emerald_plus_main_30d.json"),
                 FileTime.from(Instant.now().minus(Duration.ofDays(2))));
 
         // Ahri wartet in der Drosselung auf den nächsten Platz (eine Sekunde nach Zed).
         Thread waiting = Thread.ofPlatform().daemon().start(() -> {
             try {
-                client.build("ahri", "emerald_plus", null, LolalyticsPeriod.LAST_30_DAYS, Read.FETCH);
+                client.build("ahri", LolalyticsSegment.global("emerald_plus"), null, LolalyticsPeriod.LAST_30_DAYS, Read.FETCH);
             } catch (IOException e) {
                 throw new java.io.UncheckedIOException(e);
             }
@@ -120,7 +120,7 @@ class LolalyticsClientTest {
         Thread.sleep(100);
 
         long before = System.nanoTime();
-        assertTrue(client.build("zed", "emerald_plus", null, LolalyticsPeriod.LAST_30_DAYS, Read.STALE_THEN_REFRESH) != null);
+        assertTrue(client.build("zed", LolalyticsSegment.global("emerald_plus"), null, LolalyticsPeriod.LAST_30_DAYS, Read.STALE_THEN_REFRESH) != null);
         long tookMs = (System.nanoTime() - before) / 1_000_000;
         assertTrue(tookMs < interval.toMillis() / 2, "veralteter Eintrag kam erst nach " + tookMs + " ms");
 
@@ -145,14 +145,14 @@ class LolalyticsClientTest {
         FakeHttpFetcher fake = new FakeHttpFetcher().respond(buildUrl("zed"), LolalyticsPages.build());
         FileCache cache = new FileCache(tmp);
         LolalyticsClient client = new LolalyticsClient(fake, cache, INTERVAL);
-        client.build("zed", "emerald_plus", null, LolalyticsPeriod.LAST_30_DAYS, Read.FETCH);
+        client.build("zed", LolalyticsSegment.global("emerald_plus"), null, LolalyticsPeriod.LAST_30_DAYS, Read.FETCH);
         Path file = cache.pathFor(FileCache.GLOBAL, "lolalytics/build_v4_zed_emerald_plus_main_30d.json");
-        assertTrue(client.build("zed", "emerald_plus", null, LolalyticsPeriod.LAST_30_DAYS, Read.CACHED_FRESH) != null, "neuer Eintrag ist frisch");
+        assertTrue(client.build("zed", LolalyticsSegment.global("emerald_plus"), null, LolalyticsPeriod.LAST_30_DAYS, Read.CACHED_FRESH) != null, "neuer Eintrag ist frisch");
 
         Files.setLastModifiedTime(file, FileTime.from(LolalyticsClient.BUILD_FORMAT_SINCE.minusSeconds(60)));
-        assertNull(client.build("zed", "emerald_plus", null, LolalyticsPeriod.LAST_30_DAYS, Read.CACHED_FRESH),
+        assertNull(client.build("zed", LolalyticsSegment.global("emerald_plus"), null, LolalyticsPeriod.LAST_30_DAYS, Read.CACHED_FRESH),
                 "Eintrag ohne Itemplätze 1–2 gilt als veraltet");
-        assertTrue(client.build("zed", "emerald_plus", null, LolalyticsPeriod.LAST_30_DAYS, Read.CACHED_THEN_REFRESH) != null,
+        assertTrue(client.build("zed", LolalyticsSegment.global("emerald_plus"), null, LolalyticsPeriod.LAST_30_DAYS, Read.CACHED_THEN_REFRESH) != null,
                 "mit staleOk weiter sofort sichtbar");
     }
 
@@ -161,13 +161,13 @@ class LolalyticsClientTest {
         FakeHttpFetcher fake = new FakeHttpFetcher().respond(buildUrl("zed"), LolalyticsPages.build());
         FileCache cache = new FileCache(tmp);
         LolalyticsClient client = new LolalyticsClient(fake, cache, INTERVAL);
-        client.build("zed", "emerald_plus", null, LolalyticsPeriod.LAST_30_DAYS, Read.FETCH);
+        client.build("zed", LolalyticsSegment.global("emerald_plus"), null, LolalyticsPeriod.LAST_30_DAYS, Read.FETCH);
         Path file = cache.pathFor(FileCache.GLOBAL, "lolalytics/build_v4_zed_emerald_plus_main_30d.json");
         Files.setLastModifiedTime(file, FileTime.from(Instant.now().minus(Duration.ofDays(2))));
 
         // Erneuerung angestoßen, dann derselbe Eintrag ohne alte Werte: höchstens ein weiterer Abruf.
-        client.build("zed", "emerald_plus", null, LolalyticsPeriod.LAST_30_DAYS, Read.STALE_THEN_REFRESH);
-        client.build("zed", "emerald_plus", null, LolalyticsPeriod.LAST_30_DAYS, Read.FETCH);
+        client.build("zed", LolalyticsSegment.global("emerald_plus"), null, LolalyticsPeriod.LAST_30_DAYS, Read.STALE_THEN_REFRESH);
+        client.build("zed", LolalyticsSegment.global("emerald_plus"), null, LolalyticsPeriod.LAST_30_DAYS, Read.FETCH);
         Thread.sleep(INTERVAL.toMillis() * 3);
         assertEquals(2, fake.requests().size(), "der Eintrag wird nur einmal erneuert");
         assertTrue(Files.getLastModifiedTime(file).toInstant().isAfter(Instant.now().minusSeconds(60)));

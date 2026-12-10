@@ -31,10 +31,11 @@ public final class SummonerHistory {
     static final int VERSION = 2;
     /**
      * Inhalt je Match ({@code x}): 2 = mit Lane-Gegner, Team-Kills und erweiterten Werten, 3 = dazu die Champions des
-     * Gegnerteams ({@code e}, für die Bilanz gegen Champions auf jeder Position). Ältere Einträge gelten als
+     * Gegnerteams ({@code e}, für die Bilanz gegen Champions auf jeder Position), 4 = dazu die Einsätze je Fähigkeit
+     * (Rekorde). Ältere Einträge gelten als
      * veraltet und werden bei der nächsten Abfrage neu geladen; bis dahin bleiben sie lesbar.
      */
-    static final int SCHEMA = 3;
+    static final int SCHEMA = 4;
     /** Ab diesem Schema hat ein Eintrag Lane-Gegner, Team-Kills und erweiterte Werte ({@code MatchRow.Details}). */
     static final int DETAILS_SCHEMA = 2;
     /** Etwas mehr als {@link SummonerLookup#MAX_MATCHES}, damit neue Spiele die größte Abfrage nicht neu laden lassen. */
@@ -46,7 +47,7 @@ public final class SummonerHistory {
             "summoner1Id", "summoner2Id", "item0", "item1", "item2", "item3", "item4", "item5", "item6",
             "teamId", "visionScore", "wardsPlaced", "wardsKilled", "visionWardsBoughtInGame", "detectorWardsPlaced",
             "goldEarned", "totalDamageDealtToChampions", "totalDamageTaken", "doubleKills", "tripleKills", "quadraKills",
-            "pentaKills");
+            "pentaKills", "spell1Casts", "spell2Casts", "spell3Casts", "spell4Casts");
     /** Aus {@code challenges}: Kill-Beteiligung, Schadensanteil, Lane-Vorsprung (Gold und EP nach der Lane-Phase), Solo-Kills. */
     private static final List<String> CHALLENGE_FIELDS = List.of("killParticipation", "teamDamagePercentage",
             "laningPhaseGoldExpAdvantage", "soloKills");

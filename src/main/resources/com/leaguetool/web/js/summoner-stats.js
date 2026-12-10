@@ -265,10 +265,13 @@ const RECENT = 20;
 const FOCUS_TOP = 3;
 
 function hoursAndMinutes(seconds) {
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.round((seconds % 3600) / 60);
+  const total = Math.round(seconds / 60); // erst runden, sonst entsteht „8 Std. 60 Min.“
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
   return hours ? `${hours} Std. ${minutes} Min.` : `${minutes} Min.`;
 }
+
+const gameCount = (n) => `${n} ${n === 1 ? 'Spiel' : 'Spiele'}`;
 
 function clock(seconds) {
   const total = Math.round(seconds); // erst runden, sonst wird aus 1799,6 s „29:60“
@@ -316,9 +319,9 @@ export function StyleSection({ matches, data, totalChampions }) {
   const sideGames = sides[0].games + sides[1].games;
 
   return html`<div class="summoner-section style-grid">
-    <${Card} title="Spielstil" aside=${html`<span class="muted">${all.games} Spiele in der Auswahl</span>`} cls="style-wide">
+    <${Card} title="Spielstil" aside=${html`<span class="muted">${gameCount(all.games)} in der Auswahl</span>`} cls="style-wide">
       <div class="report-head six">
-        <div class="kpi"><strong>${all.games}</strong><span>Spiele</span></div>
+        <div class="kpi"><strong>${all.games}</strong><span>${all.games === 1 ? 'Spiel' : 'Spiele'}</span></div>
         <div class="kpi"><strong class=${winRateTone(all.wins / all.games)}>${percent(all.wins / all.games)}</strong><span>${all.wins}S ${all.games - all.wins}N</span></div>
         <div class="kpi"><strong>${kdaRatio(all)}</strong><span>Ø KDA</span></div>
         <div class="kpi"><strong>${all.kpGames ? percent(all.kp / all.kpGames, 0) : '–'}</strong><span>Killbeteiligung</span></div>
@@ -336,7 +339,7 @@ export function StyleSection({ matches, data, totalChampions }) {
         ['Gesamtspielzeit', hoursAndMinutes(recent.seconds), hoursAndMinutes(all.seconds)],
       ]} />
     <//>
-    <${Card} title="Leistungsmetriken" aside=${all.details < all.games ? html`<span class="muted">aus ${all.details} Spielen mit erweiterten Daten</span>` : null}>
+    <${Card} title="Leistungsmetriken" aside=${all.details < all.games ? html`<span class="muted">aus ${all.details} ${all.details === 1 ? 'Spiel' : 'Spielen'} mit erweiterten Daten</span>` : null}>
       ${all.details === 0 ? html`<p class="muted">Erst nach einer neuen Abfrage verfügbar (alter Cache).</p>` : html`<${DataGrid} rows=${[
         ['Schaden pro Minute', number(perMinute(all, all.damage))],
         ['Schadensanteil', all.shareGames ? percent(all.share / all.shareGames) : '–'],
@@ -354,7 +357,7 @@ export function StyleSection({ matches, data, totalChampions }) {
         ${sides.map((s) => html`<div class=${`side-bar ${s.side}`} key=${s.side}>
           <span>${s.side === 'blue' ? 'Blaue Seite' : 'Rote Seite'}</span>
           <div class="bar"><i style=${{ width: `${sideGames ? (s.games / sideGames) * 100 : 0}%` }}></i></div>
-          <small>${s.games} Spiele (${percent(s.games / sideGames, 0)})</small>
+          <small>${gameCount(s.games)} (${percent(s.games / sideGames, 0)})</small>
           <strong class=${s.games ? winRateTone(s.wins / s.games) : ''}>${s.games ? percent(s.wins / s.games) : '–'}</strong>
         </div>`)}
         ${sides[0].games && sides[1].games ? html`<small class="muted">Gewinnratenlücke: ${fixed(Math.abs(sides[0].wins / sides[0].games - sides[1].wins / sides[1].games) * 100)} Pp. zugunsten ${sides[0].wins / sides[0].games >= sides[1].wins / sides[1].games ? 'Blau' : 'Rot'}</small>` : null}
@@ -370,7 +373,7 @@ export function StyleSection({ matches, data, totalChampions }) {
       <section class="time-main">
       <div class="time-head"><strong>Wochentag</strong><small class="muted">Balken = Spiele · Farbe = Winrate</small></div>
       <div class="col-chart tall">${weekdays.map((d) => html`<div class="col" key=${d.label}
-        data-tip=${`${d.label} · ${d.games} Spiele · ${d.wins}S ${d.games - d.wins}N${d.games ? ` · ${percent(d.wins / d.games)} WR` : ''}`}>
+        data-tip=${`${d.label} · ${gameCount(d.games)} · ${d.wins}S ${d.games - d.wins}N${d.games ? ` · ${percent(d.wins / d.games)} WR` : ''}`}>
         <div class="col-track"><i class=${d.games ? winRateTone(d.wins / d.games) : ''} style=${{ height: `${(d.games / maxWeekday) * 100}%` }}></i></div>
         <small>${d.label.slice(0, 2)} · ${d.games}</small><small class=${d.games ? winRateTone(d.wins / d.games) : 'muted'}>${d.games ? percent(d.wins / d.games, 0) : '–'}</small>
       </div>`)}</div>
@@ -378,12 +381,12 @@ export function StyleSection({ matches, data, totalChampions }) {
       <section class="time-side">
       <div class="time-head"><strong>Stündlich</strong><small class="muted">±3 Std. um ${now}:00 · Balken = Spiele</small></div>
       <div class="col-chart">${around.map((h) => html`<div class=${`col${h.hour === now ? ' now' : ''}`} key=${h.hour}
-        data-tip=${`${h.hour}:00 · ${h.games} Spiele · ${h.wins}S ${h.games - h.wins}N${h.games ? ` · ${percent(h.wins / h.games)} WR` : ''}`}>
+        data-tip=${`${h.hour}:00 · ${gameCount(h.games)} · ${h.wins}S ${h.games - h.wins}N${h.games ? ` · ${percent(h.wins / h.games)} WR` : ''}`}>
         <div class="col-track"><i style=${{ height: `${(h.games / maxWindow) * 100}%` }}></i></div>
         <small>${h.hour}:00</small><small class=${h.games ? winRateTone(h.wins / h.games) : 'muted'}>${h.games ? percent(h.wins / h.games, 0) : '–'}</small>
       </div>`)}</div>
       <div class="heatmap" aria-label="Spiele je Stunde">${hours.map((h) => html`<i key=${h.hour}
-        style=${{ opacity: 0.12 + (h.games / maxHour) * 0.88 }} data-tip=${`${h.hour}:00 · ${h.games} Spiele${h.games ? ` · ${percent(h.wins / h.games)} WR` : ''}`}></i>`)}</div>
+        style=${{ opacity: 0.12 + (h.games / maxHour) * 0.88 }} data-tip=${`${h.hour}:00 · ${gameCount(h.games)}${h.games ? ` · ${percent(h.wins / h.games)} WR` : ''}`}></i>`)}</div>
       <div class="heatmap-legend"><small class="muted">0:00</small><small class="muted">Farbintensität = Spiele</small><small class="muted">23:00</small></div>
       </section>
       </div>
