@@ -1,5 +1,25 @@
 [
   {
+    "version": "2.7.1",
+    "date": "2026-12-13",
+    "title": "Draft: Mastery einrechnen",
+    "sections": [
+      {
+        "kind": "new",
+        "items": [
+          "Draft: Neue Option „Mastery einrechnen“ (Standard aus): Deine Mastery Points aller eigenen Konten zählen zur Siegchance und zur Reihenfolge der Vorschläge, nur für deinen Pick und deine Rolle"
+        ]
+      },
+      {
+        "kind": "improved",
+        "items": [
+          "Summoner: „Alle meine Konten“ erscheint im Rate-Limit sofort mit den gespeicherten Rängen und Mastery Points",
+          "Summoner: Der Wert „Sicht“ heißt jetzt überall „Vision“"
+        ]
+      }
+    ]
+  },
+  {
     "version": "2.7.0",
     "date": "2026-12-10",
     "title": "Summoner: Match-Details und Rekorde",
@@ -114,7 +134,7 @@
       {
         "kind": "new",
         "items": [
-          "Summoner: Ein Klick auf ein Match klappt alle Teilnehmer auf (KDA, Schaden, CS, Gold, Sicht, Runen, Items, Bans und Ziele); ein Klick auf einen Spieler öffnet sein Profil mit den letzten 20 Matches",
+          "Summoner: Ein Klick auf ein Match klappt alle Teilnehmer auf (KDA, Schaden, CS, Gold, Vision, Runen, Items, Bans und Ziele); ein Klick auf einen Spieler öffnet sein Profil mit den letzten 20 Matches",
           "Summoner: Zurück-Knopf zu den zuletzt per Klick verlassenen Profilen (bis zu 5)",
           "Summoner: Laden neuer Matches lässt sich abbrechen (Fortschrittskarte und Statusleiste); Geladenes bleibt gespeichert",
           "Summoner: Ältere Matches lassen sich unten in der Match-Liste nachladen (bis 50, dann 100)",

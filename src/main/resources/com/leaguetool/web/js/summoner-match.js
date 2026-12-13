@@ -34,14 +34,14 @@ const OBJECTIVES = [
 ];
 
 const RATING_PARTS = [
-  ['kda', 'KDA/Tode'], ['participation', 'Beteiligung'], ['damage', 'Schaden'], ['economy', 'Gold/CS'], ['vision', 'Sicht'],
+  ['kda', 'KDA/Tode'], ['participation', 'Beteiligung'], ['damage', 'Schaden'], ['economy', 'Gold/CS'], ['vision', 'Vision'],
   ['objectives', 'Objectives/Türme'], ['frontline', 'Tank/Heilung/CC'],
 ];
 
 const PINGS = {
   allIn: 'All-in', assistMe: 'Hilfe', basic: 'Ping', command: 'Befehl', danger: 'Gefahr', enemyMissing: 'Gegner fehlt',
-  enemyVision: 'Gegnerische Sicht', getBack: 'Zurück', hold: 'Warten', needVision: 'Brauche Sicht', onMyWay: 'Bin unterwegs',
-  push: 'Pushen', retreat: 'Rückzug', visionCleared: 'Sicht entfernt',
+  enemyVision: 'Gegnerische Vision', getBack: 'Zurück', hold: 'Warten', needVision: 'Brauche Vision', onMyWay: 'Bin unterwegs',
+  push: 'Pushen', retreat: 'Rückzug', visionCleared: 'Vision entfernt',
 };
 
 const MULTIKILLS = { 2: 'Double', 3: 'Triple', 4: 'Quadra', 5: 'Penta' };

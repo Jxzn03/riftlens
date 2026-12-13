@@ -45,7 +45,7 @@ Abfragen erhalten; abgerufen und gespeichert werden weiter alle Matches, die Kar
   sieben höchsten Mastery Points (aufklappen: erst 20 weitere, dann alle) und der Match-Verlauf (zuerst 50 Spiele, „weitere anzeigen“ und „Alle anzeigen“ laden den
   Rest). Ein Klick auf ein Match (oder den Pfeil rechts) klappt alle Teilnehmer auf: beide Teams (Arena: Duos nach
   Platzierung) mit Ergebnis, Kills, Gold, Zielen und Bans, je Spieler Champion-Stufe, Spells, Runen, KDA mit
-  Kill-Beteiligung, Schaden an Champions (Balken), CS je Minute, Gold, Sicht und Items, dazu weitere Reiter
+  Kill-Beteiligung, Schaden an Champions (Balken), CS je Minute, Gold, Vision und Items, dazu weitere Reiter
   ([`nutzung-summoner-match.md`](nutzung-summoner-match.md)). Ein Klick auf einen Namen
   fragt dessen Profil ab (mit seiner aktuellen Riot-ID, auch nach einer Umbenennung), dabei immer nur die letzten
   20 Matches, egal welche Anzahl gewählt ist (gilt auch für Namen unter „Häufige Mitspieler“); „Zurück zu …“ über dem Profil

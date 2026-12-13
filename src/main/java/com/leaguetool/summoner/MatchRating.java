@@ -89,7 +89,7 @@ public final class MatchRating {
         /** Heilung und Schilde auf Mitspieler. */
         HEAL(false, 0.70, 0.07, 0.04, 0.04, 0.02, 2.78),
         CONTROL(false, 0.47, 0.89, 0.95, 0.66, 0.41, 1.52),
-        /** Nur im Verlauf: platzierte und zerstörte Wards statt Sichtwert. */
+        /** Nur im Verlauf: platzierte und zerstörte Wards statt Vision Score. */
         WARDS(true, 0.30, 0.69, 0.59, 0.71, 0.69, 2.14),
         /** Nur im Verlauf: erlittener Schaden statt {@link #TANK}. */
         TAKEN(false, 0.20, 1.18, 1.16, 0.90, 0.81, 0.83),
@@ -198,7 +198,7 @@ public final class MatchRating {
     }
 
     /**
-     * Wertung je Spieler und Messpunkt der Timeline. Dort fehlen Sichtwert, Objective-Schaden, Heilung und CC:
+     * Wertung je Spieler und Messpunkt der Timeline. Dort fehlen Vision Score, Objective-Schaden, Heilung und CC:
      * Stattdessen zählen Wards, Beteiligungen an Monstern und Gebäuden und erlittener Schaden. Die ersten Minuten sind
      * zur 5 hin gedämpft. Der Abstand zur Match-Wertung wird mit der Spielzeit wachsend eingerechnet, sodass die Kurve
      * ohne Sprung bei der Match-Wertung endet.

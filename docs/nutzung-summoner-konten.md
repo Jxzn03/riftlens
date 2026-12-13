@@ -14,7 +14,8 @@ als erste Schnellzugriffe unter der Suche, das Live-Spiel hat je Konto einen Kno
 Ab zwei eigenen Konten steht unter der Suche der Knopf „Alle meine Konten“. Er zeigt Übersicht,
 Champions, Spielstil, Rekorde und Mastery Points über alle eigenen Konten zusammen: Matches und Mitspieler aus den gespeicherten
 Spielen (auch ohne API-Key), jedes Match mit seinem Konto. Mit aktivierter Riot-API kommen die Ränge je Konto und die
-Meisterschaft dazu (Punkte zusammengezählt, Stufe vom stärksten Konto). Neue Spiele erscheinen erst, wenn ein Konto
+Meisterschaft dazu (Punkte zusammengezählt, Stufe vom stärksten Konto); bremst Riots Rate-Limit, erscheinen beide sofort
+mit dem Stand der letzten Abfrage. Neue Spiele erscheinen erst, wenn ein Konto
 einzeln abgefragt wurde; die Kontonamen oben führen direkt dorthin. Die Auswahl bleibt wie eine normale Suche nach einem
 Neustart erhalten. Das Live-Spiel gibt es nur je Konto.
 

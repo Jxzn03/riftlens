@@ -60,7 +60,7 @@ const GROUPS = [
     ],
   },
   {
-    value: 'vision', label: 'Sicht', lists: [
+    value: 'vision', label: 'Vision', lists: [
       counted('vision', 'Vision Score'),
       list('vspm', 'Vision Score pro Minute', perMinute('vision'), fixed(2), (v) => `${v} Vision Score pro Minute`),
       counted('wardsPlaced', 'Platzierte Wards', 'platzierte Wards'),

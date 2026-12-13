@@ -25,9 +25,9 @@ Auswertungsfenster gelten wie dort beschrieben.
 - **Spielstil:** Spiele, Winrate, KDA, Kill-Beteiligung, Gesamtspielzeit und Ø Spiellänge; Vergleich der letzten 20 Spiele
   mit der ganzen Auswahl; blaue und rote Seite; Spiele je Wochentag (Balkenhöhe, Farbe = Winrate); Spiele je Stunde (drei Stunden um die aktuelle
   Uhrzeit und alle 24 Stunden als Farbstreifen); Champion-Pool und -Fokus (Anteil der drei meistgespielten) und
-  Leistungsmetriken (Schaden, Gold, CS und Sicht pro Minute, Control Wards, Solo-Kills, Mehrfachkills).
+  Leistungsmetriken (Schaden, Gold, CS und Vision pro Minute, Control Wards, Solo-Kills, Mehrfachkills).
 - **Rekorde:** die fünf besten Einzelspiele je Liste, umschaltbar zwischen Kampf, Mehrfachkills (bei
-  Pentakills mit Gesamtzahl), Farm und Gold, Sicht, Spiel (längstes Spiel, schnellster Sieg) und Fähigkeiten (meiste
+  Pentakills mit Gesamtzahl), Farm und Gold, Vision, Spiel (längstes Spiel, schnellster Sieg) und Fähigkeiten (meiste
   Casts je Taste mit Champion und Name der Fähigkeit). Gewertet wird nur Summoner's Rift gegen Menschen; der
   Modus-Filter grenzt das ein, das Auswertungsfenster („Letzte N“) gibt es hier nicht. Oben stehen die Zahl der
   gewerteten Spiele und das Datum des ältesten. Übertrifft ein Spiel aus ARAM, URF, Arena o. Ä. den ersten Platz einer

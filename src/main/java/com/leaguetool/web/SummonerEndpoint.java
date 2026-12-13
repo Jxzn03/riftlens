@@ -14,6 +14,7 @@ import com.leaguetool.data.riot.Platform;
 import com.leaguetool.data.riot.RiotAccount;
 import com.leaguetool.data.riot.RiotApiClient;
 import com.leaguetool.data.riot.RiotApiException;
+import com.leaguetool.draft.MasteryCurve;
 import com.leaguetool.model.Champion;
 import com.leaguetool.model.Role;
 import com.leaguetool.summoner.ChampionStats;
@@ -170,7 +171,7 @@ final class SummonerEndpoint {
     /**
      * Antwort von {@code GET summoner/combined}: ein Profil wie bei einem einzelnen Konto, dazu die Konten.
      *
-     * @param riotNote warum Ränge oder Meisterschaft fehlen, sonst {@code null}
+     * @param riotNote warum Ränge oder Meisterschaft fehlen oder nicht aktuell sind, sonst {@code null}
      */
     private record CombinedResponse(@JsonUnwrapped SummonerLookup.Data data, boolean combined, List<AccountMatches> accounts,
                                     String riotNote, boolean own, Recommendations recommendations) {
@@ -243,7 +244,8 @@ final class SummonerEndpoint {
     /**
      * Übersicht über alle eigenen Konten zusammen: Matches und Mitspieler nur aus dem Cache (auch ohne Key). Ist die
      * Riot-API eingerichtet, kommen je Konto Ränge (league-v4) und Meisterschaft (champion-mastery-v4) dazu, also
-     * höchstens zwei Aufrufe je Konto; schlägt das fehl, bleibt die Übersicht ohne sie.
+     * höchstens zwei Aufrufe je Konto. Bremst das Rate-Limit oder schlägt der Abruf fehl, kommen beide aus dem
+     * gespeicherten Profil der letzten Abfrage, ohne zu warten.
      */
     private Object combined(LolalyticsSegment segment) {
         List<AppSettings.OwnAccount> accounts = ctx.settings().ownAccounts();
@@ -257,21 +259,39 @@ final class SummonerEndpoint {
         List<RankedEntry> ranked = new ArrayList<>();
         List<List<Mastery>> masteries = new ArrayList<>();
         String riotNote = null;
-        if (ctx.settings().riotApiKey().isEmpty() || ctx.riotApi().isEmpty()) {
+        if (!riotConfigured()) {
             riotNote = "Ränge und Meisterschaft nur mit aktivierter Riot-API; Matches kommen aus dem Speicher.";
         } else {
+            List<String> missing = new ArrayList<>();
+            boolean keyRejected = false;
             for (AppSettings.OwnAccount a : accounts) {
                 RiotApiClient client = ctx.riotClient(platform(a.platform()));
-                try {
-                    RankedEntry.ranked(client.leagueEntriesByPuuid(a.puuid()))
-                            .forEach(entry -> ranked.add(entry.forAccount(a.riotId())));
-                    masteries.add(Mastery.of(client.championMasteries(a.puuid())));
-                } catch (IOException | RuntimeException e) {
-                    riotNote = "Ränge und Meisterschaft fehlen teilweise: " + e.getMessage();
-                    if (e instanceof RiotApiException r && r.isAuthProblem()) {
-                        break;
+                if (!keyRejected) {
+                    // Im Rate-Limit nicht warten: die Übersicht soll sofort erscheinen.
+                    if (client.nanosUntilAvailable(2) >= SummonerLookup.RATE_LIMIT_NOTICE_SECONDS * 1_000_000_000L) {
+                        riotNote = "Riots Rate-Limit bremst gerade: Ränge und Mastery Points sind vom Stand der letzten Abfrage.";
+                    } else {
+                        try {
+                            List<RankedEntry> entries = RankedEntry.ranked(client.leagueEntriesByPuuid(a.puuid()));
+                            masteries.add(Mastery.of(client.championMasteries(a.puuid())));
+                            entries.forEach(entry -> ranked.add(entry.forAccount(a.riotId())));
+                            continue;
+                        } catch (IOException | RuntimeException e) {
+                            riotNote = "Ränge und Mastery Points teils vom Stand der letzten Abfrage: " + e.getMessage();
+                            keyRejected = e instanceof RiotApiException r && r.isAuthProblem();
+                        }
                     }
                 }
+                Optional<StoredProfile> stored = HistoryStore.shared(ctx.cache(), a.puuid()).profile();
+                if (stored.isPresent()) {
+                    stored.get().ranked().forEach(entry -> ranked.add(entry.forAccount(a.riotId())));
+                    masteries.add(stored.get().mastery());
+                } else {
+                    missing.add(a.riotId());
+                }
+            }
+            if (!missing.isEmpty()) {
+                riotNote += " Nichts gespeichert für " + String.join(", ", missing) + ".";
             }
         }
         List<AccountMatches> accountRows = new ArrayList<>();
@@ -291,20 +311,36 @@ final class SummonerEndpoint {
     // ------------------------------------------------------------------ Eigenes Konto
 
     /**
-     * Eigene Konten und die gemeinsame Bilanz aller eigenen Konten (Haupt- und Zweitkonten zusammengezählt), nur aus
-     * dem Cache.
+     * Eigene Konten, die gemeinsame Bilanz und die Mastery Points aller eigenen Konten (Haupt- und Zweitkonten
+     * zusammengezählt), nur aus dem Cache. {@code mastery.missing} nennt Konten ohne gespeicherte Mastery Points.
      */
     private Object own() {
         List<AppSettings.OwnAccount> accounts = ctx.settings().ownAccounts();
         List<MatchRow> matches = new ArrayList<>();
         List<Map<String, Object>> out = new ArrayList<>();
+        List<List<Mastery>> masteries = new ArrayList<>();
+        List<String> missing = new ArrayList<>();
         for (AppSettings.OwnAccount a : accounts) {
             SummonerHistory history = HistoryStore.shared(ctx.cache(), a.puuid());
             matches.addAll(MatchOverview.rows(history));
+            List<Mastery> mastery = history.profile().map(StoredProfile::mastery).orElse(List.of());
+            if (mastery.isEmpty()) {
+                missing.add(a.riotId());
+            } else {
+                masteries.add(mastery);
+            }
             out.add(Json.obj("riotId", a.riotId(), "platform", a.platform(), "matches", history.matches().size()));
         }
         return Json.obj("accounts", out, "max", AppSettings.MAX_OWN_ACCOUNTS,
-                "matchups", accounts.isEmpty() ? null : OwnMatchups.of(matches));
+                "matchups", accounts.isEmpty() ? null : OwnMatchups.of(matches),
+                "mastery", masteries.isEmpty() ? null : ownMastery(Mastery.combine(masteries), missing));
+    }
+
+    /** Übung je Champion für den Draft; {@code unknownRating} gilt für Champions ganz ohne Punkte. */
+    private static Map<String, Object> ownMastery(List<Mastery> combined, List<String> missing) {
+        return Json.obj("champions", combined.stream().map(m -> Json.obj("key", m.championKey(), "points", m.points(),
+                        "lastPlayed", m.lastPlayed(), "rating", MasteryCurve.rating(m.points()))).toList(),
+                "unknownRating", MasteryCurve.rating(0), "missing", missing);
     }
 
     /** Body {@code {riotId, platform}} fügt ein Konto hinzu, mit {@code remove: true} wird es entfernt (ohne Abruf). */

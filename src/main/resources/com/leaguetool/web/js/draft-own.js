@@ -1,6 +1,6 @@
 // Draft-Tab: eigene Bilanz gegen den Lane-Gegner (nur eigene Konten aus dem Cache).
 import { html, useEffect, useState } from '/vendor/htm-preact.js';
-import { percent, useAdvancedTips, winRateTone, api } from './core.js';
+import { number, percent, useAdvancedTips, winRateTone, api } from './core.js';
 
 /**
  * Eigene Matchup-Bilanz aus den gespeicherten Matches des eigenen Kontos (Summoner-Tab). Nur lesen, kein Riot-Abruf
@@ -93,6 +93,77 @@ export function ownLaneMatch(ownLane, champion, role) {
   }
   const vs = ownLane.vs[enemy];
   return { enemy, mine: vs ? vs.champions.find((c) => c.key === champion) || null : null };
+}
+
+// ------------------------------------------------------------------ Mastery Points
+
+/** Zuletzt unter „Beste Picks“ fürs eigene Team gewählte Rolle, damit die Siegchance beim Seitenwechsel gleich bleibt. */
+let rememberedFilterRole = null;
+
+/** Zurück zu „Für mein Team“ mit dessen letztem Rollenfilter: Der für den Gegner gewählte ist nicht deine Rolle. */
+export const ownSidePatch = () => ({ side: 'ally', role: rememberedFilterRole || '' });
+
+/**
+ * Eigene Rolle für „Mastery einrechnen“: wie `ownRoleOf`, dazu vor dem eigenen Pick die im Client zugewiesene Rolle.
+ * So zählt die Mastery schon bei der Auswahl, und der Rollenfilter darf dabei auf der Rolle eines Mitspielers stehen.
+ */
+export function masteryRoleOf(view, slots, localChampion, hints) {
+  // „Für den Gegner“ nutzt denselben Rollenfilter: Dort gilt weiter die zuletzt fürs eigene Team gewählte Rolle.
+  if (view.side === 'ally') {
+    rememberedFilterRole = view.role || null;
+  }
+  const placed = view.loadedDraft?.ownRole || (localChampion && view.ally.some((s) => s && s.champion === localChampion));
+  const assigned = placed ? null : hints.find((h) => h && h.local)?.role;
+  if (assigned) {
+    // Steht dort schon ein anderer Champion (Rollentausch, geladener Draft), ist es nicht deiner: keine Mastery einrechnen.
+    return (slots?.ally || []).some((s) => s.role === assigned) ? null : assigned;
+  }
+  return ownRoleOf(view, slots, localChampion) || rememberedFilterRole;
+}
+
+const ratingOf = (winRate) => -400 * Math.log10(1 / winRate - 1);
+const winRateOf = (rating) => 1 / (1 + 10 ** (-rating / 400));
+
+/**
+ * Draft-Ergebnis mit deinen Mastery Points: Ihr Rating (Kurve im Backend, `MasteryCurve`) addiert sich zur Siegchance,
+ * und zwar nur für deinen eigenen Pick bzw., solange deine Rolle offen ist, für die Vorschläge auf dieser Rolle.
+ * Gerechnet wird hier, damit Schalter und Rollenwechsel keine neue Anfrage brauchen. Ohne Rolle bleibt alles gleich.
+ */
+export function withMastery(result, mastery, role) {
+  if (!result || !mastery || !role) {
+    return result;
+  }
+  const byKey = new Map(mastery.champions.map((m) => [m.key, m]));
+  const infoOf = (champion) => byKey.get(champion) || { points: 0, lastPlayed: 0, rating: mastery.unknownRating };
+  const pick = result.slots.ally.find((s) => s.role === role);
+  const pickRating = pick ? infoOf(pick.champion).rating : 0;
+  const totalRating = result.analysis.totalRating + pickRating;
+  // Dein fester Pick steckt in jedem Vorschlag, bei Vorschlägen für den Gegner mit umgekehrtem Vorzeichen.
+  const ally = result.side === 'ally';
+  const base = ally ? pickRating : -pickRating;
+  const suggestions = result.suggestions.map((s) => {
+    const own = ally && !pick && s.role === role ? infoOf(s.champion) : null;
+    const before = winRateOf(ratingOf(s.winRate - s.delta) + base);
+    const winRate = winRateOf(ratingOf(s.winRate) + base + (own ? own.rating : 0));
+    return { ...s, winRate, delta: winRate - before, mastery: own, masteryRating: own ? own.rating : null };
+  }).sort((a, b) => b.winRate - a.winRate);
+  return {
+    ...result,
+    suggestions,
+    masteryInSuggestions: ally && !pick,
+    analysis: { ...result.analysis, totalRating, winRate: winRateOf(totalRating), masteryRating: pick ? pickRating : null },
+  };
+}
+
+/** Tooltip zur Mastery eines Vorschlags: Punkte und letztes Spiel. */
+export function masteryTip(info) {
+  if (!info) {
+    return 'Zählt nur auf deiner Rolle';
+  }
+  if (!info.points) {
+    return 'Noch keine Mastery Points auf diesem Champion';
+  }
+  return `${number(info.points)} Mastery Points (eigene Konten)${info.lastPlayed ? `, zuletzt gespielt am ${new Date(info.lastPlayed).toLocaleDateString('de-DE')}` : ''}`;
 }
 
 /** Kurze Bilanz eines Vorschlags gegen seinen Lane-Gegner („Du 4:1“); `empty` steht ohne eigene Spiele. */

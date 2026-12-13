@@ -2,12 +2,12 @@
 import { html, useState, useEffect, useMemo, useRef } from '/vendor/htm-preact.js';
 import { store, useStore, useViewState, useSourceLabel, api, normalize, percent, sortRows, activeSort, openChampion, toast, useAdvancedTips, ROLES, roleLabel } from './core.js';
 import { Icon, Img, Button, Segmented, Switch, Card, Empty, ErrorNote, Loading, Tag, Spinner, FavoriteMark, useDismiss, SortColumnTh, PickerDialog } from './ui.js';
-import { RATING_PARTS, TEAM_SIZE, MAX_BANS, TOP_PICKS, MAX_TABLE_ROWS, AUTO_MIN_GAMES, CLIENT_ID, DEFAULTS, impact, signed, impactText, toneOf, count, ARCHIVE_DELAY_MS, completeDraftKey, shownRolesOf, bumpDraftArchive, ModeTile, NO_PICKER_LOCKS } from './draft-base.js';
+import { ratingParts, partText, TEAM_SIZE, MAX_BANS, TOP_PICKS, MAX_TABLE_ROWS, AUTO_MIN_GAMES, CLIENT_ID, DEFAULTS, impact, signed, impactText, toneOf, count, ARCHIVE_DELAY_MS, completeDraftKey, shownRolesOf, bumpDraftArchive, ModeTile, NO_PICKER_LOCKS } from './draft-base.js';
 import { NO_LOCKS, storedTarget, compareStored, saveStoredRoles, useFearless, FearlessTile, FearlessPanel } from './draft-fearless.js';
 import { draftChanges, Archive } from './draft-archive.js';
 import { Analysis, WinPanel } from './draft-analysis.js';
 import { ActiveOptions, AvoidTag, DraftOptions, FavMark, FavTags, QuickFilter, useDraftMarks } from './draft-options.js';
-import { OwnLaneRecord, OwnPickRecord, localChampionOf, ownLaneMatch, ownLaneOf, ownRoleOf, useOwnMatchups } from './draft-own.js';
+import { OwnLaneRecord, OwnPickRecord, localChampionOf, ownLaneMatch, ownLaneOf, ownRoleOf, ownSidePatch, masteryRoleOf, masteryTip, useOwnMatchups, withMastery } from './draft-own.js';
 import { useFavorites, useFavoriteInfo, toggleFavorite, useAvoid, toggleAvoid } from './favorites.js';
 
 // ------------------------------------------------------------------ Archiv: Aufzeichnung
@@ -293,7 +293,7 @@ export function DraftView() {
     if (!sideResetDone) {
       sideResetDone = true;
       if (view.side !== 'ally') {
-        setView({ side: 'ally' });
+        setView(ownSidePatch());
       }
     }
   }, []);
@@ -305,7 +305,21 @@ export function DraftView() {
   // Champion-Key → Spiel, in dem er gespielt wurde. Ein geladenes Serienspiel bringt seine eigenen Sperren mit.
   const lockedList = fearlessContext ? fearlessContext.locked : fearlessActive ? fearless.state.locked : NO_LOCKS;
   const locked = useMemo(() => new Map(lockedList.map((l) => [l.champion, l.game])), [lockedList]);
-  const { result, error, loading, completing, requestId } = useDraftResult(view, dataSource, locked);
+  const { result: plainResult, error, loading, completing, requestId } = useDraftResult(view, dataSource, locked);
+  const ownMatchups = useOwnMatchups();
+  const ownMastery = ownMatchups?.mastery || null;
+  const client = useClientSync();
+  const hints = useMemo(() => {
+    const cs = client.champSelect;
+    return cs ? { ally: cs.ally, enemy: cs.enemy } : { ally: [], enemy: [] };
+  }, [client.champSelect]);
+  const localChampion = localChampionOf(view.ally, hints.ally);
+  // Mastery einrechnen: nur mit eigenem Konto und bekannter eigener Rolle, ohne neue Anfrage.
+  const masteryOn = Boolean(view.mastery && ownMastery);
+  // Immer aufrufen: Es merkt sich die Filterrolle auch, solange die Option noch aus ist.
+  const ownMasteryRole = masteryRoleOf(view, plainResult?.slots, localChampion, hints.ally);
+  const masteryRole = masteryOn ? ownMasteryRole : null;
+  const result = useMemo(() => withMastery(plainResult, masteryOn ? ownMastery : null, masteryRole), [plainResult, ownMastery, masteryOn, masteryRole]);
   // Für die Archiv-Aufnahme (Modulebene) merken, was das Brett an Auto-Rollen zeigt; ohne offenen Tab gibt es nichts.
   useEffect(() => {
     shownSlots = loading || !result ? null : result.slots;
@@ -314,15 +328,7 @@ export function DraftView() {
     };
   }, [result, loading]);
   const sourceLabel = useSourceLabel();
-  const ownMatchups = useOwnMatchups();
-  const client = useClientSync();
   const owned = useMemo(() => new Set(client.champSelect ? client.lcu.pickable : []), [client.champSelect, client.lcu]);
-  const hints = useMemo(() => {
-    const cs = client.champSelect;
-    return cs ? { ally: cs.ally, enemy: cs.enemy } : { ally: [], enemy: [] };
-  }, [client.champSelect]);
-  // Eigene Bilanz gegen den Lane-Gegner: am Platz des Gegners und an den Vorschlägen für dein Team.
-  const localChampion = localChampionOf(view.ally, hints.ally);
   // Markierungen (Favoriten, Marvins-Liste) am Brett nur am eigenen Pick und am direkten Lane-Gegner.
   const own = { role: ownRoleOf(view, loading ? null : result?.slots, localChampion), champion: localChampion };
   const ownLane = useMemo(() => ownLaneOf(ownMatchups, view, loading ? null : result, localChampion, Boolean(view.ownAnyRole)),
@@ -437,7 +443,7 @@ export function DraftView() {
           </div>
           <div class="draft-actions-side">
             <${QuickFilter} view=${view} setView=${setView} result=${result} />
-            <${DraftOptions} view=${view} setView=${setView} sourceLabel=${sourceLabel} data=${data} />
+            <${DraftOptions} view=${view} setView=${setView} sourceLabel=${sourceLabel} data=${data} ownMastery=${ownMastery} />
           </div>
         </div>
       </div>
@@ -456,16 +462,16 @@ export function DraftView() {
 
     <div class="draft-tabs">
       <${Segmented} label="Bereich" value=${view.tab}
-        onChange=${(tab) => setView(tab === 'picks' && view.tab !== 'picks' ? { tab, side: 'ally' } : { tab })}
+        onChange=${(tab) => setView(tab === 'picks' && view.tab !== 'picks' && view.side !== 'ally' ? { tab, ...ownSidePatch() } : { tab })}
         options=${[{ value: 'picks', label: 'Beste Picks' }, { value: 'analysis', label: 'Draft-Analyse' }, { value: 'archive', label: 'Archiv' }]} />
-      ${view.tab === 'archive' ? null : html`<${ActiveOptions} view=${view} setView=${setView} />`}
+      ${view.tab === 'archive' ? null : html`<${ActiveOptions} view=${view} setView=${setView} ownMastery=${ownMastery} />`}
     </div>
 
     ${view.tab === 'archive' ? html`<${Archive} data=${data} view=${view} setView=${setView} />`
       : !result ? (loading ? null : html`<${Empty} title="Noch keine Daten" />`)
       : view.tab === 'picks'
         ? html`<${Suggestions} result=${result} data=${data} view=${view} setView=${setView} onTake=${takeSuggestion} busy=${loading} owned=${owned}
-          ownLane=${ownLane} />`
+          ownLane=${ownLane} masteryHint=${masteryOn && !masteryRole} />`
         : html`<${Analysis} result=${result} data=${data} picks=${picks} />`}
 
     ${view.picker ? html`<${ChampionPicker} data=${data} used=${used} locked=${locked} markAvoid=${view.picker.team === 'ally'}
@@ -671,7 +677,7 @@ function ChampionPicker({ data, used, locked, title, onChoose, onClose, markAvoi
 // ------------------------------------------------------------------ Vorschläge
 
 /** Spalten der Tabelle „Weitere Picks“; Klick auf den Kopf sortiert, Zahlen zuerst absteigend. */
-function suggestionColumns(data, ownLane) {
+function suggestionColumns(data, ownLane, parts) {
   const ownMatch = (s) => ownLaneMatch(ownLane, s.champion, s.role)?.mine;
   const own = ownLane ? [{ key: 'own', title: 'Du', tip: 'Deine Bilanz mit diesem Champion gegen den Lane-Gegner auf dieser Rolle (eigene Konten)',
     value: (s) => { const m = ownMatch(s); return m ? m.wins / m.games + m.games / 1000 : -1; } }] : [];
@@ -681,14 +687,14 @@ function suggestionColumns(data, ownLane) {
     { key: 'role', title: 'Rolle', firstDir: 1, value: (s) => ROLES.findIndex((r) => r.value === s.role) },
     { key: 'winRate', title: 'Team-WR', tip: 'Winrate des Teams mit diesem Pick', value: (s) => s.winRate },
     { key: 'delta', title: 'Δ', tip: 'Änderung gegenüber dem Draft ohne diesen Pick', value: (s) => s.delta },
-    ...RATING_PARTS.map((p) => ({ key: p.field, title: p.single, tip: `${p.question} ${p.column}`, value: (s) => s[p.field] })),
+    ...parts.map((p) => ({ key: p.field, title: p.single, tip: `${p.question} ${p.column}`, value: (s) => s[p.field] })),
     { key: 'pickRate', title: 'Pickrate', tip: 'Pickrate auf dieser Rolle in den letzten 30 Tagen', value: (s) => s.pickRate },
     { key: 'games', title: 'Spiele', tip: 'Spiele auf dieser Rolle in den letzten 30 Tagen', value: (s) => s.games },
     ...own,
   ];
 }
 
-function Suggestions({ result, data, view, setView, onTake, busy, owned, ownLane: ownLaneAll = null }) {
+function Suggestions({ result, data, view, setView, onTake, busy, owned, ownLane: ownLaneAll = null, masteryHint = false }) {
   // Deine Bilanz nur an Vorschlägen für dein Team: Gegner-Picks spielst nicht du.
   const ownLane = result.side === 'ally' ? ownLaneAll : null;
   const openRoles = ROLES.filter((r) => result.openRoles.includes(r.value));
@@ -707,7 +713,9 @@ function Suggestions({ result, data, view, setView, onTake, busy, owned, ownLane
       && (!roles || roles.length === 0 || roles.includes(s.role)) && (!favoritesOnly || favorites.has(s.champion));
   }), [result, role, ownedOnly, owned, ally, favorites, favoriteInfo, favoritesOnly]);
   const top = rows.slice(0, TOP_PICKS);
-  const columns = useMemo(() => suggestionColumns(data, ownLane), [data, ownLane]);
+  // Die Spalte „Mastery“ nur, wo sie etwas aussagt: deine Rolle ist offen und in der Liste zu sehen.
+  const parts = ratingParts(Boolean(result.masteryInSuggestions) && rows.some((s) => s.mastery));
+  const columns = useMemo(() => suggestionColumns(data, ownLane, parts), [data, ownLane, parts.length]);
   const sort = activeSort(columns, { key: view.restSort || 'rank', dir: view.restDir || 1 });
   // Sortiert werden alle übrigen Vorschläge, angezeigt die ersten; der Rang bleibt der aus der Gesamtwertung.
   const rest = useMemo(() => sortRows(rows.slice(TOP_PICKS).map((s, i) => ({ ...s, rank: i + TOP_PICKS + 1 })), columns, sort)
@@ -723,12 +731,13 @@ function Suggestions({ result, data, view, setView, onTake, busy, owned, ownLane
 
   return html`<div class=${`draft-suggestions ${busy ? 'busy' : ''}`}>
     <div class="draft-filters">
-      <${Segmented} label="Empfehlungen für" value=${view.side} onChange=${(side) => setView({ side })}
+      <${Segmented} label="Empfehlungen für" value=${view.side} onChange=${(side) => setView(side === 'ally' && view.side !== 'ally' ? ownSidePatch() : { side })}
         options=${[{ value: 'ally', label: 'Für mein Team' }, { value: 'enemy', label: 'Für den Gegner' }]} />
       <${Segmented} label="Rolle" value=${role} onChange=${(value) => setView({ role: value })}
         options=${[{ value: '', label: 'Alle offenen' }, ...openRoles]} />
       ${canFilterOwned ? html`<${Switch} checked=${ownedOnly} onChange=${(value) => setView({ ownedOnly: value })}
         tip="Laut League-Client in dieser Auswahl spielbar (eigene und kostenlose Champions)">Nur spielbare Champions<//>` : null}
+      ${masteryHint && ally ? html`<span class="muted small">Mastery zählt, sobald du deine Rolle wählst</span>` : null}
     </div>
     ${rows.length === 0 ? html`<${Empty} title="Keine Vorschläge">
       ${result.openRoles.length === 0 ? 'Dieses Team ist vollständig.'
@@ -737,7 +746,7 @@ function Suggestions({ result, data, view, setView, onTake, busy, owned, ownLane
       <h3 class="draft-section-title">Top ${top.length} für ${sideText}${role ? ` auf ${roleLabel(role)}` : ''}</h3>
       <div class="draft-top">
         ${top.map((s, i) => html`<${TopCard} key=${`${s.champion}-${s.role}`} rank=${i + 1} suggestion=${s} data=${data} onTake=${onTake} baseText=${baseText}
-          marks=${marksOf(s.champion)}
+          marks=${marksOf(s.champion)} parts=${parts}
           ownMatch=${ownLaneMatch(ownLane, s.champion, s.role)} />`)}
       </div>
       ${rest.length ? html`<${Card} title="Weitere Picks">
@@ -751,7 +760,7 @@ function Suggestions({ result, data, view, setView, onTake, busy, owned, ownLane
               <td><span class="draft-cell-champion">${champion ? html`<${Img} src=${champion.icon} size=${26} />` : null}${champion?.name || s.champion}${marks.favorite ? html`<${FavMark} size=${13} practice=${marks.practice} />` : null}<${FavTags} practice=${marks.practice} offMeta=${marks.offMeta} />${marks.avoid ? html`<${AvoidTag} />` : null}</span></td>
               <td>${roleLabel(s.role)}</td><td><strong>${percent(s.winRate)}</strong></td>
               <td class=${toneOf(s.delta * 100)}>${signed(s.delta * 100)}</td>
-              ${RATING_PARTS.map((p) => html`<td key=${p.field} class=${toneOf(impact(s[p.field]))}>${impactText(s[p.field])}</td>`)}
+              ${parts.map((p) => html`<td key=${p.field} class=${toneOf(impact(s[p.field] || 0))} data-tip=${p.field === 'masteryRating' ? masteryTip(s.mastery) : undefined}>${partText(s[p.field])}</td>`)}
               <td class="muted" data-tip=${advancedTips ? `${percent(s.laneShare)} der Spiele von ${champion?.name || s.champion} auf dieser Rolle` : undefined}>${percent(s.pickRate, 2)}</td>
               <td class="muted">${count(s.games)}</td>
               ${ownLane ? html`<td><${OwnPickRecord} match=${ownLaneMatch(ownLane, s.champion, s.role)} champion=${s.champion} data=${data} empty="–" /></td>` : null}
@@ -762,7 +771,7 @@ function Suggestions({ result, data, view, setView, onTake, busy, owned, ownLane
   </div>`;
 }
 
-function TopCard({ rank, suggestion: s, data, onTake, baseText, marks, ownMatch = null }) {
+function TopCard({ rank, suggestion: s, data, onTake, baseText, marks, parts, ownMatch = null }) {
   const advancedTips = useAdvancedTips();
   const champion = data.championByKey.get(s.champion);
   const favorites = useFavorites();
@@ -779,7 +788,7 @@ function TopCard({ rank, suggestion: s, data, onTake, baseText, marks, ownMatch 
     </span>
     <span class="draft-top-value">${percent(s.winRate)}<small class=${toneOf(s.delta * 100)}>${signed(s.delta * 100)}</small></span>
     <span class="draft-top-parts">
-      ${RATING_PARTS.map((p) => html`<span key=${p.field} data-tip=${p.question}>${p.single} <b class=${toneOf(impact(s[p.field]))}>${impactText(s[p.field])}</b></span>`)}
+      ${parts.map((p) => html`<span key=${p.field} data-tip=${p.field === 'masteryRating' ? masteryTip(s.mastery) : p.question}>${p.single} <b class=${toneOf(impact(s[p.field] || 0))}>${partText(s[p.field])}</b></span>`)}
     </span>
     ${details.length ? html`<span class="draft-top-details">
       ${details.map((d) => {

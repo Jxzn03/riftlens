@@ -34,6 +34,11 @@ export const RATING_PARTS = [
   { field: 'matchupRating', label: 'Matchups', single: 'Matchups', question: 'Wie gut ist der Champion gegen die Gegner?',
     column: 'Beitrag der Matchups gegen den Gegner.', detail: 'Alle Paarungen eigener Champions gegen gegnerische' },
 ];
+/** Vierter Baustein mit „Mastery einrechnen“: gilt nur für deinen eigenen Pick bzw. Vorschläge auf deiner Rolle. */
+const MASTERY_PART = { field: 'masteryRating', label: 'Mastery', single: 'Mastery', question: 'Wie geübt bist du auf dem Champion?',
+  column: 'Beitrag deiner Mastery Points (alle eigenen Konten).', detail: 'Nur dein eigener Pick, nach deinen Mastery Points' };
+/** Bausteine einer Analyse oder Vorschlagsliste; `withMastery`: ob deine Mastery Points darin stecken. */
+export const ratingParts = (withMastery) => (withMastery ? [...RATING_PARTS, MASTERY_PART] : RATING_PARTS);
 export const deltaTip = (kind) => `${DELTA_BASIS[kind]} Angabe als Änderung der erwarteten Winrate deines Teams in Prozentpunkten: `
   + 'Grün hilft dir, Rot schadet dir. Werte des Gegners zählen mit umgekehrtem Vorzeichen.';
 export const TEAM_SIZE = 5;
@@ -57,6 +62,8 @@ export const DEFAULTS = {
   tab: 'picks', picker: null, avoidPicker: false, favoritePicker: false, favoritesOnly: false,
   // Eigene Bilanz an jedem Gegner und jeder Rolle statt nur auf der eigenen Rolle (Draft-Option, Standard aus).
   ownAnyRole: false,
+  // Deine Mastery Points in Siegchance und Vorschläge einrechnen (Draft-Option, Standard aus).
+  mastery: false,
   // Sperren eines aus dem Archiv geladenen Serienspiels ({ seriesId, label, game, locked }); null = keine.
   fearlessContext: null, archiveMode: 'drafts',
   // Aus „Drafts“ geladener Eintrag ({ id, ally, enemy, ownRole }), dessen Rollen sich überschreiben lassen; null = keiner.
@@ -71,6 +78,8 @@ export const signed = (value, decimals = 1) => {
   return `${rounded >= 0 ? '+' : '−'}${Math.abs(rounded).toFixed(decimals)}`;
 };
 export const impactText = (rating) => signed(impact(rating));
+/** Wie `impactText`; „–“, wenn der Baustein für diesen Pick nicht gilt (Mastery bei Rollen deiner Mitspieler). */
+export const partText = (rating) => (rating === null || rating === undefined ? '–' : impactText(rating));
 export const toneOf = (value) => (value >= 0.05 ? 'good' : value <= -0.05 ? 'bad' : '');
 export const count = (games) => number(Math.round(games));
 /** Kurze Spielzahl für schmale Tabellen („34k“, „1.4M“); die genaue Zahl steht im Tooltip. */

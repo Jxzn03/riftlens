@@ -654,6 +654,10 @@ class WebServerTest {
         assertEquals(List.of("Test Name#EUW", "Zweit#EUW"), List.of(own.path("accounts").path(0).path("riotId").asText(),
                 own.path("accounts").path(1).path("riotId").asText()), "zwei Konten, dasselbe Konto nur einmal");
         assertTrue(own.path("matchups").path("own").has("103"), "Bilanz über alle Konten");
+        JsonNode mastery = own.path("mastery");
+        assertEquals(250_000, mastery.path("champions").path(0).path("points").asLong(), "Mastery Points aus dem gespeicherten Profil");
+        assertTrue(mastery.path("unknownRating").asDouble() < 0, "ohne Punkte ein Abzug");
+        assertEquals("Zweit#EUW", mastery.path("missing").path(0).asText(), "Konto ohne gespeichertes Profil");
 
         JsonNode combined = json.readTree(get("/api/summoner/combined", true).body());
         assertTrue(combined.path("combined").asBoolean());
@@ -668,6 +672,24 @@ class WebServerTest {
         JsonNode left = json.readTree(get("/api/summoner/own", true).body());
         assertEquals(1, left.path("accounts").size());
         assertEquals("Zweit#EUW", left.path("accounts").path(0).path("riotId").asText());
+    }
+
+    @Test
+    void combinedAccountsUseStoredRanksWhileRateLimited() throws Exception {
+        respondSummoner();
+        assertEquals(200, get(SUMMONER_URL, true).statusCode());
+        send("POST", "/api/summoner/own", "{\"riotId\":\"Test Name#EUW\",\"platform\":\"euw1\"}");
+        JsonNode fresh = json.readTree(get("/api/summoner/combined", true).body());
+
+        ctx.riotLimiter().pauseUntil(System.nanoTime() + 60_000_000_000L);
+        int before = fake.requests().size();
+        JsonNode limited = json.readTree(get("/api/summoner/combined", true).body());
+
+        assertEquals(before, fake.requests().size(), "im Rate-Limit kein Riot-Aufruf");
+        assertEquals(fresh.path("ranked"), limited.path("ranked"), "Ränge aus dem gespeicherten Profil");
+        assertEquals(fresh.path("mastery"), limited.path("mastery"));
+        assertEquals(fresh.path("matches"), limited.path("matches"));
+        assertTrue(limited.path("riotNote").asText().contains("Rate-Limit"), limited.path("riotNote").asText());
     }
 
     @Test

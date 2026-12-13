@@ -12,8 +12,8 @@ oder per Klick im Archiv).
 **Aufbau:** Unter den Bans stehen zwei Kacheln für die Modi **Fearless-Serie** und **League-Client**; ein Klick schaltet
 sie ein oder aus, darunter steht ihr aktueller Stand. Darunter rechts neben „Draft leeren“ stehen die **Mindest-Pickrate** (mit „Seltene
 Picks zeigen“ stattdessen die Mindestspiele, „Games“) zum schnellen Nachstellen und **Optionen** mit den Schaltern
-„Nur Synergien und Matchups“, „Seltene Picks zeigen“, „Nur Favoriten“ und „Bilanz rollenunabhängig“ (deine Bilanz an
-jedem Gegner, Standard aus; siehe [`nutzung-summoner-konten.md`](nutzung-summoner-konten.md)). Ist einer davon an, zeigt der Knopf ihre Anzahl, und über der
+„Nur Synergien und Matchups“, „Seltene Picks zeigen“, „Nur Favoriten“, „Bilanz rollenunabhängig“ (deine Bilanz an
+jedem Gegner, Standard aus; siehe [`nutzung-summoner-konten.md`](nutzung-summoner-konten.md)) und „Mastery einrechnen“. Ist einer davon an, zeigt der Knopf ihre Anzahl, und über der
 Vorschlagsliste steht er als Tag; ✕ schaltet ihn wieder aus. Zeitraum, Server und Rang-Bereich stellst du wie in den anderen Tabs oben in der Kopfleiste ein.
 
 **Favoriten:** In den **Optionen** stehen alle Favoriten (Stern im Champions-Tab oder „+“ hier). Der Stern speichert die gerade angezeigte Rolle gleich als feste Rolle mit (von Hand gewählt, sonst Rollenfilter, sonst die häufigste Rolle); „+“ legt den Favoriten ohne feste Rolle an. Ein Klick auf ein Icon
@@ -26,6 +26,8 @@ violett gestrichelt. **Nur Favoriten** zeigt bei „Für mein Team“ nur Favori
 ihren Rollen; die Champion-Auswahl beim Klick auf einen Platz bleibt vollständig. Favoriten unter der Pickrate-Grenze
 fehlen weiterhin (bei Off-Meta-Picks häufig), dann hilft eine niedrigere Pickrate oder „Seltene Picks zeigen“. Rollen,
 Üben und Off-Meta werden nur lokal mit den Favoriten gespeichert.
+
+**Mastery einrechnen** (Standard aus): Deine Mastery Points zählen zur Siegchance, siehe [`nutzung-draft-mastery.md`](nutzung-draft-mastery.md).
 
 **Hervorhebung am Brett:** In den Picks sind nur dein eigener Pick (Cyan) und dein direkter Lane-Gegner (Orange)
 hervorgehoben, auch in einem geladenen Draft. Favoriten (Stern, Üben, Off-Meta) färben das Brett nicht ein. Dein Pick
@@ -71,7 +73,7 @@ Synergien (Duos) und Matchups addieren sich. Kleine Stichproben werden zur Erwar
 **Bewertung der Vorschläge**
 
 - „Bester Pick“ heißt: höchste erwartete Winrate mit den bisher bekannten Picks. Spätere Antworten des Gegners und
-  die Beherrschung des Champions fließen nicht ein.
+  die Beherrschung des Champions fließen nicht ein, deine eigene Übung nur mit „Mastery einrechnen“.
 - Champions auf Nebenrollen können wegen ihrer spezialisierten Spieler hoch stehen. Dagegen hilft standardmäßig die
   Mindest-Pickrate; mit „Seltene Picks zeigen“ gilt stattdessen der Filter **Mindestspiele** (beides neben „Optionen“). Sein Standard **Auto** richtet sich nach der Spielmenge des Rang-Bereichs und
   entspricht in Emerald+ etwa DraftGaps Standard.

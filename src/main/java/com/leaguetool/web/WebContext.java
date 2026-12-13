@@ -553,6 +553,11 @@ public final class WebContext implements AutoCloseable {
         return Platform.fromId(settings.platform()).orElse(Platform.EUW1);
     }
 
+    /** Der gemeinsame Rate-Limiter (Tests). */
+    RateLimiter riotLimiter() {
+        return riotLimiter;
+    }
+
     /** Client für eine Plattform; alle Clients teilen sich einen Rate-Limiter (Dev-Key-Limits). */
     synchronized RiotApiClient riotClient(Platform platform) {
         return riotClients.computeIfAbsent(platform, p -> new RiotApiClient(http, settings::riotApiKey, p, riotLimiter));

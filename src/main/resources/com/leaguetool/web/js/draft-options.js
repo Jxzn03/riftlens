@@ -10,7 +10,7 @@ import { clearAvoid, setFavoriteOffMeta, setFavoritePractice, setFavoriteRoles, 
  * Bereichszeile zeigen sie über der Liste, auf die sie wirken: So bleibt nichts unbemerkt eingeschaltet.
  * Pickrate bzw. Mindestspiele fehlen hier, sie stehen ohnehin sichtbar neben dem Menü (`QuickFilter`).
  */
-function changedOptions(view) {
+function changedOptions(view, ownMastery) {
   const changed = [];
   if (view.ignoreChampionWinRates) {
     changed.push({ key: 'synergy', label: 'Nur Synergien und Matchups', reset: { ignoreChampionWinRates: false } });
@@ -23,6 +23,10 @@ function changedOptions(view) {
   }
   if (view.ownAnyRole) {
     changed.push({ key: 'ownAnyRole', label: 'Bilanz rollenunabhängig', reset: { ownAnyRole: false } });
+  }
+  // Ohne eigenes Konto mit Mastery Points wirkt der Schalter nicht und fehlt auch im Menü.
+  if (view.mastery && ownMastery) {
+    changed.push({ key: 'mastery', label: 'Mastery', reset: { mastery: false } });
   }
   return changed;
 }
@@ -177,9 +181,9 @@ function AvoidList({ data, setView }) {
  * Menü „Draft-Optionen“ an der Stelle der früheren Quellenangabe: Schalter für die Vorschläge, Favoriten (mit Rollen
  * und Üben) und Marvins-Liste. Gilt nur im Draft-Tab, Zeitraum und Rang bleiben in der Kopfleiste.
  */
-export function DraftOptions({ view, setView, sourceLabel, data }) {
+export function DraftOptions({ view, setView, sourceLabel, data, ownMastery = null }) {
   const advancedTips = useAdvancedTips();
-  const changed = changedOptions(view);
+  const changed = changedOptions(view, ownMastery);
   const resetAll = () => setView(Object.assign({}, ...changed.map((c) => c.reset)));
   // Kurz „Optionen“: Mit der Pickrate davor passt die Zeile so neben „Draft leeren“; die Überschrift im Menü bleibt lang.
   // Auswahl für Favoriten oder Marvins-Liste liegt außerhalb des Menüs: Es bleibt offen, bis sie geschlossen ist.
@@ -210,6 +214,13 @@ export function DraftOptions({ view, setView, sourceLabel, data }) {
         <span class="menu-row-text"><span>Bilanz rollenunabhängig</span><small class="muted">Deine Bilanz an jedem Gegner, nicht nur auf deiner Rolle</small></span>
       <//>
     </div>
+    ${ownMastery ? html`<div class="menu-row">
+      <${Switch} checked=${Boolean(view.mastery)} onChange=${(mastery) => setView({ mastery })}
+        tip=${advancedTips ? 'Deine Mastery Points (alle eigenen Konten, Stand der letzten Abfrage im Summoner-Tab) ändern Siegchance und Reihenfolge: −1,3 Prozentpunkte ohne Punkte, 0 bei etwa 100.000, höchstens +0,8 ab gut 400.000. Gilt nur für deinen Pick und Vorschläge auf deiner Rolle.' : undefined}>
+        <span class="menu-row-text"><span>Mastery einrechnen</span><small class="muted">Deine Übung zählt zur Siegchance, nur auf deiner Rolle</small>
+          ${ownMastery.missing.length ? html`<small class="muted">Ohne ${ownMastery.missing.join(', ')}: erst im Summoner-Tab abfragen</small>` : null}</span>
+      <//>
+    </div>` : null}
     <${FavoriteList} data=${data} setView=${setView} />
     <${AvoidList} data=${data} setView=${setView} />
     <div class="menu-foot">
@@ -220,8 +231,8 @@ export function DraftOptions({ view, setView, sourceLabel, data }) {
 }
 
 /** Tags der geänderten Draft-Optionen rechts in der Bereichszeile; ✕ setzt die jeweilige Option zurück. */
-export function ActiveOptions({ view, setView }) {
-  const changed = changedOptions(view);
+export function ActiveOptions({ view, setView, ownMastery = null }) {
+  const changed = changedOptions(view, ownMastery);
   if (!changed.length) {
     return null;
   }

@@ -1,7 +1,7 @@
 // Draft-Tab: Winrate-Anzeige und Draft-Analyse (Urteil, Matchups, Synergien, Team-Profil).
 import { html, useState } from '/vendor/htm-preact.js';
 import { percent, roleLabel, sortRows, useAdvancedTips, useStore, useViewState, store } from './core.js';
-import { DELTA_TITLE, GamesCell, RATING_PARTS, SHORT_DELTA, count, deltaTip, impact, impactText, roleOrder, signed, toneOf, MIN_PICKS_FOR_PROFILE, TEAM_SIZE } from './draft-base.js';
+import { DELTA_TITLE, GamesCell, SHORT_DELTA, count, deltaTip, impact, impactText, ratingParts, roleOrder, signed, toneOf, MIN_PICKS_FOR_PROFILE, TEAM_SIZE } from './draft-base.js';
 import { Button, Card, Empty, FavoriteMark, Icon, Img, Segmented, SortColumnTh, Tag } from './ui.js';
 import { useFavorites } from './favorites.js';
 
@@ -21,12 +21,16 @@ function verdict(winRate) {
   return { text: 'Deutlich im Nachteil', tone: 'bad' };
 }
 
+/** Ob deine Mastery Points in dieser Siegchance stecken (nur mit eigenem Pick auf dem Brett). */
+const hasMastery = (analysis) => Number.isFinite(analysis.masteryRating);
+
 export function WinPanel({ analysis, picks, loading, completing }) {
   if (!analysis) {
     return html`<div class="draft-win"><p class="muted">${loading ? 'Lade …' : 'Keine Daten'}</p></div>`;
   }
   const allyShare = analysis.winRate * 100;
   const state = verdict(analysis.winRate);
+  const shownParts = ratingParts(hasMastery(analysis));
   return html`<div class="draft-win">
     <div class="draft-win-numbers">
       <strong class="draft-win-value">${percent(analysis.winRate)}</strong>
@@ -37,8 +41,8 @@ export function WinPanel({ analysis, picks, loading, completing }) {
       <span class="ally" style=${{ width: `${allyShare}%` }}></span>
       <span class="enemy" style=${{ width: `${100 - allyShare}%` }}></span>
     </div>
-    <div class="draft-win-parts">
-      ${RATING_PARTS.map((p) => html`<${Part} key=${p.field} label=${p.label} rating=${analysis[p.field]} question=${p.question} tip=${p.detail} />`)}
+    <div class="draft-win-parts" style=${{ gridTemplateColumns: `repeat(${shownParts.length}, 1fr)` }}>
+      ${shownParts.map((p) => html`<${Part} key=${p.field} label=${p.label} rating=${analysis[p.field]} question=${p.question} tip=${p.detail} />`)}
     </div>
   </div>`;
 }
@@ -58,7 +62,7 @@ function Part({ label, rating, question, tip }) {
 function Assessment({ result, picks }) {
   const { analysis, profiles } = result;
   const state = verdict(analysis.winRate);
-  const parts = RATING_PARTS.map((p) => ({ ...p, rating: analysis[p.field] }))
+  const parts = ratingParts(hasMastery(analysis)).map((p) => ({ ...p, rating: analysis[p.field] }))
     .filter((p) => Math.abs(impact(p.rating)) >= 0.05)
     .sort((a, b) => Math.abs(b.rating) - Math.abs(a.rating));
   const trend = Math.min(profiles.ally.champions, profiles.enemy.champions) >= MIN_PICKS_FOR_PROFILE ? lengthTrend(profiles) : null;

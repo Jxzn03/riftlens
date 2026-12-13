@@ -31,7 +31,7 @@ public record MatchRow(String id, int queueId, String mode, boolean remake, int 
                 @JsonInclude(JsonInclude.Include.NON_NULL) List<Integer> mates) {
 
     /**
-     * Werte für Champions-Tabelle und Spielstil (wie op.gg): Seite, Kill-Beteiligung, Schaden und Anteil, Sicht, Gold,
+     * Werte für Champions-Tabelle und Spielstil (wie op.gg): Seite, Kill-Beteiligung, Schaden und Anteil, Vision, Gold,
      * Mehrfachkills, Lane-Vorsprung, der Champion des Lane-Gegners und die Casts je Taste. Fehlende Riot-Felder bleiben {@code null}.
      */
     record Details(String side, Double kp, long damage, Double damageShare, long damageTaken, long gold, int vision,
