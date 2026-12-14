@@ -494,7 +494,9 @@ function SettingsDialog() {
     <p class="legal-note">Daten: Riot Games (Data Dragon, Riot-API), Lolalytics und das${' '}
       <a href="https://wiki.leagueoflegends.com/" target="_blank" rel="noopener">League of Legends Wiki</a>${' '}
       (Wiki-Inhalte unter <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC BY-SA 3.0</a>).
-      RiftLens steht in keiner Verbindung zu Lolalytics oder dem Wiki.</p>
+      Jungle-Clears aus der${' '}
+      <a href="https://docs.google.com/spreadsheets/d/1jE8bnlnIJnmWv9pnVW9veMKRXJNaaJf5tneQB3xUkbI/edit" target="_blank" rel="noopener">Jungle Clear Compilation</a>.
+      RiftLens steht in keiner Verbindung zu diesen Anbietern.</p>
   <//>`;
 }
 

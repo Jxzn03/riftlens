@@ -4,7 +4,7 @@ import {
   useStore, useViewState, useFetch, useStatsUrl, useSourceLabel, useDeferredUrl, useWinRateClass, select, go, normalize, matchesChampion, number,
   sortRows, activeSort, percent, setPref, useChampionRole, 
   gamePatch,
-  useAdvancedTips,
+  useAdvancedTips, openChampion, ROLES,
 } from './core.js';
 import {
   Icon, Img, Card, Button, SearchInput, Segmented, Slider, Tag, Meter, DataGrid, RateCell, VirtualTable, MasterDetail, HelpTip,
@@ -15,6 +15,7 @@ import { ChampionPatchChanges } from './patch.js';
 import { PoolPanel } from './pool.js';
 import { useBuildQuery, useBuildItems, runePageRunes, importRunePage } from './build.js';
 import { useFavorites } from './favorites.js';
+import { JungleClears } from './jungle-clears.js';
 
 const DEFAULTS = { q: '', sort: { key: 'name', dir: 1 }, favoritesOnly: false, pool: false };
 const DETAIL_DEFAULTS = { tab: 'overview' };
@@ -256,7 +257,7 @@ function ChampionDetail({ champion, tab, onTab }) {
     </div>
     ${tab === 'counters' ? html`<${CountersTab} champion=${champion} report=${report} data=${data} />`
       : tab === 'pairings' ? html`<${PairingsTab} champion=${champion} role=${roleState.role} data=${data} />`
-      : tab === 'stats' ? html`<${StatsTab} champion=${champion} report=${report} data=${data} />` : overview()}
+      : tab === 'stats' ? html`<${StatsTab} champion=${champion} role=${roleState.role} report=${report} data=${data} />` : overview()}
   </div>`;
 }
 
@@ -522,12 +523,16 @@ function LateItems({ lines, data, minute }) {
   </div>`;
 }
 
-function MatchReport({ champion, report, data }) {
+function MatchReport({ champion, role, report, data }) {
   const sourceLabel = useSourceLabel();
   const advancedTips = useAdvancedTips();
   const winRateClass = useWinRateClass();
+  const clears = html`<${JungleClears} champion=${champion} role=${role} report=${report} />`;
   let body = reportPlaceholder(report);
-  if (!body && report.data) {
+  // Ohne Report stehen die Jungle-Clears allein unter dem Hinweis.
+  if (body) {
+    body = html`${body}<div class="rankings">${clears}</div>`;
+  } else if (report.data) {
     const r = report.data;
     const items = (ids) => html`<${ItemIcons} data=${data} ids=${ids} />`;
     // Icons fast so groß wie bei „Items nach dem Core-Build“; die vier Zeilen verteilen sich auf dessen Höhe.
@@ -555,6 +560,7 @@ function MatchReport({ champion, report, data }) {
           ${r.skillPath.length > 0 ? html`<${SkillPathGrid} path=${r.skillPath} measured=${r.skillPathMeasured} />` : null}
         <//>
         <${Ranking} title="Beschwörerzauber" ranking=${r.spellCombos} render=${(keys) => html`<${SpellIcons} data=${data} keys=${keys} />`} />
+        ${clears}
       </div>`;
   }
   // Mindest-Stichprobe der Ranglisten (Bayes-Grenze) steht ohne Erklärung neben dem Zeitraum.
@@ -562,8 +568,8 @@ function MatchReport({ champion, report, data }) {
   return html`<${Card} title="Match-Statistik" aside=${html`${minGames ? html`<span class="muted">≥ ${number(minGames)} Spiele</span>` : null}<span class="muted">${sourceLabel}</span>`}>${body}<//>`;
 }
 
-function StatsTab({ champion, report, data }) {
-  return html`${NAME_COLUMN.render({ c: champion })}<${MatchReport} champion=${champion} report=${report} data=${data} />`;
+function StatsTab({ champion, role, report, data }) {
+  return html`${NAME_COLUMN.render({ c: champion })}<${MatchReport} champion=${champion} role=${role} report=${report} data=${data} />`;
 }
 
 function CountersTab({ champion, report, data }) {
@@ -610,10 +616,15 @@ function signedPoints(value) {
   return html`<span class=${value > 0 ? 'good' : value < 0 ? 'bad' : ''}>${value > 0 ? '+' : ''}${(value * 100).toFixed(2)}</span>`;
 }
 
-function CounterChampion({ data, championKey }) {
+/** Sprung zur Match-Statistik eines Champions auf der Lane, für die die Zeile gilt ({@code lane}: Beschriftung). */
+const openStats = (champion, lane) => openChampion(champion, 'stats', ROLES.find((r) => r.label === lane)?.value);
+const openStatsLabel = (champion) => `Match-Statistik von ${champion.name} öffnen`;
+
+function CounterChampion({ data, championKey, lane }) {
   const champion = data.championByKey.get(championKey);
   return champion
-    ? html`<div class="cell-hero"><${Img} src=${champion.icon} size=${30} cls="round" /><strong>${champion.name}</strong></div>`
+    ? html`<button type="button" class="champion-link cell-hero" aria-label=${openStatsLabel(champion)} onClick=${() => openStats(champion, lane)}>
+        <${Img} src=${champion.icon} size=${30} cls="round" /><strong>${champion.name}</strong></button>`
     : html`<span class="muted">#${championKey}</span>`;
 }
 
@@ -626,13 +637,13 @@ function counterLineTip(line) {
     : `Pick-WR ${percent(line.pick, WR_DECIMALS)} · WR ${percent(line.winRate, WR_DECIMALS)} · Bewertung ${line.rating > 0 ? '+' : ''}${(line.rating * 100).toFixed(2)} · ${number(line.games)} Spiele`;
 }
 
-function CounterList({ title, tip, lines, data }) {
+function CounterList({ title, tip, lines, data, lane }) {
   const winRateClass = useWinRateClass();
   const advancedTips = useAdvancedTips();
   return html`<div class="ranking">
     <h4 data-tip=${advancedTips ? tip : undefined}>${title}</h4>
     ${lines.length === 0 ? html`<p class="muted small">keine Daten</p>` : lines.map((line) => html`<div class="rank-line" key=${line.champion}>
-      <div class="rank-key"><${CounterChampion} data=${data} championKey=${line.champion} /></div>
+      <div class="rank-key"><${CounterChampion} data=${data} championKey=${line.champion} lane=${lane} /></div>
       <div class="rank-stats" data-tip=${advancedTips ? counterLineTip(line) : undefined}>
         <span class=${winRateClass(listValue(line))}>${percent(listValue(line), WR_DECIMALS)}</span>
         <small>${number(line.games)} Spiele</small>
@@ -645,7 +656,7 @@ function CounterList({ title, tip, lines, data }) {
 const sortHeadCell = (sort, onSort, initial) => (column) => html`<${SortButton} sort=${sort} colKey=${column.key}
   title=${column.title} tip=${column.tip} firstDir=${column.firstDir || -1} initial=${initial} onSort=${onSort} />`;
 
-function DeltaRanking({ name, lines, data, damping }) {
+function DeltaRanking({ name, lines, data, damping, lane }) {
   const [view, setView] = useViewState('champion-counters', COUNTERS_DEFAULTS);
   const winRateClass = useWinRateClass();
   const hasDeltas = lines.some((line) => line.rating !== null);
@@ -663,7 +674,7 @@ function DeltaRanking({ name, lines, data, damping }) {
     body = html`<${DataGrid}
       head=${columns.map(headCell)}
       rows=${sorted.map((line) => [
-        html`<${CounterChampion} data=${data} championKey=${line.champion} />`,
+        html`<${CounterChampion} data=${data} championKey=${line.champion} lane=${lane} />`,
         html`<span class=${winRateClass(line.winRate)}>${percent(line.winRate, WR_DECIMALS)}</span>`,
         line.pick === null ? html`<span class="muted">–</span>` : html`<strong class=${winRateClass(line.pick)}>${percent(line.pick, WR_DECIMALS)}</strong>`,
         signedPoints(line.delta1), signedPoints(line.delta2), html`<strong>${signedPoints(line.rating)}</strong>`,
@@ -685,10 +696,10 @@ function DeltaRanking({ name, lines, data, damping }) {
 function Counters({ champion, counters, data, source }) {
   return html`<${Card} title=${`Counters gegen ${champion.name}`} aside=${html`<span class="muted">${source} · Picks ${counters.lane} · ab ${number(counters.minGames)} Spielen</span>`}>
     <div class="rankings">
-      <${CounterList} title="Beste Picks dagegen" tip=${`Höchste Pick-WR gegen ${champion.name}: Erwartung aus der Stärke beider Champions plus Bewertung (gedämpfter Matchup-Effekt). Trifft die besten Picks auf neuen Spielen besser als die rohe Winrate.`} lines=${counters.best} data=${data} />
-      <${CounterList} title="Schlechteste Picks dagegen" tip=${`Niedrigste Pick-WR gegen ${champion.name}, gleiche Rechnung wie bei den besten Picks.`} lines=${counters.worst} data=${data} />
+      <${CounterList} title="Beste Picks dagegen" tip=${`Höchste Pick-WR gegen ${champion.name}: Erwartung aus der Stärke beider Champions plus Bewertung (gedämpfter Matchup-Effekt). Trifft die besten Picks auf neuen Spielen besser als die rohe Winrate.`} lines=${counters.best} data=${data} lane=${counters.lane} />
+      <${CounterList} title="Schlechteste Picks dagegen" tip=${`Niedrigste Pick-WR gegen ${champion.name}, gleiche Rechnung wie bei den besten Picks.`} lines=${counters.worst} data=${data} lane=${counters.lane} />
       <${BlindPick} name=${champion.name} blind=${counters.blind} data=${data} lane=${counters.lane} />
-      <${DeltaRanking} name=${champion.name} lines=${counters.delta} data=${data} damping=${counters.damping ?? 1400} />
+      <${DeltaRanking} name=${champion.name} lines=${counters.delta} data=${data} damping=${counters.damping ?? 1400} lane=${counters.lane} />
     </div>
   <//>`;
 }
@@ -734,13 +745,13 @@ function pairingLineTip(line) {
 const pairingValue = (line) => (line.duo == null ? line.winRate : line.duo);
 
 /** {@code synergy}: Hauptwert ist die gedämpfte Synergie in Prozentpunkten statt der Duo-WR. */
-function PairingList({ title, tip, lines, data, synergy = false }) {
+function PairingList({ title, tip, lines, data, lane, synergy = false }) {
   const winRateClass = useWinRateClass();
   const advancedTips = useAdvancedTips();
   return html`<div class="ranking">
     <h4 data-tip=${advancedTips ? tip : undefined}>${title}</h4>
     ${lines.length === 0 ? html`<p class="muted small">keine Daten</p>` : lines.map((line) => html`<div class="rank-line" key=${line.champion}>
-      <div class="rank-key"><${CounterChampion} data=${data} championKey=${line.champion} /></div>
+      <div class="rank-key"><${CounterChampion} data=${data} championKey=${line.champion} lane=${lane} /></div>
       <div class="rank-stats" data-tip=${advancedTips ? pairingLineTip(line) : undefined}>
         ${synergy ? signedPoints(line.synergy)
           : html`<span class=${winRateClass(pairingValue(line))}>${percent(pairingValue(line), WR_DECIMALS)}</span>`}
@@ -750,7 +761,7 @@ function PairingList({ title, tip, lines, data, synergy = false }) {
   </div>`;
 }
 
-function PairingTable({ name, lines, data, damping, view, setView }) {
+function PairingTable({ name, lines, data, damping, lane, view, setView }) {
   const winRateClass = useWinRateClass();
   const columns = pairingColumns(data);
   const sort = { key: view.sort, dir: view.dir };
@@ -764,7 +775,7 @@ function PairingTable({ name, lines, data, damping, view, setView }) {
     body = html`<${DataGrid}
       head=${columns.map(headCell)}
       rows=${sortRows(lines, columns, sort).map((line) => [
-        html`<${CounterChampion} data=${data} championKey=${line.champion} />`,
+        html`<${CounterChampion} data=${data} championKey=${line.champion} lane=${lane} />`,
         html`<span class=${winRateClass(line.winRate)}>${percent(line.winRate, WR_DECIMALS)}</span>`,
         line.duo === null ? html`<span class="muted">–</span>` : html`<strong class=${winRateClass(line.duo)}>${percent(line.duo, WR_DECIMALS)}</strong>`,
         signedPoints(line.delta1), signedPoints(line.delta2), html`<strong>${signedPoints(line.synergy)}</strong>`,
@@ -809,10 +820,10 @@ function PairingsTab({ champion, role, data }) {
         : `Mit wem gewinnt ${name} am häufigsten? Wert: geschätzte Winrate zusammen, die Stärke des Mitspielers zählt mit.`}</p>` : null}
       <div class="rankings">
         <${PairingList} synergy=${synergy} title=${synergy ? 'Passt am besten' : 'Gewinnt am häufigsten'}
-          lines=${(synergy ? mate.synergyBest : mate.best) ?? []} data=${data} />
+          lines=${(synergy ? mate.synergyBest : mate.best) ?? []} data=${data} lane=${mate.label} />
         <${PairingList} synergy=${synergy} title=${synergy ? 'Passt am schlechtesten' : 'Gewinnt am seltensten'}
-          lines=${(synergy ? mate.synergyWorst : mate.worst) ?? []} data=${data} />
-        <${PairingTable} name=${name} lines=${mate.all} data=${data} damping=${mate.damping} view=${view} setView=${setView} />
+          lines=${(synergy ? mate.synergyWorst : mate.worst) ?? []} data=${data} lane=${mate.label} />
+        <${PairingTable} name=${name} lines=${mate.all} data=${data} damping=${mate.damping} lane=${mate.label} view=${view} setView=${setView} />
       </div>
     <//>`;
   }
@@ -852,9 +863,11 @@ function BlindPick({ name, blind, data, lane }) {
       <span class="blind-pick-counters">
         ${blind.counters.map((c) => {
           const champion = data.championByKey.get(c.champion);
-          return html`<span key=${c.champion} class="blind-pick-counter" data-tip=${`${champion?.name || c.champion}: ${points(c.effect)} Punkte für ${name} (gedämpft), ${number(c.games)} Spiele`}>
+          return html`<button type="button" key=${c.champion} class="champion-link blind-pick-counter" disabled=${!champion}
+            aria-label=${champion ? `${openStatsLabel(champion)} (${points(c.effect)} Punkte)` : undefined} onClick=${() => openStats(champion, lane)}
+            data-tip=${`${champion?.name || c.champion}: ${points(c.effect)} Punkte für ${name} (gedämpft), ${number(c.games)} Spiele`}>
             ${champion ? html`<${Img} src=${champion.icon} size=${24} cls="round" />` : null}<b class=${c.effect < 0 ? 'bad' : 'good'}>${points(c.effect)}</b>
-          </span>`;
+          </button>`;
         })}
       </span>
     </div>

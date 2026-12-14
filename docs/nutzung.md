@@ -57,7 +57,7 @@ Champion-Seite Builds, Runen, Spells und Skill-Reihenfolgen. Der Core-Build enth
 
 **Rolle je Champion:** Über den Reitern der Vorschau wählst du die Rolle des Champions. **Auto** nimmt den
 Rollenfilter und ohne Filter die häufigste Rolle. Eine andere Rolle lädt ihre Daten erst bei Auswahl und gilt für
-Match-Statistik, Counters und Pairing. Die Wahl bleibt je Champion gespeichert.
+Match-Statistik, Counters und Pairing. Die Wahl bleibt je Champion gespeichert. Klick auf Champions in Counters/Pairing/Blind-Pick öffnet sie. [Jungle-Clears](nutzung-jungle.md).
 
 **Abrufregeln:** höchstens ein Abruf alle 2 Sekunden, 12 Stunden Cache, nur für privaten Eigengebrauch. Ältere
 30-Tage-Statistik erscheint sofort und wird im Hintergrund einmal erneuert (wie im Draft); „Letzter Patch“ wird nach

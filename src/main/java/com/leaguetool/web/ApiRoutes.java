@@ -1,6 +1,7 @@
 package com.leaguetool.web;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.leaguetool.data.clears.JungleClears;
 import com.leaguetool.data.riot.RiotVerifier;
 import com.leaguetool.data.riot.VerificationReport;
 import com.leaguetool.draft.DraftArchive;
@@ -65,6 +66,7 @@ final class ApiRoutes {
             case "GET stats" -> stats.handle(path, params);
             case "GET champions" -> champions.champion(path, params);
             case "GET items" -> champions.itemWiki(path);
+            case "GET jungle-clears" -> jungleClears(path);
             case "GET patch-notes" -> patchNotes.notes(params);
             case "POST draft" -> draft(body);
             case "POST pool" -> pool(body);
@@ -83,6 +85,18 @@ final class ApiRoutes {
             case "POST release-notes" -> local(() -> updates.releaseNotesSeen(path));
             default -> throw new ApiException(404, "Unbekannter Endpunkt");
         };
+    }
+
+    /** {@code GET jungle-clears/<key>}: Clears eines Champions aus der Community-Tabelle. */
+    private Object jungleClears(List<String> path) throws IOException {
+        if (path.size() != 2) {
+            throw new ApiException(404, "Unbekannter Endpunkt");
+        }
+        var champion = ctx.awaitData().championByKey(Input.intValue(path.get(1), 400, "Unbekannter Champion"))
+                .orElseThrow(() -> new ApiException(400, "Unbekannter Champion"));
+        JungleClears.Table table = ctx.jungleClears().table();
+        return Json.obj("season", table.season(), "fetched", table.fetched(),
+                "clears", table.entries().getOrDefault(JungleClears.nameKey(champion.englishName()), List.of()));
     }
 
     private static JsonNode emptyObject() {

@@ -1,6 +1,7 @@
 package com.leaguetool.model;
 
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
@@ -24,9 +25,17 @@ public record Champion(
         String imageFile) {
 
     private static final Pattern VALID_ID = Pattern.compile("[A-Za-z0-9_]+");
+    /** Champions, deren englischer Name sich nicht aus der ID ergibt. */
+    private static final Map<String, String> ENGLISH = Map.of("KogMaw", "Kog'Maw", "MonkeyKing", "Wukong",
+            "Nunu", "Nunu & Willump", "RekSai", "Rek'Sai", "Renata", "Renata Glasc");
 
     public Champion {
         tags = List.copyOf(tags);
+    }
+
+    /** Englischer Name für fremde Quellen, unabhängig von der eingestellten Sprache; Apostrophe können fehlen. */
+    public String englishName() {
+        return ENGLISH.getOrDefault(id, id.replaceAll("(?<=[a-z])(?=[A-Z])", " "));
     }
 
     /**

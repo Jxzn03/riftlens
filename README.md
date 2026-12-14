@@ -27,7 +27,7 @@ weiterhin: den alten Ordner durch den neuen ersetzen. Einstellungen und Cache bl
 | Tab | Was er kann |
 |---|---|
 | **Draft** | Picks und Bans beider Teams eintragen, die fünf besten Picks je Situation, erwartete Winrate, Matchups, Synergien, Schadensverteilung und ein lokales Archiv vergangener Drafts. Optional liest RiftLens die Champion-Auswahl aus dem League-Client mit (standardmäßig aus), Fearless-Serien für Scrims und Bo3/Bo5. |
-| **Champions** | Sortierbare Tabelle mit Winrate, Pickrate und Stärke je Rolle, Server und Rang-Bereich, dazu Builds, Runen, Skill-Reihenfolge und Counters je Champion. |
+| **Champions** | Sortierbare Tabelle mit Winrate, Pickrate und Stärke je Rolle, Server und Rang-Bereich, dazu Builds, Runen, Skill-Reihenfolge und Counters je Champion, bei Junglern die besten Jungle-Clears. |
 | **Items, Runen, Abilities** | Build-Rechner: Werte nach Level mit Items und Runenseite, Cooldowns mit Ability Haste, Schadensvorschau der Fähigkeiten. |
 | **Summoner** | Ränge, meistgespielte Champions, häufige Mitspieler, Rollen, Rekorde und Match-Verlauf über die Riot-API (bis 1000 Spiele), je Match Details mit eigener Wertung, Build, Team-Vergleich und Timeline. |
 
@@ -70,8 +70,9 @@ Die Software wird ohne Gewährleistung bereitgestellt (siehe [Lizenz](LICENSE)).
 - Einstellungen, Cache und Draft-Archiv liegen unter `%USERPROFILE%\.leaguetool`. Ordner löschen = Zurücksetzen.
 - Der Riot-API-Key bleibt lokal in `settings.properties`.
 - Die Oberfläche läuft über einen Server nur auf `127.0.0.1`, von außen ist nichts erreichbar.
-- Datenquellen: Riot Data Dragon, League of Legends Wiki, Lolalytics und die Riot-API. Abrufe werden gedrosselt
-  und zwischengespeichert; ohne Netz arbeitet RiftLens mit dem Cache weiter.
+- Datenquellen: Riot Data Dragon, League of Legends Wiki, Lolalytics, die Riot-API und für die Jungle-Clears die
+  Community-Tabelle [Jungle Clear Compilation](https://docs.google.com/spreadsheets/d/1jE8bnlnIJnmWv9pnVW9veMKRXJNaaJf5tneQB3xUkbI/edit)
+  (Google Sheets). Abrufe werden gedrosselt und zwischengespeichert; ohne Netz arbeitet RiftLens mit dem Cache weiter.
 - Update-Prüfung: beim Start eine Anfrage an die GitHub-API (`api.github.com`, nur das neueste Release dieses
   Repositorys), ohne Nutzerdaten. Abschaltbar in den Einstellungen, im Offline-Modus aus.
 

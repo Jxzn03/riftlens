@@ -11,7 +11,7 @@ Alles liegt im Home-Verzeichnis des Tools, standardmäßig `~/.leaguetool` (Wind
 
 **Patchwechsel:** Beim ersten Start nach einem neuen Patch erneuert die App alles Patch-Abhängige selbst und meldet das
 kurz: Data-Dragon-Daten des neuen Patches, Item-Passiven, Runen- und Shard-Werte (abgeglichen und gespeichert), die
-Wiki-Championdaten sofort, Wiki-Fähigkeiten und Lolalytics-Statistiken beim nächsten Aufruf. Spätere Starts mit
+Wiki-Championdaten sofort, Wiki-Fähigkeiten, Lolalytics-Statistiken und Jungle-Clears beim nächsten Aufruf. Spätere Starts mit
 demselben Patch nutzen den gespeicherten Stand. Ohne Netz bleiben die alten Daten nutzbar. Die Lolalytics-Team-Werte
 für die Draft-Synergien behalten ihre 12 Stunden Cache.
 
@@ -21,25 +21,25 @@ für die Draft-Synergien behalten ihre 12 Stunden Cache.
 | Pfad | Inhalt |
 |---|---|
 | `settings.properties` | Einstellungen (Sprache, Offline-Modus, Wiki/Riot/Lolalytics an/aus, Plattform, Größe von Draft-Archiv und Fearless-Serien, optional API-Key) |
-| `cache/<patch>/data/<sprache>/…` | Data-Dragon-JSON pro Patch (unveränderlich, cache-first; es bleiben der aktuelle und der vorige Patch) |
+| `cache/<patch>/data/<sprache>/…` | Data-Dragon-JSON pro Patch (unveränderlich, cache-first) |
 | `cache/<patch>/img/…`, `cache/_global/img/…` | Bilder (Champions, Items, Spells, Runen) |
 | `cache/_global/ddragon/versions.json` | Patch-Liste (beim Programmstart frisch geprüft, danach 6 h, sonst Netz mit Cache-Fallback) |
 | `cache/_global/patch/state.json` | Zuletzt geladener Patch und Zeitpunkt des letzten Patchwechsels |
 | `cache/_global/wiki/…` | Wiki-Zusatzdaten (3 Tage frisch, Item-Daten 1 Tag, höchstens bis zum Patchwechsel, sonst Netz mit Cache-Fallback; abgelaufene Einträge werden erst per Revisionsnummer geprüft und nur bei Änderungen neu geladen; Championdaten erneuern sich im Hintergrund) |
-| `cache/_global/lolalytics/…` | Lolalytics-Abrufe (12 h frisch, Statistiken höchstens bis zum Patchwechsel, sonst Netz mit Cache-Fallback; Einträge über 30 Tage werden gelöscht) |
+| `cache/_global/lolalytics/…` | Lolalytics-Abrufe (12 h frisch, Statistiken höchstens bis zum Patchwechsel, sonst Netz mit Cache-Fallback) |
+| `cache/_global/jungle-clears/` | Jungle-Clears (7 Tage frisch, höchstens bis zum Patchwechsel) |
 | `cache/_global/rune-effects/` | Stand und Verlauf der automatisch abgeglichenen Runen- und Shard-Werte |
 | `cache/_global/riot/history/…` | Match-Historie je Spieler (gzip, Summoner-Tab) |
-| `cache/_global/riot/participants/…` | Alle Teilnehmer je Match (gzip, zum Aufklappen im Summoner-Tab) |
+| `cache/_global/riot/participants/…` | Alle Teilnehmer je Match (gzip) |
 | `cache/_global/riot/timeline/…` | Timeline je geöffnetem Match (gzip) |
-| `cache/_global/riot/ids.json` | Riot-IDs früherer Abfragen mit PUUID (für die Anzeige aus dem Cache im Rate-Limit) |
+| `cache/_global/riot/ids.json` | Riot-IDs früherer Abfragen mit PUUID |
 | `cache/_global/riot/match/…` | Früherer Match-Cache; wird nur noch gelesen und in die Historie übernommen |
 | `cache/_global/item-passives/` | Stand und Verlauf der automatischen Item-Passiv-Updates |
 | `modern-ui/` | UI-Zustand (`ui-state.json`, u. a. Favoriten und Marvins-Liste des Draft-Tabs) und Browserprofil |
-
 | `draft-archive.json` | Draft-Archiv (nur Champions, Rollen, Bans; Anzahl in den Einstellungen) |
 | `update/` | Automatisches Update: `update.log`, Updater-Skript mit Auftrag (`update-params.json`), Sperrdatei; Download und entpackte Version nur während eines Updates |
 
-Grenzen je Ordner (kein Cache wächst unbegrenzt): [`nutzung-speicher.md`](nutzung-speicher.md).
+Grenzen je Ordner: [`nutzung-speicher.md`](nutzung-speicher.md).
 
 ### Offline-Betrieb
 
@@ -73,6 +73,7 @@ Pakete unter `com.leaguetool`:
 | `data.wiki` | MediaWiki-Client (`wiki.leagueoflegends.com/en-us/api.php`): Base-Stats, Ability-Details |
 | `data.riot` | Riot-API-Client (league-v4, summoner-v4, account-v1, match-v5, champion-mastery-v4, spectator-v5), Rate-Limiter, Verifizierung |
 | `data.lolalytics` | Lolalytics-Abruf mit Cache (gedrosselt) und Einlesen der Antworten |
+| `data.clears` | Jungle-Clears (Google Sheets) |
 | `data.http` | HTTP-Abstraktion (testbar mit Fakes), Offline-Schalter |
 | `data.lcu` | Lesender Abgleich mit der Champion-Auswahl des League-Clients |
 | `cache` | Datei-Cache pro Patch-Version |

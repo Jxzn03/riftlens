@@ -1,5 +1,20 @@
 [
   {
+    "version": "2.7.3",
+    "date": "2026-12-14",
+    "title": "Champions: Jungle-Clears und Sprung zum Champion",
+    "sections": [
+      {
+        "kind": "new",
+        "items": [
+          "Champions: Für Jungler zeigt die Match-Statistik die drei besten Jungle-Clears mit Zeit, Route und Video",
+          "Champions: Die Clears kommen aus der Community-Tabelle „Jungle Clear Compilation“ und werden nach einem Patch oder wöchentlich neu geladen",
+          "Champions: Ein Klick auf einen Champion in Counters oder Pairing öffnet seine Match-Statistik"
+        ]
+      }
+    ]
+  },
+  {
     "version": "2.7.2",
     "date": "2026-12-14",
     "title": "Summoner: Wertung in der Match-Liste",

@@ -2,6 +2,7 @@ package com.leaguetool.web;
 
 import com.leaguetool.cache.FileCache;
 import com.leaguetool.config.AppSettings;
+import com.leaguetool.data.clears.JungleClears;
 import com.leaguetool.data.GameData;
 import com.leaguetool.data.GameDataService;
 import com.leaguetool.data.PatchTracker;
@@ -72,6 +73,7 @@ public final class WebContext implements AutoCloseable {
     /** Ladevorgänge nacheinander: Nur so kann kein überholter Lauf globale Werte nach dem neuesten setzen. */
     private final ExecutorService loader = Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("lt-load").factory());
     private final LolalyticsClient lolalytics;
+    private final JungleClears jungleClears;
     private final ItemPassiveUpdater itemPassives;
     private final RuneEffectUpdater runeEffects;
     private final PatchTracker patchTracker;
@@ -139,6 +141,7 @@ public final class WebContext implements AutoCloseable {
         this.patchTracker = new PatchTracker(cache);
         this.lolalytics = new LolalyticsClient(http, cache);
         this.lolalytics.setNotBefore(patchTracker::changedAt);
+        this.jungleClears = new JungleClears(http, cache, patchTracker::changedAt);
         this.itemPassives = new ItemPassiveUpdater(cache);
         this.runeEffects = new RuneEffectUpdater(cache);
         this.lcuLocator = new LcuLocator(settings::lcuFolder);
@@ -191,6 +194,11 @@ public final class WebContext implements AutoCloseable {
 
     FileCache cache() {
         return cache;
+    }
+
+    /** Jungle-Clears der Community-Tabelle. */
+    JungleClears jungleClears() {
+        return jungleClears;
     }
 
     ItemPassiveUpdater itemPassives() {
