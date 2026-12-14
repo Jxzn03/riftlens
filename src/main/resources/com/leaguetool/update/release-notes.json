@@ -1,5 +1,28 @@
 [
   {
+    "version": "2.7.2",
+    "date": "2026-12-14",
+    "title": "Summoner: Wertung in der Match-Liste",
+    "sections": [
+      {
+        "kind": "new",
+        "items": [
+          "Summoner: Jede Zeile der letzten Matches zeigt deine Wertung mit Platz, MVP oder ACE",
+          "Summoner: Neue Kachel „Ø Wertung“ für die angezeigten Spiele",
+          "Summoner: Übersicht nach Champion filtern, letzte Matches sortieren (z. B. nach KDA oder Schaden)"
+        ]
+      },
+      {
+        "kind": "improved",
+        "items": [
+          "Summoner: Die Wertung vergleicht nicht mehr mit dem direkten Gegner, KDA und Tode zählen am meisten",
+          "Summoner: Die Wertung berücksichtigt Spieldauer und Modus (ARAM, URF, Swiftplay); dadurch ändern sich auch Wertungen älterer Spiele",
+          "Summoner: Viele Kills mit wenigen Assists werden nicht mehr abgewertet; erlittener Schaden zählt bei vielen Toden weniger"
+        ]
+      }
+    ]
+  },
+  {
     "version": "2.7.1",
     "date": "2026-12-13",
     "title": "Draft: Mastery einrechnen",

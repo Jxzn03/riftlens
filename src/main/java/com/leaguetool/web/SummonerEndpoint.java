@@ -124,6 +124,12 @@ final class SummonerEndpoint {
             return Json.obj("cancelled", cancellations.cancelAll());
         }
         JsonNode request = "POST".equals(method) ? Input.jsonObject(body) : null;
+        // Gespeicherte Wertungen, ohne Key und ohne Riot-Abruf.
+        if (request != null && "ratings".equals(sub)) {
+            Set<String> own = OwnAccounts.puuids(ctx.settings().ownAccounts());
+            return SummonerRatings.ratings(ctx.cache(), request,
+                    SummonerRatings.profile(ctx.cache(), request, own, viewed), own);
+        }
         // Entfernen des eigenen Kontos geht auch ohne Key.
         if (request != null && "own".equals(sub) && request.path("remove").asBoolean(false)) {
             return setOwn(request);
@@ -483,7 +489,8 @@ final class SummonerEndpoint {
     /** Die Wertung braucht die gespeicherten Teilnehmer (beim Aufklappen geladen), sonst bleibt sie leer. */
     private TimelineResponse timelineResponse(String id, MatchTimeline.View timeline) {
         Map<Integer, List<Double>> scores = MatchParticipants.read(ctx.cache(), id)
-                .map(stored -> MatchRating.curve(MatchParticipants.view(id, stored, Set.of(), Set.of()), timeline))
+                .map(stored -> MatchRating.curve(MatchParticipants.view(id, stored, Set.of(), Set.of()),
+                        stored.path("gameMode").asText(""), timeline))
                 .orElse(Map.of());
         return new TimelineResponse(id, timeline.times(), timeline.players(), timeline.events(), scores);
     }

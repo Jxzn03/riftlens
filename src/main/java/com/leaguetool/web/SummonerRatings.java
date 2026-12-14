@@ -1,0 +1,68 @@
+package com.leaguetool.web;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.leaguetool.cache.FileCache;
+import com.leaguetool.summoner.MatchParticipants;
+import com.leaguetool.summoner.MatchRating;
+import com.leaguetool.summoner.RiotIdIndex;
+import com.leaguetool.util.Json;
+
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * {@code POST summoner/ratings}: RiftLens-Wertung des angezeigten Spielers je Match, für die Match-Zeile
+ * und die Kachel „Ø Wertung“. Liest nur gespeicherte Teilnehmer-Dateien, ruft nie Riot ab.
+ * Anfrage: {@code {"riotId":"Name#EUW","platform":"euw1","matches":[{"id":"EUW1_1","champion":103}]}}, für alle eigenen
+ * Konten {@code "combined":true} statt der Riot-ID. Antwort: {@code {"ratings":{"EUW1_1:103":{"score":6.4,"rank":3,…}}}}.
+ */
+final class SummonerRatings {
+
+    private static final int MAX_MATCHES = 5000;
+
+    private SummonerRatings() {
+    }
+
+    /**
+     * PUUIDs des Profils, zu dem die Matches gehören. Nicht einfach das zuletzt abgefragte: Eine abgebrochene Abfrage
+     * kann es noch nach der neuen überschreiben. {@code fallback} gilt nur, wenn die Riot-ID lokal unbekannt ist.
+     */
+    static Set<String> profile(FileCache cache, JsonNode request, Set<String> own, Set<String> fallback) {
+        if (request.path("combined").asBoolean(false)) {
+            return own;
+        }
+        String riotId = request.path("riotId").asText("");
+        int hash = riotId.lastIndexOf('#');
+        if (hash <= 0) {
+            return fallback;
+        }
+        return RiotIdIndex.puuid(cache, request.path("platform").asText("").toLowerCase(Locale.ROOT),
+                riotId.substring(0, hash), riotId.substring(hash + 1)).map(Set::of).orElse(fallback);
+    }
+
+    static Object ratings(FileCache cache, JsonNode request, Set<String> viewed, Set<String> own) {
+        JsonNode matches = request.path("matches");
+        if (!matches.isArray() || matches.size() > MAX_MATCHES) {
+            throw new ApiException(400, "Ungültige Match-Liste");
+        }
+        Map<String, MatchRating.Rating> ratings = new LinkedHashMap<>();
+        for (JsonNode match : matches) {
+            String id = match.path("id").asText("");
+            int champion = match.path("champion").asInt();
+            if (!MatchParticipants.isMatchId(id)) {
+                continue;
+            }
+            MatchParticipants.read(cache, id).ifPresent(stored -> {
+                MatchParticipants.View view = MatchParticipants.view(id, stored, viewed, own);
+                view.teams().stream().flatMap(t -> t.players().stream())
+                        .filter(p -> p.self() && p.championKey() == champion)
+                        .findFirst()
+                        .map(p -> view.ratings().get(p.slot()))
+                        .ifPresent(rating -> ratings.put(id + ":" + champion, rating));
+            });
+        }
+        return Json.obj("ratings", Json.MAPPER.valueToTree(ratings));
+    }
+}

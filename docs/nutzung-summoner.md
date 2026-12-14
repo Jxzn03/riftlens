@@ -40,10 +40,15 @@ erneuten Klick wieder aus; wird danach ein einzelner Rift-Modus abgewählt, verl
 Rechnung auf die letzten 10, 20, 30, 50 … Spiele dieser Auswahl (z. B. 50 abgerufen, nur die letzten 20 ausgewertet).
 Angeboten werden nur Stufen unter der vorhandenen Spielzahl, Remakes zählen nicht mit. Die Einstellung bleibt für weitere
 Abfragen erhalten; abgerufen und gespeichert werden weiter alle Matches, die Karte „Spielmodi“ zählt alle.
+In der Übersicht steht daneben der Filter **Champion**: Er grenzt die Kacheln oben und „Letzte Matches“ auf einen Champion
+ein, die übrigen Karten bleiben bei der ganzen Auswahl. Die Kachel **Ø Wertung** ist das Mittel der Wertungen dieser
+Spiele und nennt, für wie viele eine vorliegt. Sie beschreibt nur die gezeigten Spiele und ist kein Rang.
 
 - **Übersicht:** Ränge, meistgespielte Champions mit Anteil an den Spielen, Winrate, KDA und CS/Min, häufige Mitspieler, Spielmodi, Rollen, die
   sieben höchsten Mastery Points (aufklappen: erst 20 weitere, dann alle) und der Match-Verlauf (zuerst 50 Spiele, „weitere anzeigen“ und „Alle anzeigen“ laden den
-  Rest). Ein Klick auf ein Match (oder den Pfeil rechts) klappt alle Teilnehmer auf: beide Teams (Arena: Duos nach
+  Rest). Jede Zeile zeigt die eigene Wertung mit
+  Platz bzw. MVP/ACE („–“ ohne gespeicherte Werte). In der Titelzeile lässt sich die Liste sortieren: neueste, älteste,
+  beste KDA, höchster Schaden, meist getankt. Ein Klick auf ein Match (oder den Pfeil rechts) klappt alle Teilnehmer auf: beide Teams (Arena: Duos nach
   Platzierung) mit Ergebnis, Kills, Gold, Zielen und Bans, je Spieler Champion-Stufe, Spells, Runen, KDA mit
   Kill-Beteiligung, Schaden an Champions (Balken), CS je Minute, Gold, Vision und Items, dazu weitere Reiter
   ([`nutzung-summoner-match.md`](nutzung-summoner-match.md)). Ein Klick auf einen Namen

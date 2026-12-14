@@ -741,7 +741,7 @@ table.data.compact td { padding: 3px 10px 3px 0; font-size: 12.5px; }
 .champion-link:hover { color: var(--accent); }
 .match-list { display: flex; flex-direction: column; gap: 5px; container: matches / inline-size; }
 .summoner-back { display: flex; }
-.match-row { display: grid; grid-template-columns: 84px 38px 42px minmax(110px, 1fr) minmax(104px, auto) minmax(0, 1.5fr) 26px; align-items: center; cursor: pointer; gap: 10px; padding: 7px 10px; border-radius: var(--radius-s); background: var(--surface-2); box-shadow: inset 3px 0 0 var(--line-2); }
+.match-row { display: grid; grid-template-columns: 84px 38px 42px minmax(100px, 1fr) minmax(104px, auto) 42px minmax(0, 1.5fr) 26px; align-items: center; cursor: pointer; gap: 10px; padding: 7px 10px; border-radius: var(--radius-s); background: var(--surface-2); box-shadow: inset 3px 0 0 var(--line-2); }
 .match-row.win { box-shadow: inset 3px 0 0 var(--good); }
 .match-row.loss { box-shadow: inset 3px 0 0 var(--bad); }
 .match-row strong { display: block; font-weight: 600; white-space: nowrap; }
@@ -755,6 +755,9 @@ table.data.compact td { padding: 3px 10px 3px 0; font-size: 12.5px; }
 /* Aufklappen: Klick auf die Zeile oder den Pfeil zeigt alle Teilnehmer. */
 .match-row:hover { background: var(--surface-3); }
 .match-items { min-width: 0; }
+.match-score { display: flex; justify-content: center; color: var(--text-3); }
+.match-aside { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+.summoner-selects { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 /* Items samt Trinket immer in einer Zeile; reicht die Breite nicht, werden die Symbole kleiner. */
 .match-items .icon-row, .match-players .mc-items .icon-row { display: flex; flex-wrap: nowrap; }
 .match-items .icon-link, .match-players .mc-items .icon-link { flex: 0 1 auto; min-width: 0; }
@@ -810,10 +813,10 @@ table.data.match-players th.mc-rating, table.data.match-players td.mc-rating { t
 .match-players .mc-vision { width: 46px; white-space: nowrap; }
 .match-rating { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.25; min-width: 32px; }
 .match-rating strong { font-size: 13.5px; }
-.match-rating.low strong { color: var(--text-3); }
-.match-rating.weak strong { color: var(--bad); }
-.match-rating.solid strong { color: var(--good); }
-.match-rating.top strong { color: var(--accent); }
+.match-rating.low strong, .match-average.low { color: var(--text-3); }
+.match-rating.weak strong, .match-average.weak { color: var(--bad); }
+.match-rating.solid strong, .match-average.solid { color: var(--good); }
+.match-rating.top strong, .match-average.top { color: var(--accent); }
 .match-badge { padding: 0 5px; border-radius: 99px; font-size: 9.5px; font-weight: 800; background: var(--surface-3); color: var(--text-2); }
 .match-badge.mvp { background: var(--accent); color: var(--accent-ink); }
 .match-split { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--surface-3); }
@@ -949,10 +952,11 @@ table.data.match-players.wide th { white-space: normal; vertical-align: bottom; 
 }
 /* Schmale Match-Liste: KDA und Items in eine zweite Zeile, damit die Items ihre Größe behalten. */
 @container matches (max-width: 690px) {
-  .match-row { grid-template-columns: 82px 38px 42px minmax(0, 1fr) 26px; }
+  .match-row { grid-template-columns: 82px 38px 42px minmax(0, 1fr) 42px 26px; }
   .match-kda { grid-column: 2 / 4; }
-  .match-items { grid-column: 4 / 6; }
-  .match-toggle { grid-column: 5; grid-row: 1; }
+  .match-score { grid-column: 5; grid-row: 1; }
+  .match-items { grid-column: 4 / 7; }
+  .match-toggle { grid-column: 6; grid-row: 1; }
 }
 
 /* Summoner: Bereiche, Champions (op.gg-Tabelle), Spielstil, Meisterschaft, Live-Spiel */
@@ -960,6 +964,7 @@ table.data.match-players.wide th { white-space: normal; vertical-align: bottom; 
 .summoner-section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .hero-actions { display: flex; gap: 8px; align-items: center; }
 .chip-link.recent.own { border-color: var(--accent); color: var(--accent); }
+.report-head.five { grid-template-columns: repeat(5, 1fr); }
 .report-head.six { grid-template-columns: repeat(6, 1fr); }
 .report-head.two { grid-template-columns: repeat(2, 1fr); }
 .two-line { display: flex; flex-direction: column; line-height: 1.25; white-space: nowrap; }
@@ -1053,6 +1058,9 @@ table.data .matchup-row > td { background: var(--surface-2); padding: 4px 12px 1
 .own-record b { font-weight: 600; color: var(--text); }
 .own-record b.good { color: var(--good); }
 .own-record b.bad { color: var(--bad); }
+@media (max-width: 1110px) {
+  .report-head.five { grid-template-columns: repeat(2, 1fr); }
+}
 @media (max-width: 1040px) {
   .report-head.six { grid-template-columns: repeat(3, 1fr); }
   .live-player { grid-template-columns: 38px 40px minmax(0, 1fr); }

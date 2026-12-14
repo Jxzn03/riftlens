@@ -5,8 +5,9 @@ mit der Übersicht; der gewählte Reiter gilt nur für dieses Match und beide Te
 Tab sind die Matches samt Reiter noch offen, und die Seite steht an derselben Stelle. Fehlende Werte stehen als „–“.
 
 - **Übersicht:** dazu die eigene **Wertung** von 0 bis 10 mit Platz bzw. MVP/ACE; mit „Show Advanced Tooltips“ zeigt ein
-  Tooltip Teilwerte und Gewichte. 5 heißt „für die Rolle üblich in diesem Spiel“; jede Rolle streut gleich stark, damit
-  Platz 1, MVP und ACE keine Rolle bevorzugen. Sie gilt nur für dieses Spiel (keine in Arena und Remakes).
+  Tooltip Teilwerte und Gewichte. 5 heißt „für Rolle und Spieldauer üblich“; jede Rolle streut gleich stark, damit
+  Platz 1, MVP und ACE keine Rolle bevorzugen. KDA und Tode zählen am meisten. Sie gilt für dieses Spiel (keine in Arena
+  und Remakes) und steht auch in der Match-Zeile.
 - **Build:** Items nach Kaufzeit (Verkäufe mit ✕), Skill-Reihenfolge und volle Runenseite je Champion.
 - **Team-Analyse:** Ringe und Balken je Spieler für Kills, Gold, Schaden, Wards, erlittenen Schaden und CS (nicht in der
   Arena).

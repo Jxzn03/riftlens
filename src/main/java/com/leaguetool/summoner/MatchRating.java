@@ -15,10 +15,12 @@ import java.util.stream.Stream;
  * Verfahren von op.gg und DeepLoL sind nicht offengelegt, übernommen ist nur die Darstellung (Platz, MVP, ACE,
  * Verlauf). Regeln, Gewichte und die gemessenen Rollenwerte: {@code docs/summoner-wertung.md}.
  *
- * <p>Jede Kennzahl wird als Log-Verhältnis zur Erwartung der Rolle und zum Lane-Gegner gemessen und durch ihre typische
- * Streuung geteilt. So streuen alle Teilwerte gleich stark, und die Gewichte wirken so, wie sie dastehen.
+ * <p>Jede Kennzahl wird als Log-Verhältnis zur Erwartung der Rolle gemessen und durch ihre typische Streuung geteilt. So
+ * streuen alle Teilwerte ähnlich stark. Einen Vergleich mit dem Gegner auf derselben Rolle gibt es bewusst nicht: Er
+ * machte die Wertung zum Spiegelbild des Gegners.
  *
- * <p>Nur je Match (Riot verbietet Ersatz-Ratings für Spielstärke): kein Durchschnitt und keine Rangliste über Spiele.
+ * <p>Gilt je Match. Über Spiele gibt es nur das Mittel der angezeigten Auswahl (Kachel „Ø Wertung“), keine Rangliste und
+ * keine Einstufung der Spielstärke: Riot verbietet Alternativen zu den offiziellen Rängen.
  * Das Ergebnis des Spiels, Pings und Fähigkeitseinsätze zählen nicht.
  */
 public final class MatchRating {
@@ -27,81 +29,113 @@ public final class MatchRating {
     private static final List<String> PARTS = List.of("kda", "participation", "damage", "economy", "vision",
             "objectives", "frontline");
 
-    /** Gewichte in Prozent je Rolle, Reihenfolge wie {@link #PARTS}. */
-    private static final Map<String, int[]> WEIGHTS = Map.of(
-            "TOP", new int[]{25, 10, 20, 20, 5, 10, 10},
-            "JUNGLE", new int[]{25, 20, 15, 10, 10, 15, 5},
-            "MIDDLE", new int[]{25, 15, 25, 20, 5, 5, 5},
-            "BOTTOM", new int[]{25, 10, 30, 20, 5, 10, 0},
-            "UTILITY", new int[]{25, 25, 5, 0, 20, 5, 20});
-    /** Modi ohne Positionen (ARAM, URF). */
-    private static final int[] NO_ROLE_WEIGHTS = {25, 20, 30, 10, 0, 5, 10};
-
     private static final List<String> ROLES = List.of("TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY");
+    /** Platz in den Tabellen unten für Modi ohne Positionen (ARAM, URF); davor stehen die fünf {@link #ROLES}. */
+    private static final int NO_ROLE = ROLES.size();
 
     /**
-     * Glättung als Anteil am Schnitt aller zehn: kommt auf Wert und Vergleichswert, damit kleine Zahlen (0 Türme, 0
-     * Tode) das Log-Verhältnis nicht sprengen.
+     * Gewichte in Prozent je Rolle, zuletzt ohne Positionen; Spalten wie {@link #PARTS}. Die KDA trennt gute und schwache
+     * Leistungen in jeder Rolle am besten (Herleitung: {@code docs/summoner-wertung.md}).
+     */
+    private static final int[][] WEIGHTS = {
+            {40, 10, 20, 15, 5, 5, 5},
+            {40, 20, 10, 10, 5, 10, 5},
+            {40, 15, 20, 15, 5, 5, 0},
+            {45, 15, 15, 15, 5, 5, 0},
+            {40, 20, 5, 10, 10, 5, 10},
+            {25, 20, 30, 10, 0, 5, 10}};
+
+    /**
+     * Anteil von Kills + Assists im Teilwert „kda“ neben KDA und Toden (je 1). Nicht nur Assists: Sonst bekäme ein Carry
+     * mit 18/2/2 einen Abzug, weil er selbst tötet, statt vorzubereiten.
+     */
+    private static final double KILLS_ASSISTS_SHARE = 0.5;
+    /**
+     * Ab so vielen Streuungen mehr Toden als üblich zählt überdurchschnittlich viel erlittener Schaden weniger, eine
+     * Streuung weiter gar nicht mehr: Er kommt dann vom Sterben, nicht vom Tanken.
+     */
+    private static final double MANY_DEATHS = 0.5;
+    /** Anteil der Assists in „participation“ beim Support, neben der Beteiligung. */
+    private static final double ASSISTS_SHARE = 0.5;
+    private static final int SUPPORT = ROLES.indexOf("UTILITY");
+
+    /**
+     * Glättung als Anteil am Schnitt aller zehn: kommt auf Wert und Erwartung, damit kleine Zahlen (0 Türme, 0 Tode) das
+     * Log-Verhältnis nicht sprengen.
      */
     private static final double SMOOTHING = 0.25;
     /** So weit liegt ein Teilwert über 5, wenn der Spieler eine typische Streuung über der Erwartung liegt. */
     private static final double PART_SPREAD = 2;
-    /** Typische Streuung der Wertung, in jeder Rolle gleich (damit Platz, MVP und ACE keine Rolle bevorzugen). */
-    private static final double SCORE_SPREAD = 1.5;
+    /** Typische Streuung der Wertung unter 5, in jeder Rolle gleich (damit Platz, MVP und ACE keine Rolle bevorzugen). */
+    private static final double SCORE_SPREAD = 1.7;
+    /** Wie {@link #SCORE_SPREAD} über 5: etwas mehr, damit sehr gute Leistungen nicht gestaucht werden. */
+    private static final double SCORE_SPREAD_UP = 2.0;
 
     /**
-     * Typische Streuung der gewichteten Summe vor dem Angleichen, Reihenfolge {@link #ROLES}. Gemessen 10.12.2026 (siehe
-     * {@code docs/summoner-wertung.md}): Supports streuen weniger, weil ihre Teilwerte kaum zusammenhängen.
+     * Typische Streuung der gewichteten Summe vor dem Angleichen, je Rolle und zuletzt ohne Positionen (ARAM). Gemessen
+     * 14.12.2026 (siehe {@code docs/summoner-wertung.md}): Supports streuen weniger, weil ihre Teilwerte kaum
+     * zusammenhängen.
      */
-    private static final double[] ROLE_SPREAD = {1.48, 1.36, 1.40, 1.60, 1.03};
-    /** Wie {@link #ROLE_SPREAD} für Modi ohne Positionen (ohne Lane-Gegner streuen die Teilwerte weniger). */
-    private static final double NO_ROLE_SPREAD = 0.77;
+    private static final double[] ROLE_SPREAD = {1.49, 1.40, 1.48, 1.52, 1.17, 0.90};
+    /** URF streut viel stärker als ARAM. */
+    private static final double URF_SPREAD = 1.37;
 
     /**
      * Tank/Heilung/CC: Die besten zwei von drei liegen bei einem typischen Spieler über der Erwartung (Auswahl nach dem
-     * besseren Wert). Dieser gemessene Versatz in Streuungen wird abgezogen, Reihenfolge {@link #ROLES}, dann ohne
-     * Positionen.
+     * besseren Wert). Dieser gemessene Versatz in Streuungen wird abgezogen, je Rolle und zuletzt ohne Positionen.
      */
-    private static final double[] FRONTLINE_OFFSET = {0.34, 0.32, 0.40, 0.39, 0.57, 0.41};
+    private static final double[] FRONTLINE_OFFSET = {0.32, 0.29, 0.37, 0.33, 0.51, 0.57};
     /** Typische Streuung des Mittels der besten zwei (in Streuungen der einzelnen Kennzahlen). */
-    private static final double FRONTLINE_SPREAD = 0.62;
+    private static final double FRONTLINE_SPREAD = 0.60;
 
     /**
-     * Kennzahlen. {@code lane}: auch gegen den Lane-Gegner verglichen (nicht bei Tank, Heilung und CC: Die hängen vor
-     * allem vom Champion ab, ein Enchanter würde sonst am Tank-Support gemessen). {@code spread}: typische Streuung des
-     * Log-Verhältnisses. {@code factor}: typisches Verhältnis der Rolle zum Schnitt aller zehn (geometrisches Mittel),
-     * Reihenfolge {@link #ROLES}. Gemessen am 10.12.2026 an 1144 Spielen auf der Kluft, die erweiterten Werte
-     * (Objectives, Türme, Tank, Heilung, CC) an 52, Beteiligungen der Timeline an 8.
+     * Was für eine Rolle üblich ist, hängt von der Spieldauer ab: In langen Spielen sammeln etwa Toplaner viel mehr
+     * Assists als in kurzen. Verschiebung der gewichteten Summe je 10 Minuten Abstand zu {@link #TYPICAL_MINUTES}, je Rolle
+     * und zuletzt ohne Positionen. Gilt nicht in Swiftplay, dort ist kein solcher Zusammenhang messbar.
+     */
+    private static final double[] LENGTH_DRIFT = {0.12, 0.08, 0.20, 0.19, -0.08, 0};
+    private static final double TYPICAL_MINUTES = 29;
+    private static final double MIN_MINUTES = 15;
+    private static final double MAX_MINUTES = 45;
+
+    /** Goldfaktoren in Swiftplay: Dort verdient der Support fast so viel wie die anderen. */
+    private static final double[] SWIFTPLAY_GOLD = {1.02, 0.97, 1.01, 1.03, 0.94};
+
+    /**
+     * Kennzahlen. {@code spread}: typische Streuung des Log-Verhältnisses. {@code factor}: typisches Verhältnis zum
+     * Schnitt aller zehn (geometrisches Mittel), je Rolle und zuletzt ohne Positionen (ARAM). Gemessen am 14.12.2026 an
+     * 1674 Spielen auf der Kluft, die erweiterten Werte (Objectives, Türme, Tank, Heilung, CC) an 766, Beteiligungen der
+     * Timeline an 7, ARAM an 131. Jeder Spieler zählt dabei gleich viel, damit die eigenen Konten die Norm nicht
+     * verschieben. CS fehlt, weil es im Gold schon steckt.
      */
     private enum Metric {
-        KDA(true, 0.79, 0.63, 0.94, 0.76, 0.80, 0.89),
+        KDA(0.57, 0.61, 0.89, 0.75, 0.78, 0.90, 0.95),
         /** Weniger ist besser. */
-        DEATHS(true, 0.54, 0.91, 0.82, 0.89, 0.95, 0.96),
-        PARTICIPATION(true, 0.35, 0.74, 1.04, 0.89, 0.99, 1.12),
-        DAMAGE(true, 0.38, 1.06, 0.89, 1.10, 1.11, 0.55),
-        GOLD(true, 0.17, 0.99, 1.06, 1.00, 1.13, 0.76),
-        CS(true, 0.19, 1.18, 1.14, 1.18, 1.24, 0.20),
-        VISION(true, 0.29, 0.69, 0.82, 0.63, 0.56, 2.12),
-        OBJECTIVE_DAMAGE(true, 0.80, 0.70, 1.68, 0.67, 0.79, 0.19),
-        TURRETS(true, 1.21, 0.83, 0.42, 0.64, 0.81, 0.54),
+        DEATHS(0.42, 0.91, 0.86, 0.91, 0.96, 0.95, 0.96),
+        ASSISTS(0.45, 0.51, 0.84, 0.66, 0.76, 1.58, 0.96),
+        KILLS_ASSISTS(0.37, 0.69, 0.97, 0.86, 0.94, 1.08, 0.98),
+        PARTICIPATION(0.27, 0.72, 1.03, 0.90, 0.98, 1.14, 1.00),
+        DAMAGE(0.29, 1.07, 0.89, 1.11, 1.12, 0.53, 0.95),
+        GOLD(0.13, 1.00, 1.06, 1.01, 1.12, 0.74, 1.00),
+        VISION(0.25, 0.65, 0.79, 0.61, 0.57, 2.18, 1.00),
+        OBJECTIVE_DAMAGE(0.58, 0.71, 1.74, 0.51, 0.79, 0.20, 0.66),
+        TURRETS(0.87, 0.90, 0.37, 0.62, 0.80, 0.54, 0.68),
         /** Erlittener plus verhinderter Schaden. */
-        TANK(false, 0.24, 1.29, 1.18, 0.83, 0.68, 0.83),
+        TANK(0.24, 1.26, 1.26, 0.81, 0.69, 0.73, 0.89),
         /** Heilung und Schilde auf Mitspieler. */
-        HEAL(false, 0.70, 0.07, 0.04, 0.04, 0.02, 2.78),
-        CONTROL(false, 0.47, 0.89, 0.95, 0.66, 0.41, 1.52),
+        HEAL(0.77, 0.05, 0.06, 0.07, 0.02, 2.47, 0.25),
+        CONTROL(0.50, 0.86, 0.86, 0.73, 0.43, 1.38, 0.76),
         /** Nur im Verlauf: platzierte und zerstörte Wards statt Vision Score. */
-        WARDS(true, 0.30, 0.69, 0.59, 0.71, 0.69, 2.14),
+        WARDS(0.25, 0.67, 0.56, 0.69, 0.70, 2.19, 1.00),
         /** Nur im Verlauf: erlittener Schaden statt {@link #TANK}. */
-        TAKEN(false, 0.20, 1.18, 1.16, 0.90, 0.81, 0.83),
+        TAKEN(0.20, 1.17, 1.19, 0.90, 0.81, 0.80, 0.93),
         /** Nur im Verlauf: Beteiligungen an Monstern und Gebäuden statt Objective-Schaden und Türmen (grob gemessen). */
-        TAKEDOWNS(true, 1.11, 0.76, 0.84, 0.68, 0.46, 0.70);
+        TAKEDOWNS(0.77, 0.69, 0.90, 0.62, 0.64, 0.46, 1.00);
 
-        private final boolean lane;
         private final double spread;
         private final double[] factor;
 
-        Metric(boolean lane, double spread, double... factor) {
-            this.lane = lane;
+        Metric(double spread, double... factor) {
             this.spread = spread;
             this.factor = factor;
         }
@@ -116,17 +150,47 @@ public final class MatchRating {
      * @param badge   {@code MVP} (beste Wertung der Sieger), {@code ACE} (beste der Verlierer) oder {@code null}
      * @param parts   Teilwerte 0 bis 10
      * @param weights Gewicht je Teilwert in Prozent
-     * @param scale   Faktor auf den Abstand der gewichteten Summe zur 5 (gleiche Streuung in jeder Rolle)
+     * @param typical für die Rolle bei dieser Spieldauer übliche gewichtete Summe (um 5), ergibt die Wertung 5
+     * @param scale   Faktor auf den Abstand der gewichteten Summe dazu (gleiche Streuung in jeder Rolle, darüber mehr)
      */
     public record Rating(double score, int rank, String badge, Map<String, Double> parts, Map<String, Integer> weights,
-                         double scale) {
+                         double typical, double scale) {
     }
 
-    /** Werte eines Spielers, aus dem Match-Ende oder einem Zeitpunkt der Timeline; was fehlt, steht nicht in values. */
+    /**
+     * Werte eines Spielers, aus dem Match-Ende oder einem Zeitpunkt der Timeline; was fehlt, steht nicht in values.
+     *
+     * @param role Platz in {@link #ROLES} oder {@link #NO_ROLE}
+     */
     private record Line(int slot, int team, int role, int kills, int assists, Map<Metric, Double> values) {
 
         Double value(Metric metric) {
             return values.get(metric);
+        }
+    }
+
+    /** Alle zehn Spieler, der Spielmodus ({@code gameMode} von Riot) und die Spielzeit. */
+    private record Game(List<Line> lines, String mode, long seconds) {
+
+        private boolean swiftplay() {
+            return "SWIFTPLAY".equals(mode);
+        }
+
+        double factor(Line line, Metric metric) {
+            return metric == Metric.GOLD && line.role() != NO_ROLE && swiftplay()
+                    ? SWIFTPLAY_GOLD[line.role()] : metric.factor[line.role()];
+        }
+
+        /** Für die Rolle bei dieser Spielzeit übliche gewichtete Summe. */
+        double typical(Line line) {
+            double minutes = Math.max(MIN_MINUTES, Math.min(MAX_MINUTES, seconds / 60.0));
+            return swiftplay() ? 5 : 5 + LENGTH_DRIFT[line.role()] * (minutes - TYPICAL_MINUTES) / 10;
+        }
+
+        /** Faktor auf den Abstand der gewichteten Summe zu {@link #typical}. */
+        double scale(Line line, boolean above) {
+            double spread = line.role() == NO_ROLE && mode.contains("URF") ? URF_SPREAD : ROLE_SPREAD[line.role()];
+            return (above ? SCORE_SPREAD_UP : SCORE_SPREAD) / spread;
         }
     }
 
@@ -136,13 +200,17 @@ public final class MatchRating {
     /**
      * Wertung je {@code slot}. Leer ohne erweiterte Werte, bei Remake, in der Arena oder wenn nicht zwei Teams zu fünft
      * gespielt haben.
+     *
+     * @param mode    {@code gameMode} von Riot
+     * @param seconds Spieldauer
      */
-    public static Map<Integer, Rating> rate(boolean arena, boolean detailed, boolean remake,
+    public static Map<Integer, Rating> rate(boolean arena, boolean detailed, boolean remake, String mode, long seconds,
                                             List<MatchParticipants.Team> teams) {
         if (!rateable(arena, detailed, remake, teams)) {
             return Map.of();
         }
-        List<Line> lines = new ArrayList<>();
+        Map<Integer, Integer> roles = roles(teams);
+        Map<Integer, Line> lines = new LinkedHashMap<>();
         Map<Integer, Boolean> won = new LinkedHashMap<>();
         for (int team = 0; team < teams.size(); team++) {
             for (MatchParticipants.Player p : teams.get(team).players()) {
@@ -150,7 +218,6 @@ public final class MatchRating {
                 Map<Metric, Double> values = new EnumMap<>(Metric.class);
                 put(values, Metric.DAMAGE, p.damage());
                 put(values, Metric.GOLD, p.gold());
-                put(values, Metric.CS, p.cs());
                 put(values, Metric.VISION, p.vision());
                 put(values, Metric.OBJECTIVE_DAMAGE, a.damageObjectives());
                 put(values, Metric.TURRETS, a.turretTakedowns());
@@ -159,14 +226,16 @@ public final class MatchRating {
                     put(values, Metric.HEAL, zero(a.healTeam()) + zero(a.shieldTeam()));
                 }
                 put(values, Metric.CONTROL, a.ccTime());
-                lines.add(line(p.slot(), team, p.position(), p.kills(), p.deaths(), p.assists(), values));
+                lines.put(p.slot(), line(p.slot(), team, roles.get(p.slot()), p.kills(), p.deaths(), p.assists(), values));
                 won.put(p.slot(), teams.get(team).win());
             }
         }
-        addParticipation(lines);
-        Map<Integer, Map<String, Double>> parts = parts(lines);
+        Game game = new Game(List.copyOf(lines.values()), mode, seconds);
+        addParticipation(game.lines());
+        Map<Integer, Map<String, Double>> parts = parts(game);
+        // Ungekappt sortieren: Sonst entschiede bei mehreren Nullen oder Zehnen der Platz in der Liste.
         Map<Integer, Double> scores = new LinkedHashMap<>();
-        lines.forEach(line -> scores.put(line.slot(), score(parts.get(line.slot()), lines, line)));
+        lines.forEach((slot, line) -> scores.put(slot, score(parts.get(slot), game, line)));
         List<Integer> order = new ArrayList<>(scores.keySet());
         order.sort(Comparator.comparingDouble((Integer slot) -> -scores.get(slot)).thenComparingInt(slot -> slot));
 
@@ -183,16 +252,17 @@ public final class MatchRating {
                 badge = "ACE";
                 ace = true;
             }
-            Line line = lines.stream().filter(l -> l.slot() == slot).findFirst().orElseThrow();
-            int[] weight = weights(lines, line);
+            Line line = lines.get(slot);
             Map<String, Integer> named = new LinkedHashMap<>();
             Map<String, Double> rounded = new LinkedHashMap<>();
             for (int i = 0; i < PARTS.size(); i++) {
-                named.put(PARTS.get(i), weight[i]);
+                named.put(PARTS.get(i), WEIGHTS[line.role()][i]);
                 rounded.put(PARTS.get(i), round(parts.get(slot).get(PARTS.get(i))));
             }
-            double scale = Math.round(SCORE_SPREAD / spread(lines, line) * 100) / 100.0;
-            out.put(slot, new Rating(round(scores.get(slot)), rank + 1, badge, rounded, named, scale));
+            double score = scores.get(slot);
+            double typical = Math.round(game.typical(line) * 100) / 100.0;
+            double scale = Math.round(game.scale(line, score > 5) * 100) / 100.0;
+            out.put(slot, new Rating(round(clamp(score)), rank + 1, badge, rounded, named, typical, scale));
         }
         return out;
     }
@@ -202,8 +272,10 @@ public final class MatchRating {
      * Stattdessen zählen Wards, Beteiligungen an Monstern und Gebäuden und erlittener Schaden. Die ersten Minuten sind
      * zur 5 hin gedämpft. Der Abstand zur Match-Wertung wird mit der Spielzeit wachsend eingerechnet, sodass die Kurve
      * ohne Sprung bei der Match-Wertung endet.
+     *
+     * @param mode {@code gameMode} von Riot
      */
-    public static Map<Integer, List<Double>> curve(MatchParticipants.View match, MatchTimeline.View timeline) {
+    public static Map<Integer, List<Double>> curve(MatchParticipants.View match, String mode, MatchTimeline.View timeline) {
         Map<Integer, Rating> ratings = match.ratings();
         List<Integer> times = timeline.times();
         if (ratings.isEmpty() || times.isEmpty()) {
@@ -214,6 +286,7 @@ public final class MatchRating {
         if (!series.keySet().containsAll(ratings.keySet())) {
             return Map.of();
         }
+        Map<Integer, Integer> roles = roles(match.teams());
         Map<Integer, double[]> raw = new LinkedHashMap<>();
         ratings.keySet().forEach(slot -> raw.put(slot, new double[times.size()]));
         for (int frame = 0; frame < times.size(); frame++) {
@@ -224,19 +297,19 @@ public final class MatchRating {
                     Map<Metric, Double> values = new EnumMap<>(Metric.class);
                     put(values, Metric.DAMAGE, s.damage().get(frame));
                     put(values, Metric.GOLD, s.gold().get(frame));
-                    put(values, Metric.CS, s.cs().get(frame));
                     put(values, Metric.WARDS, s.wards().get(frame));
                     put(values, Metric.TAKEDOWNS, s.objectives().get(frame));
                     put(values, Metric.TAKEN, s.taken().get(frame));
-                    lines.add(line(p.slot(), team, p.position(), s.kills().get(frame), s.deaths().get(frame),
+                    lines.add(line(p.slot(), team, roles.get(p.slot()), s.kills().get(frame), s.deaths().get(frame),
                             s.assists().get(frame), values));
                 }
             }
             addParticipation(lines);
-            Map<Integer, Map<String, Double>> parts = parts(lines);
+            Game game = new Game(lines, mode, times.get(frame));
+            Map<Integer, Map<String, Double>> parts = parts(game);
             double ramp = Math.min(1, times.get(frame) / (double) FULL_WEIGHT_SECONDS);
             for (Line line : lines) {
-                raw.get(line.slot())[frame] = 5 + (score(parts.get(line.slot()), lines, line) - 5) * ramp;
+                raw.get(line.slot())[frame] = 5 + (clamp(score(parts.get(line.slot()), game, line)) - 5) * ramp;
             }
         }
         int last = times.size() - 1;
@@ -259,11 +332,40 @@ public final class MatchRating {
                 && teams.stream().allMatch(t -> t.players().size() == 5 && t.players().stream().allMatch(p -> p.adv() != null));
     }
 
-    private static Line line(int slot, int team, String position, int kills, int deaths, int assists,
+    /**
+     * Rolle je {@code slot}. Riot lässt selten genau eine Position im Team offen; die fehlende Rolle ist dann eindeutig.
+     * Fehlt mehr (ARAM, URF), gilt für alle zehn {@link #NO_ROLE}.
+     */
+    private static Map<Integer, Integer> roles(List<MatchParticipants.Team> teams) {
+        Map<Integer, Integer> out = new LinkedHashMap<>();
+        for (MatchParticipants.Team team : teams) {
+            List<Integer> open = new ArrayList<>(List.of(0, 1, 2, 3, 4));
+            List<Integer> unknown = new ArrayList<>();
+            for (MatchParticipants.Player p : team.players()) {
+                int role = ROLES.indexOf(p.position());
+                open.remove(Integer.valueOf(role));
+                out.put(p.slot(), role);
+                if (role < 0) {
+                    unknown.add(p.slot());
+                }
+            }
+            if (unknown.size() == 1 && open.size() == 1) {
+                out.put(unknown.get(0), open.get(0));
+            }
+        }
+        if (out.containsValue(-1)) {
+            out.replaceAll((slot, role) -> NO_ROLE);
+        }
+        return out;
+    }
+
+    private static Line line(int slot, int team, int role, int kills, int deaths, int assists,
                              Map<Metric, Double> values) {
         values.put(Metric.KDA, (kills + assists) / (double) (deaths + 1));
         values.put(Metric.DEATHS, (double) deaths);
-        return new Line(slot, team, ROLES.indexOf(position), kills, assists, values);
+        values.put(Metric.ASSISTS, (double) assists);
+        values.put(Metric.KILLS_ASSISTS, (double) (kills + assists));
+        return new Line(slot, team, role, kills, assists, values);
     }
 
     /** Beteiligung = (Kills + Assists) / Kills des Teams, höchstens 1; ohne Team-Kills fehlt sie. */
@@ -277,46 +379,38 @@ public final class MatchRating {
         }
     }
 
-    /** Rollen gelten nur, wenn jeder Spieler eine hat. */
-    private static boolean hasRoles(List<Line> lines) {
-        return lines.stream().allMatch(l -> l.role() >= 0);
-    }
-
-    private static int[] weights(List<Line> lines, Line line) {
-        return hasRoles(lines) ? WEIGHTS.get(ROLES.get(line.role())) : NO_ROLE_WEIGHTS;
-    }
-
-    private static double spread(List<Line> lines, Line line) {
-        return hasRoles(lines) ? ROLE_SPREAD[line.role()] : NO_ROLE_SPREAD;
-    }
-
-    /** Gewichtete Summe der Teilwerte, ihr Abstand zur 5 auf die gleiche Streuung in jeder Rolle gebracht. */
-    private static double score(Map<String, Double> parts, List<Line> lines, Line line) {
-        int[] weights = weights(lines, line);
+    /**
+     * Gewichtete Summe der Teilwerte, ihr Abstand zum Üblichen auf die gleiche Streuung in jeder Rolle gebracht
+     * (ungekappt).
+     */
+    private static double score(Map<String, Double> parts, Game game, Line line) {
         double sum = 0;
         for (int i = 0; i < PARTS.size(); i++) {
-            sum += parts.get(PARTS.get(i)) * weights[i];
+            sum += parts.get(PARTS.get(i)) * WEIGHTS[line.role()][i];
         }
-        return clamp(5 + (sum / 100 - 5) * SCORE_SPREAD / spread(lines, line));
+        double gap = sum / 100 - game.typical(line);
+        return 5 + gap * game.scale(line, gap > 0);
     }
 
-    private static Map<Integer, Map<String, Double>> parts(List<Line> lines) {
-        boolean roles = hasRoles(lines);
+    private static Map<Integer, Map<String, Double>> parts(Game game) {
         Map<Integer, Map<String, Double>> out = new LinkedHashMap<>();
-        for (Line line : lines) {
-            Line opponent = roles ? lines.stream()
-                    .filter(o -> o.team() != line.team() && o.role() == line.role()).findFirst().orElse(null) : null;
-            Function<Metric, Double> z = metric -> deviation(lines, line, opponent, metric, roles);
+        for (Line line : game.lines()) {
+            Function<Metric, Double> z = metric -> deviation(game, line, metric);
 
             Map<String, Double> parts = new LinkedHashMap<>();
-            parts.put("kda", part(mean(z.apply(Metric.KDA), z.apply(Metric.DEATHS))));
-            parts.put("participation", part(z.apply(Metric.PARTICIPATION)));
+            parts.put("kda", part((z.apply(Metric.KDA) + z.apply(Metric.DEATHS)
+                    + KILLS_ASSISTS_SHARE * z.apply(Metric.KILLS_ASSISTS)) / (2 + KILLS_ASSISTS_SHARE)));
+            Double participation = z.apply(Metric.PARTICIPATION);
+            if (participation != null && line.role() == SUPPORT) {
+                participation = (participation + ASSISTS_SHARE * z.apply(Metric.ASSISTS)) / (1 + ASSISTS_SHARE);
+            }
+            parts.put("participation", part(participation));
             parts.put("damage", part(z.apply(Metric.DAMAGE)));
-            parts.put("economy", part(mean(z.apply(Metric.GOLD), z.apply(Metric.CS))));
+            parts.put("economy", part(z.apply(Metric.GOLD)));
             parts.put("vision", part(mean(z.apply(Metric.VISION), z.apply(Metric.WARDS))));
             parts.put("objectives", part(mean(z.apply(Metric.OBJECTIVE_DAMAGE), z.apply(Metric.TURRETS),
                     z.apply(Metric.TAKEDOWNS))));
-            parts.put("frontline", part(frontline(z, roles ? line.role() : FRONTLINE_OFFSET.length - 1)));
+            parts.put("frontline", part(frontline(z, line.role())));
             out.put(line.slot(), parts);
         }
         return out;
@@ -326,43 +420,48 @@ public final class MatchRating {
      * Tanken, Heilen und Kontrolle sind verschiedene Aufgaben: Die schwächste der drei zählt nicht, der Versatz dieser
      * Auswahl wird abgezogen. Im Verlauf gibt es nur den erlittenen Schaden.
      */
-    private static Double frontline(Function<Metric, Double> z, int offset) {
-        List<Double> values = Stream.of(Metric.TANK, Metric.HEAL, Metric.CONTROL).map(z).filter(Objects::nonNull)
+    private static Double frontline(Function<Metric, Double> z, int role) {
+        Double deaths = z.apply(Metric.DEATHS);
+        List<Double> values = Stream.of(survived(z.apply(Metric.TANK), deaths), z.apply(Metric.HEAL),
+                        z.apply(Metric.CONTROL)).filter(Objects::nonNull)
                 .sorted(Comparator.reverseOrder()).toList();
         if (values.size() == 3) {
-            return ((values.get(0) + values.get(1)) / 2 - FRONTLINE_OFFSET[offset]) / FRONTLINE_SPREAD;
+            return ((values.get(0) + values.get(1)) / 2 - FRONTLINE_OFFSET[role]) / FRONTLINE_SPREAD;
         }
-        return values.isEmpty() ? z.apply(Metric.TAKEN) : mean(values.toArray(Double[]::new));
+        return values.isEmpty() ? survived(z.apply(Metric.TAKEN), deaths) : mean(values.toArray(Double[]::new));
     }
 
     /**
-     * Abstand zur Erwartung in typischen Streuungen: Log-Verhältnis zur Hälfte gegen den Rollen-Erwartungswert (Schnitt
-     * aller zehn × Rollenfaktor), zur Hälfte gegen den Lane-Gegner. Ohne Gegner oder Lane-Vergleich nur der erste;
-     * {@code null}, wenn der Wert fehlt.
+     * Abstand zur Erwartung in typischen Streuungen: geglättetes Log-Verhältnis zum Rollen-Erwartungswert (Schnitt aller
+     * zehn × Faktor); {@code null}, wenn der Wert fehlt.
      */
-    private static Double deviation(List<Line> lines, Line line, Line opponent, Metric metric, boolean roles) {
+    private static Double deviation(Game game, Line line, Metric metric) {
         Double own = line.value(metric);
         if (own == null) {
             return null;
         }
-        double average = lines.stream().map(l -> l.value(metric)).filter(Objects::nonNull)
+        double average = game.lines().stream().map(l -> l.value(metric)).filter(Objects::nonNull)
                 .mapToDouble(Double::doubleValue).average().orElse(0);
         if (average <= 0) {
             return 0.0;
         }
         double smoothing = SMOOTHING * average;
-        double factor = roles ? metric.factor[line.role()] : 1;
-        double log = Math.log((own + smoothing) / (factor * average + smoothing));
-        Double other = opponent == null || !metric.lane ? null : opponent.value(metric);
-        if (other != null) {
-            log = (log + Math.log((own + smoothing) / (other + smoothing))) / 2;
-        }
+        double log = Math.log((own + smoothing) / (game.factor(line, metric) * average + smoothing));
         return (metric == Metric.DEATHS ? -log : log) / metric.spread;
     }
 
     /** Teilwert aus dem Abstand in Streuungen: 0 = 5, eine Streuung = 5 ± {@link #PART_SPREAD}; ohne Wert 5. */
     private static double part(Double deviation) {
         return deviation == null ? 5 : clamp(5 + PART_SPREAD * deviation);
+    }
+
+    /** Erlittener Schaden über der Erwartung, gekürzt bei vielen Toden ({@link #MANY_DEATHS}). */
+    private static Double survived(Double tank, double deaths) {
+        // Kein Bedingungsausdruck: Er würde null in double auspacken.
+        if (tank == null || tank <= 0) {
+            return tank;
+        }
+        return tank * Math.max(0, 1 - Math.max(0, -deaths - MANY_DEATHS));
     }
 
     /** Mittel der vorhandenen Werte, {@code null}, wenn keiner da ist. */

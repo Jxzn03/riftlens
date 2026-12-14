@@ -5,8 +5,9 @@ import { Icon, Img, Button, Select, Segmented, Card, Spinner, Empty, Tag, SortGr
 import { ChampionsSection, StyleSection, MasterySection, statGroup, addStat, byGames } from './summoner-stats.js';
 import { RecordsCard } from './summoner-records.js';
 import { LiveSection } from './summoner-live.js';
-import { MatchDetail, OTHER_PLAYER_COUNT } from './summoner-match.js';
+import { MatchDetail, Rating, OTHER_PLAYER_COUNT } from './summoner-match.js';
 import { kda, duration } from './summoner-match-base.js';
+import { useListView, useRatings, RatingKpi, LIST_DEFAULTS } from './summoner-list.js';
 
 const TOP_N = 5; // Standardansicht Mitspieler: nur die ersten 5 Einträge
 const TOP_CHAMPS = 5; // Standardansicht Champions
@@ -316,10 +317,11 @@ export function SummonerView() {
       search(target.riotId, target.platform, target.count || view.count, 'back');
     }
   };
-  // Ein anderes Profil beginnt mit zugeklappten Matches.
+  // Ein anderes Profil beginnt mit zugeklappten Matches und ohne Champion-Filter; die Sortierung bleibt.
   const forgetOpen = (result) => {
     if (!sameEntry(entryOf(view.result), entryOf(result))) {
-      store.set({ views: { ...store.get().views, 'summoner-open': OPEN_DEFAULTS } });
+      const views = store.get().views;
+      store.set({ views: { ...views, 'summoner-open': OPEN_DEFAULTS, 'summoner-list': { ...LIST_DEFAULTS, sort: views['summoner-list']?.sort || LIST_DEFAULTS.sort } } });
     }
   };
   const search = async (riotId, region, count = view.count, nav = 'new') => {
@@ -578,8 +580,11 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
   const stats = useMemo(() => aggregate(matches), [matches]);
   const minShared = result.minSharedGames || 3;
   const mates = useMemo(() => matesOf(result.mates || [], matches, minShared), [result, matches]);
+  const list = useListView(matches, data); // Champion-Filter (Kacheln, Liste) und Sortierung (Liste)
+  const kpi = useMemo(() => aggregate(list.filtered).total, [list.filtered]);
+  const ratings = useRatings(list.filtered, result);
   // Angezeigte Matches je Auswahl; ein Wechsel von Modus oder Fenster beginnt wieder mit der ersten Seite.
-  const pageKey = `${selected.join(",")}|${lastN}`;
+  const pageKey = `${selected.join(",")}|${lastN}|${list.key}`;
   const paging = open.paging || { key: pageKey, shown: MATCH_PAGE };
   const setPaging = (next) => setOpen({ paging: next });
   const shown = paging.key === pageKey ? paging.shown : MATCH_PAGE;
@@ -591,9 +596,9 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
   }, [pageKey]);
   // Gemerkt: Tippen im Suchfeld rendert die Seite neu, die Zeilen bleiben dabei unberührt.
   // In der Übersicht aller Konten steht an jedem Match, zu welchem Konto es gehört.
-  const matchRows = useMemo(() => matches.slice(0, shown).map((m) => html`<${MatchRow} key=${m.id} match=${m} data=${data}
-    account=${result.combined ? result.accounts[m.account]?.riotId : null} onSearch=${searchLatest} />`), [matches, shown, data, result, searchLatest]);
-  const hiddenMatches = matches.length - matchRows.length;
+  const matchRows = useMemo(() => list.listed.slice(0, shown).map((m) => html`<${MatchRow} key=${m.id} match=${m} data=${data} rating=${ratings.of(m)} onRating=${ratings.add}
+    account=${result.combined ? result.accounts[m.account]?.riotId : null} onSearch=${searchLatest} />`), [list.listed, ratings, shown, data, result, searchLatest]);
+  const hiddenMatches = list.listed.length - matchRows.length;
   // Nachladen ganz unten (Nutzerwunsch): von 20 auf 50, dann auf 100 Matches; nur bei einzelnen Profilen und solange
   // Riot beim letzten Abruf so viele lieferte, wie angefragt waren (sonst gibt es keine älteren).
   const loadedCount = result.matches.length;
@@ -654,19 +659,23 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
           data-tip="Alle Spiele auf Summoner's Rift mit direktem Lane-Gegner, egal in welcher Queue" onClick=${() => toggleMode(RIFT)}>Summoner's Rift <small>${riftGames}</small></button>` : null}
         ${[...modes].sort((a, b) => Number(a.rift) - Number(b.rift) || b.games - a.games).map((m) => html`<button type="button" key=${m.mode} class=${selected.includes(m.mode) ? 'active' : ''} aria-pressed=${selected.includes(m.mode)} onClick=${() => toggleMode(m.mode)}>${m.mode} <small>${m.games}</small></button>`)}
       </div>
-      ${available > LAST_STEPS[0] && section !== 'records' ? html`<${Select} label="Auswertung" value=${lastN ? String(lastN) : ''} onChange=${onLast} options=${lastOptions(available)}
-        tip="Übersicht, Champions und Spielstil nur aus den neuesten Spielen der Auswahl rechnen; abgerufen bleiben alle Matches" />` : null}
+      <div class="summoner-selects">
+        ${available > LAST_STEPS[0] && section !== 'records' ? html`<${Select} label="Auswertung" value=${lastN ? String(lastN) : ''} onChange=${onLast} options=${lastOptions(available)}
+          tip="Übersicht, Champions und Spielstil nur aus den neuesten Spielen der Auswahl rechnen; abgerufen bleiben alle Matches" />` : null}
+        ${section === 'overview' ? list.championSelect : null}
+      </div>
     </div>` : null}
 
     ${section === 'champions' ? html`<${ChampionsSection} matches=${matches} data=${data} recommendations=${result.recommendations} />` : null}
     ${section === 'style' ? html`<${StyleSection} matches=${matches} data=${data} totalChampions=${data.champions.length} />` : null}
     ${section === 'records' ? html`<${RecordsCard} matches=${inMode} all=${result.matches} data=${data}
       accounts=${result.combined ? result.accounts : null} state=${open.records} onState=${(records) => setOpen({ records })} onSearch=${searchLatest} />` : null}
-    ${section === 'overview' ? html`<div class="report-head">
-      <div class="kpi"><strong>${total.games}</strong><span>${lastN ? `der letzten ${lastN} von ${available} Spielen ausgewertet` : 'Matches ausgewertet'}${remakes > 0 ? ` (${remakes} Remakes ohne Wertung)` : ''}</span></div>
-      <div class="kpi"><strong class=${total.games ? winRateTone(total.wins / total.games) : ''}>${total.games ? percent(total.wins / total.games) : '–'}</strong><span>${total.wins} S / ${total.games - total.wins} N</span></div>
-      <div class="kpi"><strong>${total.games ? kda(total.kills, total.deaths, total.assists) : '–'}</strong><span>Ø KDA</span></div>
-      <div class="kpi"><strong>${total.games ? duration(Math.round(total.seconds / total.games)) : '–'}</strong><span>Ø Spieldauer</span></div>
+    ${section === 'overview' ? html`<div class="report-head five">
+      <div class="kpi"><strong>${kpi.games}</strong><span>${list.championName ? `Spiele mit ${list.championName}` : lastN ? `der letzten ${lastN} von ${available} Spielen ausgewertet` : 'Matches ausgewertet'}${list.filtered.length > kpi.games ? ` (${list.filtered.length - kpi.games} Remakes ohne Wertung)` : ''}</span></div>
+      <div class="kpi"><strong class=${kpi.games ? winRateTone(kpi.wins / kpi.games) : ''}>${kpi.games ? percent(kpi.wins / kpi.games) : '–'}</strong><span>${kpi.wins} S / ${kpi.games - kpi.wins} N</span></div>
+      <div class="kpi"><strong>${kpi.games ? kda(kpi.kills, kpi.deaths, kpi.assists) : '–'}</strong><span>Ø KDA</span></div>
+      <div class="kpi"><strong>${kpi.games ? duration(Math.round(kpi.seconds / kpi.games)) : '–'}</strong><span>Ø Spieldauer</span></div>
+      <${RatingKpi} matches=${list.filtered} ratings=${ratings} />
     </div>` : null}
 
     ${section === 'overview' ? html`<div class="summoner-grid">
@@ -689,14 +698,14 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
           ]} />`}
         ${stats.champions.length > TOP_CHAMPS ? html`<${MoreToggle} open=${champsOpen} total=${stats.champions.length} top=${TOP_CHAMPS} onToggle=${() => setOpen({ champs: !champsOpen })} />` : null}
       <//>
-      <${Card} title="Letzte Matches" aside=${html`<span class="muted">${hiddenMatches > 0 ? `${matchRows.length} von ${matches.length}` : matches.length} angezeigt</span>`}>
+      <${Card} title="Letzte Matches" aside=${html`<div class="match-aside"><span class="muted">${hiddenMatches > 0 ? `${matchRows.length} von ${list.listed.length}` : list.listed.length} angezeigt</span>${list.sortSelect}</div>`}>
         <div class="match-list">${matchRows}</div>
         ${hiddenMatches > 0 ? html`<div class="more-row">
           <button type="button" class="more-toggle" onClick=${() => setPaging({ key: pageKey, shown: shown + MATCH_PAGE })}>
             ${Math.min(MATCH_PAGE, hiddenMatches)} weitere anzeigen<span class="more-arrow" aria-hidden="true">▼</span>
           </button>
-          ${hiddenMatches > MATCH_PAGE ? html`<button type="button" class="more-toggle" onClick=${() => setPaging({ key: pageKey, shown: matches.length })}>
-            Alle ${matches.length} anzeigen</button>` : null}
+          ${hiddenMatches > MATCH_PAGE ? html`<button type="button" class="more-toggle" onClick=${() => setPaging({ key: pageKey, shown: list.listed.length })}>
+            Alle ${list.listed.length} anzeigen</button>` : null}
         </div>` : null}
         ${matches.length === 0 ? html`<p class="muted">Keine Matches in dieser Auswahl.</p>` : null}
         ${moreTarget && hiddenMatches <= 0 ? html`<div class="more-row">
@@ -751,7 +760,8 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
 
 
 /** Eine Zeile der Match-Liste; ein Klick auf die Zeile (außer auf Symbole) oder den Pfeil klappt alle Teilnehmer auf. */
-function MatchRow({ match: m, data, account, onSearch }) {
+function MatchRow({ match: m, data, account, onSearch, rating, onRating }) {
+  const advancedTips = useAdvancedTips();
   // Reiter des aufgeklappten Matches; `undefined` = zugeklappt. Frisch aufgeklappt beginnt es mit der Übersicht.
   const tab = useStore((s) => s.views['summoner-open']?.tabs[m.id]);
   const open = Boolean(tab);
@@ -780,10 +790,12 @@ function MatchRow({ match: m, data, account, onSearch }) {
       <${SpellIcons} data=${data} keys=${m.spells} size=${19} />
       <div class="match-info"><strong>${m.mode}</strong><small class="muted">${[m.position, ago(m.endedAt), account].filter(Boolean).join(' · ')}</small></div>
       <div class="match-kda"><strong>${m.kills} / ${m.deaths} / ${m.assists}</strong><small class="muted">${kda(m.kills, m.deaths, m.assists)} KDA · ${m.cs} CS</small></div>
+      <span class="match-score">${m.remake ? null : html`<${Rating} rating=${rating} advancedTips=${advancedTips} />`}</span>
       <span class="match-items"><${ItemIcons} data=${data} ids=${m.items} size=${26} /></span>
       <button type="button" class="match-toggle" aria-expanded=${open} aria-label=${open ? 'Teilnehmer ausblenden' : 'Alle Teilnehmer anzeigen'}
         title=${open ? 'Teilnehmer ausblenden' : 'Alle Teilnehmer anzeigen'}><${Icon} name="chevron" size=${16} /></button>
     </div>
-    ${open ? html`<${MatchDetail} id=${m.matchId || m.id} data=${data} onSearch=${onSearch} tab=${tab} onTab=${setTab} />` : null}
+    ${open ? html`<${MatchDetail} id=${m.matchId || m.id} data=${data} onSearch=${onSearch} tab=${tab} onTab=${setTab}
+      onLoaded=${(detail) => onRating(m, detail)} />` : null}
   </div>`;
 }

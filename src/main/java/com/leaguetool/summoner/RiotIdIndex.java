@@ -36,7 +36,7 @@ public final class RiotIdIndex {
     }
 
     /** Bekannte PUUID zur Riot-ID (Groß-/Kleinschreibung egal) oder leer. */
-    static Optional<String> puuid(FileCache cache, String platform, String name, String tag) {
+    public static Optional<String> puuid(FileCache cache, String platform, String name, String tag) {
         synchronized (LOCK) {
             JsonNode entry = read(cache).path(key(platform, name, tag));
             String puuid = entry.path("p").asText("");

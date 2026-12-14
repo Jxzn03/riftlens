@@ -396,7 +396,8 @@ public final class MatchParticipants {
         boolean remake = stored.path("remake").asBoolean(false);
         int queue = stored.path("queueId").asInt();
         return new View(matchId, MatchRow.modeLabel(queue, stored.path("gameMode").asText("")), duration, arena,
-                detailed, remake, teams, MatchRating.rate(arena, detailed, remake, teams));
+                detailed, remake, teams,
+                MatchRating.rate(arena, detailed, remake, stored.path("gameMode").asText(""), duration, teams));
     }
 
     /** Gruppe eines Spielers: Team, in der Arena das Duo. */

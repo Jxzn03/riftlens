@@ -1,6 +1,6 @@
 // Aufgeklapptes Match im Summoner-Tab: Reiter, Teilnehmer-Tabellen je Team und der Klick auf einen Spielernamen.
 // Team-Analyse, Timeline und Build liegen in eigenen Dateien.
-import { html, useState } from '/vendor/htm-preact.js';
+import { html, useEffect, useState } from '/vendor/htm-preact.js';
 import { useFetch, useViewState, useAdvancedTips, api, number, percent } from './core.js';
 import { Icon, Img, Segmented, Spinner, Tag, ItemIcons, RuneIcons, SpellIcons } from './ui.js';
 import { kda, shortNumber, duration, decimal, known, playersOf, teamTitle, ChampionIcon } from './summoner-match-base.js';
@@ -34,7 +34,7 @@ const OBJECTIVES = [
 ];
 
 const RATING_PARTS = [
-  ['kda', 'KDA/Tode'], ['participation', 'Beteiligung'], ['damage', 'Schaden'], ['economy', 'Gold/CS'], ['vision', 'Vision'],
+  ['kda', 'KDA/Tode'], ['participation', 'Beteiligung'], ['damage', 'Schaden'], ['economy', 'Gold'], ['vision', 'Vision'],
   ['objectives', 'Objectives/Türme'], ['frontline', 'Tank/Heilung/CC'],
 ];
 
@@ -49,9 +49,9 @@ const MULTIKILLS = { 2: 'Double', 3: 'Triple', 4: 'Quadra', 5: 'Penta' };
 /**
  * Alle Teilnehmer eines Matches wie bei op.gg: beide Teams (Arena: Duos nach Platzierung) in Reitern. Daten aus dem
  * Cache, fehlt das Match dort, lädt das Backend es einmal nach. Ein Klick auf einen Namen fragt dessen aktuelle Riot-ID
- * ab und öffnet sein Profil. Die Timeline wird erst mit ihrem Reiter (oder „Build“) geladen.
+ * ab und öffnet sein Profil. Die Timeline wird erst mit ihrem Reiter (oder „Build“) geladen. `onLoaded` bekommt das Match.
  */
-export function MatchDetail({ id, data, onSearch, tab: chosenTab, onTab }) {
+export function MatchDetail({ id, data, onSearch, tab: chosenTab, onTab, onLoaded = null }) {
   const { data: match, error, loading } = useFetch(`/api/summoner/match/${encodeURIComponent(id)}`);
   const [opening, setOpening] = useState(null);
   const [openError, setOpenError] = useState(null);
@@ -60,6 +60,11 @@ export function MatchDetail({ id, data, onSearch, tab: chosenTab, onTab }) {
   // Die CS-Differenzen im Reiter CS stehen nur in der Timeline; ohne erweiterte Werte gibt es den Reiter nicht zu sehen.
   const laneTimeline = useFetch(chosenTab === 'lane' && advanced ? timelineUrl(id) : null);
   const advancedTips = useAdvancedTips(); // Tooltip am Namen nur bei „Show Advanced Tooltips“ (Nutzerwunsch)
+  useEffect(() => {
+    if (match && onLoaded) {
+      onLoaded(match);
+    }
+  }, [match]);
   if (loading && !match) {
     return html`<div class="match-detail"><${Spinner} /></div>`;
   }
@@ -168,22 +173,25 @@ function DamageSplit({ adv }) {
   </span>`;
 }
 
+/** Farbstufe einer Wertung. */
+export const scoreTier = (score) => (score < 2.5 ? 'low' : score < 5 ? 'weak' : score < 7.5 ? 'solid' : 'top');
+
 /** Wertung eines Spielers: Zahl in Farbstufe, darunter Platz oder MVP/ACE; Teilwerte nur bei „Show Advanced Tooltips“. */
-function Rating({ rating, advancedTips }) {
+export function Rating({ rating, advancedTips }) {
   if (!rating) {
     return '–';
   }
-  const { score, rank, badge, parts, weights, scale } = rating;
-  const tier = score < 2.5 ? 'low' : score < 5 ? 'weak' : score < 7.5 ? 'solid' : 'top';
+  const { score, rank, badge, parts, weights, typical, scale } = rating;
   const label = `Wertung ${decimal(score)}, ${badge || `Platz ${rank}`}`;
-  return html`<span class=${`match-rating ${tier}`} data-tip=${advancedTips ? label : undefined} aria-label=${label}>
+  return html`<span class=${`match-rating ${scoreTier(score)}`} data-tip=${advancedTips ? label : undefined} aria-label=${label}>
     <strong>${decimal(score)}</strong>
     ${badge ? html`<small class=${`match-badge ${badge.toLowerCase()}`}>${badge}</small>` : html`<small class="muted">${rank}.</small>`}
     <div class="tip-content" hidden>
       <table><thead><tr><th>Teilwert</th><th>Wert</th><th>Gewicht</th></tr></thead>
         <tbody>${RATING_PARTS.filter(([key]) => weights[key] > 0).map(([key, name]) => html`<tr key=${key}>
           <td>${name}</td><td>${known(parts[key], decimal)}</td><td>${weights[key]} %</td></tr>`)}</tbody></table>
-      ${scale && scale !== 1 ? html`<p>Abstand der Summe zur 5 × ${decimal(scale, 2)}, damit jede Rolle gleich streut</p>` : null}
+      ${scale && scale !== 1 ? html`<p>Abstand der Summe zu ${decimal(typical, 2)} (üblich für Rolle und Spieldauer) × ${decimal(scale, 2)}, damit jede Rolle gleich
+        streut (darüber etwas mehr)</p>` : null}
       <p>Eigene Wertung, nur für dieses Spiel</p>
     </div>
   </span>`;
