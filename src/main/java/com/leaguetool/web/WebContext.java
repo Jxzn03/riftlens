@@ -3,6 +3,7 @@ package com.leaguetool.web;
 import com.leaguetool.cache.FileCache;
 import com.leaguetool.config.AppSettings;
 import com.leaguetool.data.clears.JungleClears;
+import com.leaguetool.data.opgg.OpggLaneClient;
 import com.leaguetool.data.GameData;
 import com.leaguetool.data.GameDataService;
 import com.leaguetool.data.PatchTracker;
@@ -73,6 +74,7 @@ public final class WebContext implements AutoCloseable {
     /** Ladevorgänge nacheinander: Nur so kann kein überholter Lauf globale Werte nach dem neuesten setzen. */
     private final ExecutorService loader = Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("lt-load").factory());
     private final LolalyticsClient lolalytics;
+    private final OpggLaneClient opggLane;
     private final JungleClears jungleClears;
     private final ItemPassiveUpdater itemPassives;
     private final RuneEffectUpdater runeEffects;
@@ -141,6 +143,7 @@ public final class WebContext implements AutoCloseable {
         this.patchTracker = new PatchTracker(cache);
         this.lolalytics = new LolalyticsClient(http, cache);
         this.lolalytics.setNotBefore(patchTracker::changedAt);
+        this.opggLane = new OpggLaneClient(http, cache, patchTracker::changedAt);
         this.jungleClears = new JungleClears(http, cache, patchTracker::changedAt);
         this.itemPassives = new ItemPassiveUpdater(cache);
         this.runeEffects = new RuneEffectUpdater(cache);
@@ -194,6 +197,11 @@ public final class WebContext implements AutoCloseable {
 
     FileCache cache() {
         return cache;
+    }
+
+    /** Lane-Einschätzung je Matchup vom MCP-Server von OP.GG. */
+    OpggLaneClient opggLane() {
+        return opggLane;
     }
 
     /** Jungle-Clears der Community-Tabelle. */
@@ -461,6 +469,8 @@ public final class WebContext implements AutoCloseable {
             new FileCache.Limit("riot/match", 2000, 20L << 20),
             // Lolalytics: zusätzlich zur Altersgrenze von 30 Tagen (LolalyticsClient.pruneCache) eine Größengrenze.
             new FileCache.Limit("lolalytics", 3000, 150L << 20),
+            // Lane-Einschätzung je Matchup (unter 1 KB).
+            new FileCache.Limit(OpggLaneClient.CACHE_DIR, 2000, 2L << 20),
             // Rune-Bilder und Splash-Arts.
             new FileCache.Limit("img", 400, 60L << 20),
             // Wiki-Daten, Fähigkeiten je Champion, Patch Notes.

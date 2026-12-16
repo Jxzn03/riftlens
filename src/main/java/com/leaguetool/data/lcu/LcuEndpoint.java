@@ -6,9 +6,7 @@ package com.leaguetool.data.lcu;
  */
 public enum LcuEndpoint {
     /** Picks, Bans, Rollen und Ansagen der laufenden Champion-Auswahl. */
-    CHAMP_SELECT_SESSION("/lol-champ-select/v1/session"),
-    /** Champions, die der eigene Account in dieser Auswahl spielen darf. */
-    PICKABLE_CHAMPIONS("/lol-champ-select/v1/pickable-champion-ids");
+    CHAMP_SELECT_SESSION("/lol-champ-select/v1/session");
 
     private final String path;
 

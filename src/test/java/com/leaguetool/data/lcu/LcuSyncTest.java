@@ -1,7 +1,6 @@
 package com.leaguetool.data.lcu;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -74,7 +73,6 @@ class LcuSyncTest {
     /** Antwortet wie der Client; merkt sich jede Abfrage. */
     private static final class FakeClient implements LcuTransport {
         JsonNode session;
-        JsonNode pickable = ChampSelectTest.json("[103, 59, 412]");
         IOException failure;
         final List<LcuEndpoint> calls = new ArrayList<>();
 
@@ -84,7 +82,7 @@ class LcuSyncTest {
             if (failure != null) {
                 throw failure;
             }
-            return Optional.ofNullable(endpoint == LcuEndpoint.CHAMP_SELECT_SESSION ? session : pickable);
+            return Optional.ofNullable(session);
         }
     }
 
@@ -119,11 +117,9 @@ class LcuSyncTest {
         LcuSync.State state = poll();
         assertEquals(LcuSync.Status.CHAMP_SELECT, state.status());
         assertEquals(103, state.champSelect().ally().get(1).champion());
-        assertEquals(List.of(103, 59, 412), state.pickable());
 
         client.session = null;
         assertEquals(LcuSync.Status.IDLE, poll().status());
-        assertTrue(poll().pickable().isEmpty());
     }
 
     @Test
@@ -146,36 +142,6 @@ class LcuSyncTest {
     }
 
     @Test
-    void pickableChampionsAreReadOncePerChampSelect() {
-        sync.setEnabled(true);
-        client.session = ChampSelectTest.json(ChampSelectTest.DRAFT);
-        poll();
-        poll();
-        poll();
-        assertEquals(1, client.calls.stream().filter(e -> e == LcuEndpoint.PICKABLE_CHAMPIONS).count());
-    }
-
-    @Test
-    void pickableChampionsAreReadAgainForANewChampSelectAndAfterReconnecting() {
-        sync.setEnabled(true);
-        client.session = ChampSelectTest.json(ChampSelectTest.DRAFT);
-        poll();
-        ((ObjectNode) client.session).put("gameId", 999_999);
-        assertEquals(List.of(103, 59, 412), poll().pickable());
-        assertEquals(2, pickableCalls(), "Neue Auswahl: Liste neu lesen");
-
-        client.failure = new IOException("Verbindung abgelehnt");
-        poll();
-        client.failure = null;
-        assertEquals(List.of(103, 59, 412), poll().pickable());
-        assertEquals(3, pickableCalls(), "Nach neuer Verbindung einmal neu lesen");
-    }
-
-    private long pickableCalls() {
-        return client.calls.stream().filter(e -> e == LcuEndpoint.PICKABLE_CHAMPIONS).count();
-    }
-
-    @Test
     void unreachableClientIsLookedUpAgain() {
         sync.setEnabled(true);
         poll();
@@ -195,9 +161,9 @@ class LcuSyncTest {
     void champSelectBelongsOnlyToTheChampSelectState() {
         ChampSelect cs = ChampSelect.parse(ChampSelectTest.json(ChampSelectTest.DRAFT));
         assertThrows(IllegalArgumentException.class,
-                () -> new LcuSync.State(LcuSync.Status.IDLE, "", cs, List.of()));
+                () -> new LcuSync.State(LcuSync.Status.IDLE, "", cs));
         assertThrows(IllegalArgumentException.class,
-                () -> new LcuSync.State(LcuSync.Status.CHAMP_SELECT, "", null, List.of()));
+                () -> new LcuSync.State(LcuSync.Status.CHAMP_SELECT, "", null));
     }
 
     @Test
@@ -230,7 +196,7 @@ class LcuSyncTest {
         client.session = ChampSelectTest.json(ChampSelectTest.DRAFT);
         poll();
         assertTrue(EnumSet.allOf(LcuEndpoint.class).containsAll(client.calls));
-        assertEquals(List.of("/lol-champ-select/v1/session", "/lol-champ-select/v1/pickable-champion-ids"),
+        assertEquals(List.of("/lol-champ-select/v1/session"),
                 EnumSet.allOf(LcuEndpoint.class).stream().map(LcuEndpoint::path).toList(),
                 "Neue Endpunkte nur nach Prüfung, siehe docs/client-sync.md");
     }

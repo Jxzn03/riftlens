@@ -13,6 +13,11 @@ public interface HttpFetcher {
     /** Führt ein GET aus. Fehlerstatus (4xx/5xx) wird <em>nicht</em> als Exception gemeldet. */
     HttpResult get(String url, Map<String, String> headers) throws IOException;
 
+    /** Führt ein POST mit Text-Body (UTF-8) aus; Fehlerstatus wie bei {@link #get}. Nur der echte Client kann es. */
+    default HttpResult post(String url, Map<String, String> headers, String body) throws IOException {
+        throw new IOException("POST wird nicht unterstützt: " + url);
+    }
+
     /** GET, das bei Nicht-2xx eine {@link HttpStatusException} wirft. */
     default String getText(String url) throws IOException {
         return successText(url, Map.of());

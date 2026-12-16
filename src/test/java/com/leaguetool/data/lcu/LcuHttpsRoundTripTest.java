@@ -38,6 +38,7 @@ class LcuHttpsRoundTripTest {
 
     private HttpsServer server;
     private final List<String> requests = new ArrayList<>();
+    private volatile boolean inChampSelect = true;
 
     @BeforeEach
     void start() throws Exception {
@@ -59,7 +60,7 @@ class LcuHttpsRoundTripTest {
             String body = "";
             if (!expected.equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
                 status = 401;
-            } else if (exchange.getRequestURI().getPath().equals("/lol-champ-select/v1/session")) {
+            } else if (exchange.getRequestURI().getPath().equals("/lol-champ-select/v1/session") && inChampSelect) {
                 status = 200;
                 body = "{\"gameId\": 42}";
             } else {
@@ -97,9 +98,16 @@ class LcuHttpsRoundTripTest {
 
         Optional<JsonNode> session = transport.get(LcuEndpoint.CHAMP_SELECT_SESSION);
         assertEquals(42, session.orElseThrow().path("gameId").asInt());
-        assertTrue(transport.get(LcuEndpoint.PICKABLE_CHAMPIONS).isEmpty(), "404 heißt: gerade nicht verfügbar");
-        assertEquals(List.of("GET /lol-champ-select/v1/session", "GET /lol-champ-select/v1/pickable-champion-ids"), requests,
+        assertEquals(List.of("GET /lol-champ-select/v1/session"), requests,
                 "nur lesende Abfragen");
+    }
+
+    @Test
+    void treatsNotFoundAsUnavailable() throws Exception {
+        inChampSelect = false;
+        LcuHttpTransport transport = new LcuHttpTransport(lockfile(PASSWORD), trustingTestCa());
+
+        assertTrue(transport.get(LcuEndpoint.CHAMP_SELECT_SESSION).isEmpty(), "404 heißt: gerade nicht verfügbar");
     }
 
     @Test

@@ -515,14 +515,14 @@ export function ChampionLink({ data, championKey, name, size = 28 }) {
   </button>`;
 }
 
-/** Ein mehrfach vorhandenes Item (z. B. zwei Control Wards) erscheint nur einmal, die Anzahl steht klein rechts unten. */
-export function ItemIcons({ data, ids, size = 30 }) {
+/** Ein mehrfach vorhandenes Item (z. B. zwei Control Wards) erscheint nur einmal, die Anzahl steht klein rechts unten. {@code marked}: hervorgehobene IDs. */
+export function ItemIcons({ data, ids, size = 30, marked = null }) {
   const shown = [...new Set(ids)];
   return html`<span class="icon-row">${shown.map((id, i) => {
     const item = data.itemById.get(id);
     const count = ids.filter((other) => other === id).length;
     return item
-      ? html`<button key=${i} type="button" class="icon-link" onClick=${() => go('items', id)}><${Img} src=${item.icon} size=${size} tip=${`${count > 1 ? `${count}× ` : ''}${item.name} · ${item.gold.total} Gold`} />${count > 1 ? html`<span class="icon-count">${count}</span>` : null}</button>`
+      ? html`<button key=${i} type="button" class=${`icon-link ${marked && marked.has(id) ? 'marked' : ''}`} onClick=${() => go('items', id)}><${Img} src=${item.icon} size=${size} tip=${`${count > 1 ? `${count}× ` : ''}${item.name} · ${item.gold.total} Gold`} />${count > 1 ? html`<span class="icon-count">${count}</span>` : null}</button>`
       : html`<span key=${i} class="muted">${count > 1 ? `${count}× ` : ''}Item ${id}</span>`;
   })}</span>`;
 }

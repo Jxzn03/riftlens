@@ -564,6 +564,9 @@ table.data.compact td { padding: 3px 10px 3px 0; font-size: 12.5px; }
 .rank-line.snowball:hover, .late-item.snowball:hover { opacity: 0.8; }
 .rank-line.low-wr { opacity: 0.55; }
 .rank-line.low-wr.popular { opacity: 0.8; }
+/* Selten gespielte Max-Reihenfolge: nur leicht ausgegraut. */
+.rank-line.rare { opacity: 0.65; }
+.rank-line.rare:hover { opacity: 1; }
 /* Empfohlene Runenseite: ausgetauschte Runen und Shards hervorgehoben. */
 .icon-link.marked { outline: 2px solid var(--accent); outline-offset: 1px; }
 .rank-line.low-wr:hover { opacity: 1; }
@@ -1264,12 +1267,13 @@ table.draft-fit td, table.draft-fit th { white-space: nowrap; overflow: hidden; 
 /* Alle drei Karten gleich hoch: die Tabellen strecken sich, die Zeilen verteilen den Platz */
 .draft-fill > table { flex: 1; }
 table.draft-fit td { vertical-align: middle; }
-.draft-key-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; }
-.draft-key-verdict { font-size: 15px; font-weight: 650; }
-.draft-key-winrate { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.draft-key-facts { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-left: auto; font-variant-numeric: tabular-nums; }
-.draft-key-length { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-top: 6px; }
-.draft-key-value { font-variant-numeric: tabular-nums; }
+.draft-key-facts { display: grid; gap: 7px; font-variant-numeric: tabular-nums; }
+.draft-key-fact { display: grid; grid-template-columns: 215px minmax(0, 1fr); align-items: center; gap: 12px; }
+.draft-key-line { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
+.draft-key-line > * { flex: none; }
+.draft-key-line > .draft-cell-champion { flex: 0 1 auto; min-width: 24px; }
+.draft-key-line .draft-cell-name { overflow: hidden; text-overflow: ellipsis; }
+.draft-key-colon { margin-left: -6px; }
 .draft-key-phase.ally strong { color: var(--team-ally); }
 .draft-key-phase.enemy strong { color: var(--team-enemy); }
 .draft-analysis-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
@@ -1297,11 +1301,6 @@ table.draft-fit td { vertical-align: middle; }
 .draft-pie-legend i.dmg-true { background: var(--dmg-true); }
 .draft-pie-legend .muted { display: inline-block; min-width: 54px; }
 .draft-length-ticks { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; margin-top: 4px; text-align: center; font-variant-numeric: tabular-nums; }
-.draft-length-phases { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; }
-.draft-length-phases li { display: flex; gap: 10px; align-items: baseline; padding-left: 9px; border-left: 3px solid var(--line-2); }
-.draft-length-phases li.ally { border-left-color: var(--team-ally); }
-.draft-length-phases li.enemy { border-left-color: var(--team-enemy); }
-.draft-length-range { min-width: 110px; font-variant-numeric: tabular-nums; }
 .draft-length-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 6px; }
 .draft-length h4 { font-size: 12.5px; font-weight: 600; flex-basis: 100%; }
 .draft-length-legend { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
@@ -1318,6 +1317,9 @@ table.draft-fit td { vertical-align: middle; }
 .draft-length-column span { position: absolute; left: 16%; right: 16%; min-height: 2px; }
 .draft-length-column .ally { bottom: 50%; background: var(--team-ally); border-radius: 4px 4px 0 0; }
 .draft-length-column .enemy { top: 50%; background: var(--team-enemy); border-radius: 0 0 4px 4px; }
+.draft-length-column em { position: absolute; left: 50%; transform: translateX(-50%); font-style: normal; font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--text); font-variant-numeric: tabular-nums; }
+.draft-length-column .ally em { bottom: calc(100% + 1px); }
+.draft-length-column .enemy em { top: calc(100% + 1px); }
 .draft-length-axis { display: flex; justify-content: space-between; margin-top: 4px; }
 .draft-picker { width: min(760px, 92vw); display: flex; flex-direction: column; gap: 10px; padding: 14px; }
 .draft-picker .modal-head { padding: 0; border: 0; }

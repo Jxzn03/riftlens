@@ -27,7 +27,7 @@ ihren Rollen; die Champion-Auswahl beim Klick auf einen Platz bleibt vollständi
 fehlen weiterhin (bei Off-Meta-Picks häufig), dann hilft eine niedrigere Pickrate oder „Seltene Picks zeigen“. Rollen,
 Üben und Off-Meta werden nur lokal mit den Favoriten gespeichert.
 
-**Mastery einrechnen** (Standard aus): Deine Mastery Points zählen zur Siegchance, siehe [`nutzung-draft-mastery.md`](nutzung-draft-mastery.md).
+**Mastery einrechnen** (Standard aus): [`nutzung-draft-mastery.md`](nutzung-draft-mastery.md). **Lane-Verlauf:** [`nutzung-lane.md`](nutzung-lane.md).
 
 **Hervorhebung am Brett:** In den Picks sind nur dein eigener Pick (Cyan) und dein direkter Lane-Gegner (Orange)
 hervorgehoben, auch in einem geladenen Draft. Favoriten (Stern, Üben, Off-Meta) färben das Brett nicht ein. Dein Pick
@@ -41,8 +41,8 @@ der Auswahl für einen eigenen Pick und bei den Vorschlägen „Für mein Team�
 bei „Für den Gegner“ bleibt die Markierung weg. Sie ändert nur die Anzeige, nicht die Bewertung oder Reihenfolge. Gespeichert wird
 die Liste nur lokal im UI-Zustand, wie die Favoriten.
 
-**Draft-Analyse:** erwartete Winrate, Gesamteinschätzung, alle Matchups und Synergien, Schadensverteilung und Vorsprung
-nach Spieldauer.
+**Draft-Analyse:** vier klappbare Abschnitte (Stand bleibt gespeichert): Gesamteinschätzung (was den Draft entscheidet),
+Lane-Verlauf, Matchups & Profil (zugeklappt je Champion die Summe seiner Matchups), Champions & Synergien.
 
 **Archiv:** siehe [`nutzung-archiv.md`](nutzung-archiv.md) (Aufnahme, Papierkorb, Rollen nachträglich korrigieren,
 Ergebnis). **Fearless-Serien:** siehe [`nutzung-fearless.md`](nutzung-fearless.md) (Hard Fearless).
@@ -51,7 +51,7 @@ Ergebnis). **Fearless-Serien:** siehe [`nutzung-fearless.md`](nutzung-fearless.m
 ausgeschaltet wird der Client nie abgefragt): Während der Champion-Auswahl übernimmt das
 Tool gesperrte Picks, Bans und eure zugewiesenen Rollen automatisch, wie DraftGap. Ansagen von Mitspielern erscheinen
 als Hinweis. Die Auswahl kommt auch aufs Brett, wenn der Draft-Tab gerade nicht offen ist. Eine neue Champion-Auswahl
-(neues Spiel) ersetzt einen geladenen Archiv-Draft samt Fearless-Kontext. „Nur spielbare Champions“ zeigt nur Vorschläge, die dein Account in dieser Auswahl spielen darf.
+(neues Spiel) ersetzt einen geladenen Archiv-Draft samt Fearless-Kontext.
 Der Abgleich liest nur, und zwar ausschließlich die Champion-Auswahl. Er klickt nichts im Client, übernimmt keine
 Spielernamen und liest nichts im laufenden Spiel. Den League-Ordner findet das Tool über Riots eigene Dateien, auch auf
 anderen Laufwerken; liegt League ungewöhnlich, lässt er sich in den Optionen eintragen. Riot unterstützt die
@@ -83,7 +83,7 @@ Synergien (Duos) und Matchups addieren sich. Kleine Stichproben werden zur Erwar
 
 - Champion-Winrates folgen dem gewählten Zeitraum, Matchups und Synergien kommen immer aus 30 Tagen.
 - Jeder gewählte Champion kostet bis zu zwei Abrufe: seine Build-Seite und, je Team für höchstens vier Champions,
-  die Team-Werte.
+  die Team-Werte. Zusätze: [Lane-Verlauf](nutzung-lane.md).
 - Die Team-Werte stehen nicht in der Seite. Dafür nutzt das Tool die **nicht dokumentierte** Schnittstelle
   `a1.lolalytics.com/mega/`, die auch die Website im Browser verwendet. Es gelten dieselbe Drosselung und derselbe
   Cache.

@@ -29,7 +29,7 @@ public final class SmokeTest {
             String champion = data.path("champions").path(0).path("id").asText();
             int key = data.path("champions").path(0).path("key").asInt();
             int item = data.path("items").path(0).path("id").asInt();
-            for (String path : List.of("/", "/app.css", "/js/main.js", "/vendor/htm-preact.js", "/api/settings",
+            for (String path : List.of("/", "/app.css", "/lanes.css", "/js/main.js", "/vendor/htm-preact.js", "/api/settings",
                     "/api/stats/meta", "/api/stats/champions", "/api/stats/report/" + key, "/api/build?items=" + item,
                     "/api/champions/" + champion + "/detail", "/api/champions/" + champion + "/levels?items=" + item,
                     "/api/champions/" + champion + "/insights?level=11", "/api/update")) {

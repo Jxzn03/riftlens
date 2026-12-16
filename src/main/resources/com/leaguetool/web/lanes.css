@@ -1,0 +1,64 @@
+/* Draft-Analyse: Abschnitt „Lane-Verlauf“. Farben und Grundbausteine: app.css. */
+.lane-list { display: grid; gap: 12px; }
+.lane-body { display: grid; gap: 14px; }
+.lane-body > *, .lane-main > *, .lane-column > * { min-width: 0; }
+.lane-main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 28px; align-items: start; }
+.lane-column { display: grid; gap: 14px; }
+.lane-versus { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--text); }
+.lane-stats { display: flex; flex-wrap: wrap; gap: 6px 28px; padding: 9px 12px; background: var(--surface-2); border-radius: var(--radius-s); font-variant-numeric: tabular-nums; }
+.lane-stat { display: inline-flex; flex-wrap: wrap; gap: 2px 8px; }
+.lane-chart { margin: 0; }
+.lane-chart figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; margin-bottom: 6px; }
+.lane-chart h4 { margin: 0; font-size: 12.5px; font-weight: 600; }
+.lane-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text-2); }
+.lane-legend i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; }
+.lane-chart i.ally { background: var(--team-ally); }
+.lane-chart i.enemy { background: var(--team-enemy); }
+.lane-bars { display: grid; row-gap: 2px; text-align: center; font-variant-numeric: tabular-nums; }
+.lane-bar { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 1px; min-height: 20px; }
+.lane-bar.down { flex-direction: column-reverse; margin-top: -2px; }
+.lane-bar:hover { background: var(--row-hover); }
+.lane-bar i { width: min(44px, 78%); min-height: 5px; border-radius: 4px 4px 0 0; }
+.lane-bar.down i { border-radius: 0 0 4px 4px; }
+.lane-bar em { font-style: normal; font-size: 12px; font-weight: 600; color: var(--text); }
+.lane-zero { grid-column: 2 / -1; height: 1px; margin: -2px 0; background: var(--line-2); }
+.lane-bars small { color: var(--text-3); white-space: nowrap; }
+.lane-bars small.main { color: var(--text); }
+.lane-bars small.lane-bar-head { padding-right: 10px; text-align: left; color: var(--text-3); }
+.lane-block { display: grid; gap: 6px; }
+.lane-block h4 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12.5px; font-weight: 600; }
+.lane-block p { margin: 0; }
+.lane-block .lane-opgg { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.lane-lead { display: inline-flex; }
+.lane-block a { color: var(--accent); }
+.lane-quote { margin: 0; padding-left: 10px; border-left: 3px solid var(--line-2); color: var(--text-2); }
+.lane-tips { list-style: none; display: grid; gap: 6px; margin: 0; padding: 0; }
+.lane-tips li { display: flex; gap: 8px; align-items: baseline; }
+.lane-tips li .icon { flex: none; position: relative; top: 2px; }
+.lane-tips li span { color: var(--text); }
+.lane-advice { display: grid; gap: 10px; }
+.lane-advice-row { display: flex; flex-wrap: wrap; gap: 10px 32px; }
+.lane-advice-row:empty { display: none; }
+.lane-advice-item { display: grid; gap: 4px; }
+.lane-advice .icon-row { gap: 6px; }
+.lane-instead .icon-row { opacity: .6; }
+.lane-advice-choice { display: inline-flex; align-items: center; gap: 8px; min-height: 26px; }
+.lane-instead, .lane-more { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.lane-changed { color: var(--accent); }
+.lane-clear { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.lane-clear-time { font-weight: 600; font-variant-numeric: tabular-nums; }
+.lane-duos, .lane-duo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lane-focus { justify-self: start; }
+.lane-pick { display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px 4px 7px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-s); color: var(--text); font: inherit; cursor: pointer; }
+.lane-pick:hover { background: var(--surface-3); }
+.lane-pick.ally { box-shadow: inset 3px 0 0 var(--team-ally); }
+.lane-pick.enemy { box-shadow: inset 3px 0 0 var(--team-enemy); }
+.lane-pick.off { box-shadow: none; color: var(--text-3); text-decoration: line-through; }
+.lane-pick.off img { filter: grayscale(1); opacity: .5; }
+.lane-row-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; color: var(--text); cursor: pointer; }
+.lane-row-toggle { display: inline-flex; align-items: center; gap: 14px; padding: 0; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+.lane-row-toggle .icon { transition: transform var(--ease); }
+.lane-row-toggle[aria-expanded="false"] .icon { transform: rotate(-90deg); }
+.lane-row-head:not(:last-child) { margin-bottom: 14px; }
+.lane-row-verdict { display: inline-flex; align-items: baseline; gap: 8px; margin-left: auto; }
+@media (max-width: 1000px) { .lane-main { grid-template-columns: minmax(0, 1fr); } }

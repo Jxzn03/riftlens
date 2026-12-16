@@ -1,7 +1,7 @@
 // Jungle-Clears als Box der Match-Statistik (neben den Beschwörerzaubern): Stand der Community-Tabelle vom Backend
 // (neu nach Patchwechsel oder einer Woche), ohne ihn der mitgelieferte (jungle-data.js).
 import { html } from '/vendor/htm-preact.js';
-import { useFetch, useAdvancedTips } from './core.js';
+import { minutesSeconds, useFetch, useAdvancedTips } from './core.js';
 import { Skeleton } from './ui.js';
 import { JUNGLE_CLEARS, JUNGLE_SEASON, JUNGLE_STAND } from './jungle-data.js';
 
@@ -9,8 +9,6 @@ const SOURCE_URL = 'https://docs.google.com/spreadsheets/d/1jE8bnlnIJnmWv9pnVW9v
 
 /** So viele Clears zeigt die Box. */
 const SHOWN = 3;
-
-const clearTime = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
 /** Mitgelieferter Eintrag in der Form der Backend-Antwort. */
 const bundled = (c) => ({ ...c, path: c.path.join('->'), notes: c.note });
@@ -46,7 +44,7 @@ export function JungleClears({ champion, role, report }) {
       : html`<div class="rank-lines">${top.map((c, i) => html`<div class="rank-line" key=${i}>
         <div class="rank-key small">${c.path.split('->').join(' › ')}</div>
         <div class="rank-stats">
-          <span>${clearTime(c.seconds)}</span>
+          <span>${minutesSeconds(c.seconds)}</span>
           <small>Patch ${c.patch}${c.section === 'outdated' ? ' (veraltet)' : ''}${c.link
             ? html` · <a href=${c.link} target="_blank" rel="noopener noreferrer" aria-label=${`Video von ${c.player}`}>Video</a>` : null}</small>
         </div>

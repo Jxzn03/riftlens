@@ -1,5 +1,35 @@
 [
   {
+    "version": "3.0.0",
+    "date": "2026-12-16",
+    "title": "Draft: Lane-Verlauf",
+    "sections": [
+      {
+        "kind": "new",
+        "items": [
+          "Draft: Die Analyse zeigt zu jeder Lane den erwarteten Verlauf an Gold und Erfahrung, je Minute und je Level",
+          "Draft: Chancen im 1 gegen 1, Botlane als 2 gegen 2 und ein Vorschlag zur Spielweise je Lane",
+          "Draft: Übliche Items, Runen und Zauber im Matchup sowie Jungle-Clears für die Jungler",
+          "Draft: Einschätzung und Tipps von OP.GG, in den Optionen abschaltbar"
+        ]
+      },
+      {
+        "kind": "improved",
+        "items": [
+          "Draft: Gesamteinschätzung klappbar und ohne Wiederholungen aus der Siegchance",
+          "Champions: Selten gespielte Skill-Reihenfolgen sind leicht ausgegraut",
+          "Draft: Der Filter „Nur spielbare Champions“ entfällt, der Client-Abgleich liest nur noch die Champion-Auswahl"
+        ]
+      },
+      {
+        "kind": "fixed",
+        "items": [
+          "Allgemein: Nach dem Abschalten des Offline-Modus werden Clear-Zeiten sofort wieder geladen"
+        ]
+      }
+    ]
+  },
+  {
     "version": "2.7.3",
     "date": "2026-12-14",
     "title": "Champions: Jungle-Clears und Sprung zum Champion",

@@ -50,6 +50,7 @@ public final class AppSettings {
     private static final String KEY_OFFLINE = "offline";
     private static final String KEY_WIKI = "wiki.enabled";
     private static final String KEY_LOLALYTICS = "lolalytics.enabled";
+    private static final String KEY_OPGG = "opgg.enabled";
     private static final String KEY_LCU_SYNC = "lcu.sync";
     private static final String KEY_LCU_FOLDER = "lcu.folder";
     private static final String KEY_UPDATE_CHECK = "update.check";
@@ -209,6 +210,15 @@ public final class AppSettings {
 
     public synchronized void setLolalyticsEnabled(boolean enabled) {
         put(KEY_LOLALYTICS, enabled);
+    }
+
+    /** Lane-Einschätzung von OP.GG im Abschnitt „Lane-Verlauf“ laden. Standard: an. */
+    public synchronized boolean opggEnabled() {
+        return bool(KEY_OPGG, true);
+    }
+
+    public synchronized void setOpggEnabled(boolean enabled) {
+        put(KEY_OPGG, enabled);
     }
 
     /** Schalter „Mit League-Client abgleichen“ im Draft-Tab, bleibt über Neustarts erhalten. Standard: aus. */

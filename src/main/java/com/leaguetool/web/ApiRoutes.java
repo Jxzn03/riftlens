@@ -23,6 +23,7 @@ final class ApiRoutes {
     private final PatchNotesEndpoint patchNotes;
     private final StatsEndpoint stats;
     private final DraftEndpoint draft;
+    private final LaneEndpoint lane;
     private final DraftArchiveEndpoint archive;
     private final FearlessEndpoint fearless;
     private final SummonerEndpoint summoner;
@@ -36,6 +37,7 @@ final class ApiRoutes {
         this.champions = new ChampionEndpoint(ctx, patchNotes);
         this.stats = new StatsEndpoint(ctx);
         this.draft = new DraftEndpoint(ctx);
+        this.lane = new LaneEndpoint(ctx);
         // Eine Archiv-Instanz für beide Endpunkte, sonst veraltet ihr Speicherstand.
         DraftArchive drafts = new DraftArchive(ctx.settings().draftArchiveFile());
         FearlessArchive series = new FearlessArchive(new FearlessStore(ctx.settings().fearlessFile()), drafts);
@@ -69,6 +71,7 @@ final class ApiRoutes {
             case "GET jungle-clears" -> jungleClears(path);
             case "GET patch-notes" -> patchNotes.notes(params);
             case "POST draft" -> draft(body);
+            case "GET lane" -> lane.handle(path, params);
             case "POST pool" -> pool(body);
             case "GET draft-archive" -> local(archive::get);
             case "POST draft-archive" -> local(() -> path.size() == 1 ? archive.record(Input.jsonObject(body)) : archive.restore(path));

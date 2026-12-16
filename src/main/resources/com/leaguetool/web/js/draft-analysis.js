@@ -1,9 +1,10 @@
-// Draft-Tab: Winrate-Anzeige und Draft-Analyse (Urteil, Matchups, Synergien, Team-Profil).
+// Draft-Tab: Winrate-Anzeige und Draft-Analyse (Urteil, Lane-Verlauf, Matchups, Synergien, Team-Profil).
 import { html, useState } from '/vendor/htm-preact.js';
 import { percent, roleLabel, sortRows, useAdvancedTips, useStore, useViewState, store } from './core.js';
 import { DELTA_TITLE, GamesCell, SHORT_DELTA, count, deltaTip, impact, impactText, ratingParts, roleOrder, signed, toneOf, MIN_PICKS_FOR_PROFILE, TEAM_SIZE } from './draft-base.js';
-import { Button, Card, Empty, FavoriteMark, Icon, Img, Segmented, SortColumnTh, Tag } from './ui.js';
-import { useFavorites } from './favorites.js';
+import { Button, Card, Empty, Icon, Img, Segmented, SortColumnTh, Tag } from './ui.js';
+import { LaneView } from './draft-lanes.js';
+import { laneExtremes } from './lane-math.js';
 
 function verdict(winRate) {
   if (winRate >= 0.58) {
@@ -55,29 +56,50 @@ function Part({ label, rating, question, tip }) {
   </div>`;
 }
 
+/** Ab diesem Einfluss (Prozentpunkte) entscheidet ein Matchup oder eine Synergie den Draft mit. */
+const KEY_IMPACT = 1;
+const LANE_TIP = 'Wer bis Minute 14 mit Gold und XP vorne liegt. Das sagt noch nicht, wer das Spiel gewinnt.';
+const MATCHUP_TIP = 'Einfluss dieser Paarung auf den Sieg im ganzen Spiel, über die übliche Stärke beider Champions hinaus. Verglichen werden alle Paarungen, nicht nur die Lanes.';
+const SYNERGY_TIP = 'Wie viel besser oder schlechter die beiden zusammen gewinnen, als ihre Einzelstärke erwarten lässt. Grün hilft deinem Team, Rot schadet ihm.';
+
 /**
- * Kompakte Gesamteinschätzung: Urteil, Winrate und Einfluss je Bereich in einer Leiste, darunter wer ab welcher
- * Minute vorne liegt. Matchups und Synergien stehen in ihren eigenen Karten.
+ * Was den Draft entscheidet: stärkste und schwächste Lane, hilfreichstes und schädlichstes Matchup, auffälligste Synergie und
+ * wer wann vorne liegt. Urteil, Winrate und Bausteine stehen immer oben zwischen den Teams und hier nicht noch einmal.
  */
-function Assessment({ result, picks }) {
+function Assessment({ result, data }) {
+  const advancedTips = useAdvancedTips();
   const { analysis, profiles } = result;
-  const state = verdict(analysis.winRate);
-  const parts = ratingParts(hasMastery(analysis)).map((p) => ({ ...p, rating: analysis[p.field] }))
-    .filter((p) => Math.abs(impact(p.rating)) >= 0.05)
-    .sort((a, b) => Math.abs(b.rating) - Math.abs(a.rating));
+  const { best, worst } = laneExtremes(result.lanes);
+  const matchups = [...analysis.matchups].sort((a, b) => b.rating - a.rating);
+  const good = matchups[0];
+  const poor = matchups[matchups.length - 1];
+  const duo = [...analysis.allyDuos.map((d) => ({ ...d, sign: 1 })), ...analysis.enemyDuos.map((d) => ({ ...d, sign: -1 }))]
+    .sort((a, b) => Math.abs(b.rating) - Math.abs(a.rating))[0];
   const trend = Math.min(profiles.ally.champions, profiles.enemy.champions) >= MIN_PICKS_FOR_PROFILE ? lengthTrend(profiles) : null;
   const leads = trend ? lengthPhases(trend, lengthStarts(profiles, trend.length)).filter((phase) => phase.side !== 'even') : [];
-  const value = (rating) => html`<strong class=${`draft-key-value ${toneOf(impact(rating))}`}>${impactText(rating)}</strong>`;
-  return html`<${Card} title="Gesamteinschätzung" cls="draft-assessment">
-    <div class="draft-key-head">
-      <span class=${`draft-key-verdict ${state.tone}`}>${state.text}</span>
-      <strong class="draft-key-winrate">${percent(analysis.winRate)}</strong>
-      ${picks < 2 * TEAM_SIZE ? html`<span class="muted small">vorläufig, ${picks} von ${2 * TEAM_SIZE} Picks</span>` : null}
-      ${parts.length ? html`<span class="draft-key-facts">${parts.map((p) => html`<span key=${p.field} data-tip=${p.question}><span class="muted small">${p.label}</span> ${value(p.rating)}</span>`)}</span>` : null}
-    </div>
-    ${leads.length ? html`<div class="draft-key-length"><span class="muted small">Spieldauer</span>
-      ${leads.map((phase, i) => html`<span key=${i} class=${`draft-key-phase ${phase.side}`}>${minuteRange(phase).replace(/^./, (c) => c.toUpperCase())}: <strong>${phase.side === 'ally' ? 'Dein Team' : 'Gegner'}</strong></span>`)}
-    </div>` : null}
+
+  const champions = (list) => list.map((c, i) => html`${i ? html`<span class="muted">+</span>` : null}<${ChampionCell} key=${c} data=${data} champion=${c} size=${20} />`);
+  const lane = (label, entry) => entry && { label, tip: LANE_TIP, value: `vorne in ${percent(entry.chance, 0)}`, tone: entry.value > 0 ? 'good' : 'bad',
+    text: html`<span>${entry.title}:</span>${champions(entry.lanes.map((l) => l.ally))}<span class="muted">gegen</span>${champions(entry.lanes.map((l) => l.enemy))}` };
+  const rated = (label, tip, rating, text) => ({ label, tip, value: `${impactText(rating)} Punkte`, tone: toneOf(impact(rating)), text });
+  const matchup = (label, row) => row && rated(label, MATCHUP_TIP, row.rating,
+    html`${champions([row.first.champion])}<span class="muted">gegen</span>${champions([row.second.champion])}`);
+  const synergy = (row) => row && rated(row.sign > 0 ? 'Auffällige Synergie (dein Team)' : 'Auffällige Synergie (Gegner)', SYNERGY_TIP,
+    row.sign * row.rating, champions([row.first.champion, row.second.champion]));
+  const facts = [
+    lane('Stärkste Lane (bis Minute 14)', best),
+    lane('Schwächste Lane (bis Minute 14)', worst),
+    matchup('Hilft am meisten zum Sieg', good && impact(good.rating) >= KEY_IMPACT ? good : null),
+    matchup('Schadet am meisten', poor && impact(poor.rating) <= -KEY_IMPACT ? poor : null),
+    synergy(duo && Math.abs(impact(duo.rating)) >= KEY_IMPACT ? duo : null),
+  ].filter(Boolean);
+  return html`<${Card} cls="draft-assessment">
+    ${facts.length || leads.length ? html`<div class="draft-key-facts">
+      ${facts.map((f) => html`<div key=${f.label} class="draft-key-fact" data-tip=${advancedTips ? f.tip : undefined}><span class="muted small">${f.label}</span>
+        <span class="draft-key-line">${f.text}<span class="draft-key-colon">:</span><strong class=${f.tone}>${f.value}</strong></span></div>`)}
+      ${leads.length ? html`<div class="draft-key-fact"><span class="muted small">Spieldauer</span><span class="draft-key-line">
+        ${leads.map((phase, i) => html`<span key=${i} class=${`draft-key-phase ${phase.side}`}>${minuteRange(phase).replace(/^./, (c) => c.toUpperCase())}: <strong>${phase.side === 'ally' ? 'Dein Team' : 'Gegner'}</strong></span>`)}</span></div>` : null}
+    </div>` : html`<p class="muted small">Bisher sticht nichts heraus.</p>`}
   <//>`;
 }
 
@@ -94,6 +116,9 @@ function lengthStarts({ ally, enemy }, size) {
   const starts = ally.lengthStartMinutes || enemy.lengthStartMinutes;
   return starts && starts.length === size ? starts : null;
 }
+
+/** Höchste Säule im Spieldauer-Diagramm in Prozent der Fläche; der Rest bis 50 bleibt für den Wert daran. */
+const LENGTH_BAR_HEIGHT = 34;
 
 /** Ab diesem Vorsprung (Winrate-Prozentpunkte) gilt ein Abschnitt nicht mehr als ausgeglichen. */
 const LENGTH_LEAD_MIN = 0.2;
@@ -112,9 +137,8 @@ function lengthPhases(values, starts) {
     const last = phases[phases.length - 1];
     if (last && last.side === side) {
       last.to = to;
-      last.peak = Math.abs(lead) > Math.abs(last.peak) ? lead : last.peak;
     } else {
-      phases.push({ side, from, to, peak: lead, minutes: Boolean(starts) });
+      phases.push({ side, from, to, minutes: Boolean(starts) });
     }
   });
   return phases;
@@ -144,7 +168,7 @@ function minuteLabel(starts, i) {
 /**
  * Klappbarer Abschnitt der Analyse mit beschrifteter Trennlinie. Startet nach `defaultOpen`; der Stand liegt in
  * `store[storeKey]` und gilt auch beim Wechsel zwischen Tabs. Steht der Schlüssel in PERSISTED (`core.js`), bleibt er
- * über Neustarts erhalten (so `draftDetailsOpen` und `draftOverviewOpen`).
+ * über Neustarts erhalten (so alle Abschnitte der Analyse).
  */
 function Section({ title, storeKey, defaultOpen = false, children }) {
   const open = useStore((s) => s[storeKey] ?? defaultOpen);
@@ -155,14 +179,23 @@ function Section({ title, storeKey, defaultOpen = false, children }) {
     ${open ? children : null}`;
 }
 
-export function Analysis({ result, data, picks }) {
+/**
+ * @param ownRole eigene Rolle; ihre Lane steht im Lane-Verlauf oben
+ * @param ready   ob die Analyse fertig geladen ist
+ */
+export function Analysis({ result, data, picks, ownRole, ready }) {
   const { analysis, profiles } = result;
   if (picks === 0) {
     return html`<${Empty} title="Noch kein Draft">Sobald Champions gewählt sind, erscheint hier die Einschätzung.<//>`;
   }
   const trend = lengthTrend(profiles);
   return html`<div class="draft-analysis">
-    <${Assessment} result=${result} picks=${picks} />
+    <${Section} title="Gesamteinschätzung" storeKey="draftAssessmentOpen" defaultOpen>
+      <${Assessment} result=${result} data=${data} />
+    <//>
+    <${Section} title="Lane-Verlauf" storeKey="draftLanesOpen" defaultOpen>
+      <${LaneView} result=${result} data=${data} ownRole=${ownRole} ready=${ready} />
+    <//>
     <${Section} title="Matchups & Profil" storeKey="draftOverviewOpen" defaultOpen>
       <div class="draft-analysis-grid">
         <${MatchupCard} rows=${analysis.matchups} data=${data} />
@@ -213,8 +246,7 @@ function ChampionTable({ label, rows, data, sign }) {
 
 function ChampionCell({ data, champion, size = 24 }) {
   const c = data.championByKey.get(champion);
-  const favorite = useFavorites().has(champion);
-  return html`<span class="draft-cell-champion">${c ? html`<${Img} src=${c.icon} size=${size} />` : null}<span class="draft-cell-name">${c?.name || champion}</span>${favorite ? html`<${FavoriteMark} size=${12} />` : null}</span>`;
+  return html`<span class="draft-cell-champion">${c ? html`<${Img} src=${c.icon} size=${size} />` : null}<span class="draft-cell-name">${c?.name || champion}</span></span>`;
 }
 
 /** Sortierbare Spalten der Matchups; `value` bekommt die Zeile und die Seite des Gegenübers. */
@@ -242,8 +274,9 @@ const MATCHUP_DEFAULTS = { side: 'first', sort: 'role', dir: 1 };
 
 /**
  * Alle Matchups in zwei Tabs: „Dein Team“ gruppiert nach deinen Champions, „Gegner“ nach den Gegner-Champions aus
- * deren Sicht. Gruppen von Top bis Support, anfangs eingeklappt mit sichtbarem Lane-Matchup; die Spalten sortieren
- * innerhalb der Gruppen. Tab und Sortierung bleiben gespeichert.
+ * deren Sicht. Eingeklappt steht je Champion nur die Summe seiner Matchups (das Lane-Matchup zeigt der
+ * Lane-Verlauf). Gruppen von Top bis Support, nach „Δ“ sortiert auch nach ihrer Summe; sonst sortieren die Spalten
+ * innerhalb. Tab und Sortierung bleiben gespeichert.
  */
 function MatchupCard({ rows, data }) {
   const [view, setView] = useViewState('draft-matchups', MATCHUP_DEFAULTS);
@@ -259,7 +292,13 @@ function MatchupCard({ rows, data }) {
   });
   const groups = [...new Map(shown.map((row) => [row[sideKey].champion, row[sideKey]])).values()]
     .sort((a, b) => roleOrder(a.role) - roleOrder(b.role))
-    .map((pick) => ({ key: `${sideKey}-${pick.champion}`, pick, rows: sorted.filter((row) => row[sideKey].champion === pick.champion) }));
+    .map((pick) => {
+      const own = sorted.filter((row) => row[sideKey].champion === pick.champion);
+      return { key: `${sideKey}-${pick.champion}`, pick, rows: own, total: own.reduce((sum, r) => sum + r.rating, 0) };
+    });
+  if (column.key === 'rating') {
+    groups.sort((a, b) => (a.total - b.total) * view.dir);
+  }
   const keys = groups.map((g) => g.key);
   const allOpen = keys.length > 0 && keys.every((key) => expanded.has(key));
   const toggle = (key) => setExpanded((previous) => {
@@ -286,18 +325,14 @@ function MatchupCard({ rows, data }) {
   };
   const group = (g) => {
     const open = expanded.has(g.key);
-    // Die Summe aller Matchups des Picks nur aufgeklappt, eingeklappt stünde sie neben dem einzelnen Lane-Matchup.
-    const total = g.rows.reduce((sum, r) => sum + r.rating, 0);
-    // Eingeklappt bleibt das direkte Lane-Matchup sichtbar.
-    const visible = open ? g.rows : g.rows.filter((r) => r.first.role === r.second.role);
     return [html`<tr key=${g.key} class=${`draft-group-head ${s.team}`}>
       <td colspan="2">
         <button type="button" class="draft-group-toggle" aria-expanded=${open} onClick=${() => toggle(g.key)}>
           <${Icon} name="chevron" size=${16} />${pickCell(g.pick)}<span class="muted small">${g.rows.length} Matchups</span>
         </button>
       </td>
-      ${open ? html`<td class=${toneOf(impact(total))}><strong>${impactText(total)}</strong></td>` : html`<td></td>`}<td></td>
-    </tr>`, ...visible.map((r) => row(r, g.key))];
+      <td class=${toneOf(impact(g.total))} data-tip="Summe aller Matchups dieses Champions: wie gut der Pick insgesamt ins andere Team passt"><strong>${impactText(g.total)}</strong></td><td></td>
+    </tr>`, ...(open ? g.rows.map((r) => row(r, g.key)) : [])];
   };
 
   return html`<${Card} title="Matchups">
@@ -393,12 +428,10 @@ function DamagePie({ label, team, profile }) {
 
 /**
  * Vorsprung je Champion (Winrate-Prozentpunkte) je Spieldauer-Abschnitt in Game-Minuten; Säulen nach oben für dein
- * Team, nach unten für den Gegner. Darunter, ab welcher Minute welches Team vorne liegt.
+ * Team, nach unten für den Gegner. Welches Team wann vorne liegt, fasst die Gesamteinschätzung zusammen.
  */
 function LengthChart({ values, starts }) {
   const peak = Math.max(10, ...values.map((v) => Math.abs(v)));
-  const phases = lengthPhases(values, starts);
-  const sideText = { ally: 'Dein Team vorne', enemy: 'Gegner vorne', even: 'ausgeglichen' };
   const where = (i) => (starts ? `${minuteLabel(starts, i)} Min.` : `Abschnitt ${i + 1} von ${values.length}`);
   return html`<div class="draft-length">
     <div class="draft-length-head">
@@ -408,20 +441,15 @@ function LengthChart({ values, starts }) {
     </div>
     <div class="draft-length-plot" role="img" aria-label=${`Vorsprung je Spieldauer in Punkten: ${values.map((v, i) => `${where(i)} ${signed(impact(v))}`).join(', ')}`}>
       ${values.map((value, i) => {
-        const height = (Math.abs(value) / peak) * 50;
-        const tip = `${where(i)}: ${signed(impact(value))} Punkte ${value >= 0 ? 'für dein Team' : 'für den Gegner'}`;
+        const height = (Math.abs(value) / peak) * LENGTH_BAR_HEIGHT;
+        const lead = impact(value);
+        const tip = `${where(i)}: ${Math.abs(lead) < LENGTH_LEAD_MIN ? 'ausgeglichen' : lead > 0 ? 'dein Team vorne' : 'Gegner vorne'} (${Math.abs(lead).toFixed(1)} Punkte)`;
         return html`<div key=${i} class="draft-length-column" data-tip=${tip}>
-          <span class=${value >= 0 ? 'ally' : 'enemy'} style=${{ height: `${height}%` }}></span>
+          <span class=${value >= 0 ? 'ally' : 'enemy'} style=${{ height: `${height}%` }}><em>${signed(lead)}</em></span>
         </div>`;
       })}
     </div>
     <div class="draft-length-ticks muted small">${values.map((_, i) => html`<span key=${i}>${minuteLabel(starts, i)}</span>`)}</div>
     <div class="draft-length-axis muted small"><span>${starts ? 'Spielminute' : 'kurze Spiele'}</span><span>${starts ? '' : 'lange Spiele'}</span></div>
-    <ul class="draft-length-phases">
-      ${phases.map((phase, i) => html`<li key=${i} class=${phase.side}>
-        <span class="draft-length-range">${minuteRange(phase).replace(/^./, (c) => c.toUpperCase())}</span>
-        <span>${sideText[phase.side]}${phase.side === 'even' ? '' : html` <span class="muted small">(bis ${signed(Math.abs(phase.peak))} Punkte)</span>`}</span>
-      </li>`)}
-    </ul>
   </div>`;
 }

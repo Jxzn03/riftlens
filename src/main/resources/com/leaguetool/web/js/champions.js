@@ -309,6 +309,9 @@ const LOW_WIN_RATE_POPULAR = 0.15;
 /** Hinweis zu Snowballing-Items (nur bei „Show Advanced Tooltips“). */
 const SNOWBALL_TIP = 'Snowballing-Item: wird meist nur mit Vorsprung gekauft, die Winrate ist dadurch überhöht. Steht darum hinter den übrigen Einträgen.';
 
+/** Max-Reihenfolgen unter dieser Pickrate werden leicht ausgegraut ({@code rare}). */
+const RARE_SKILL_ORDER = 0.05;
+
 /** CSS-Klasse für Auffüller ({@code below-min}) und Zeilen mit sehr niedriger Winrate ({@code low-wr}, bei hoher Pickrate {@code popular}). */
 function dimClass(line) {
   if (line.snowball) {
@@ -335,7 +338,7 @@ function dimClass(line) {
  * Zeilen mit {@code belowMin} (Auffüller unter der Mindest-Stichprobe) sind deutlich ausgegraut, ohne Winrate-Farbe;
  * Zeilen unter {@link LOW_WIN_RATE} schwächer, bei hoher Pickrate nur leicht.
  */
-function Ranking({ title, tip, ranking, render, children, withMostPlayed = false, columns = false }) {
+function Ranking({ title, tip, ranking, render, children, withMostPlayed = false, columns = false, rareBelow = 0 }) {
   const winRateClass = useWinRateClass();
   const advancedTips = useAdvancedTips();
   const hasLines = ranking && ranking.lines.length > 0;
@@ -345,7 +348,7 @@ function Ranking({ title, tip, ranking, render, children, withMostPlayed = false
   const top = !ranking ? [] : mostPlayed ? ranking.lines.slice(0, MOST_PLAYED_ROWS) : ranking.lines;
   const mostPlayedListed = Boolean(mostPlayed) && top.some((line) => sameKey(line.key, mostPlayed.key));
   const lines = mostPlayed && !mostPlayedListed ? [...top.slice(0, MOST_PLAYED_ROWS - 1), mostPlayed] : top;
-  const row = (line, key, label) => html`<div class=${`rank-line ${label ? 'most-played' : ''} ${dimClass(line)}`} key=${key}>
+  const row = (line, key, label) => html`<div class=${`rank-line ${label ? 'most-played' : ''} ${dimClass(line) || (line.pickRate < rareBelow ? 'rare' : '')}`} key=${key}>
     <div class="rank-key">${render(line.key)}${label ? html`<${Tag} kind="soft">${label}<//>` : null}${line.snowball && !columns ? html`<span data-tip=${advancedTips ? SNOWBALL_TIP : undefined}><${Tag} kind="soft">Snowballing<//></span>` : null}</div>
     <div class="rank-stats" data-tip=${advancedTips ? summary(line, WR_DECIMALS) : undefined}>
       <span class=${line.belowMin || line.snowball ? '' : winRateClass(line.winRate)}>${percent(line.winRate, WR_DECIMALS)}</span>
@@ -556,7 +559,7 @@ function MatchReport({ champion, role, report, data }) {
         <${Ranking} title="Runenseite" tip=${RUNE_PAGE_TIP} ranking=${r.runePages} render=${(page) => html`<${RunePageView} page=${page} data=${data} champion=${champion} />`}>
           ${r.runePages && r.runePages.recommended && r.runePages.lines.length > 0 ? html`<${RecommendedRunePage} page=${r.runePages.recommended} data=${data} champion=${champion} />` : null}
         <//>
-        <${Ranking} title="Skill-Reihenfolge (Max)" ranking=${r.skillOrders} render=${(order) => html`<${SkillOrder} order=${order} separator="›" />`}>
+        <${Ranking} title="Skill-Reihenfolge (Max)" ranking=${r.skillOrders} rareBelow=${RARE_SKILL_ORDER} render=${(order) => html`<${SkillOrder} order=${order} separator="›" />`}>
           ${r.skillPath.length > 0 ? html`<${SkillPathGrid} path=${r.skillPath} measured=${r.skillPathMeasured} />` : null}
         <//>
         <${Ranking} title="Beschwörerzauber" ranking=${r.spellCombos} render=${(keys) => html`<${SpellIcons} data=${data} keys=${keys} />`} />

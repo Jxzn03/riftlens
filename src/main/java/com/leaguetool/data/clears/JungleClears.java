@@ -1,6 +1,7 @@
 package com.leaguetool.data.clears;
 
 import com.leaguetool.cache.FileCache;
+import com.leaguetool.data.http.FailurePause;
 import com.leaguetool.data.http.HttpFetcher;
 import com.leaguetool.util.Json;
 
@@ -35,7 +36,6 @@ public final class JungleClears {
     private static final String CACHE_KEY = "jungle-clears/v2.json";
     /** Die Tabelle wächst laufend, nicht nur zum Patch. */
     static final Duration MAX_AGE = Duration.ofDays(7);
-    private static final Duration FAILURE_PAUSE = Duration.ofMinutes(30);
     private static final int FULL_CLEAR_CAMPS = 6;
     private static final int MAX_SEASONS = 3;
     /** Unter so vielen gemeinsamen Champions ist der Saison-Versatz nicht verlässlich. */
@@ -74,7 +74,7 @@ public final class JungleClears {
     private final HttpFetcher http;
     private final FileCache cache;
     private final Supplier<Instant> notBefore;
-    private volatile long pausedUntilNanos = System.nanoTime();
+    private final FailurePause pause = new FailurePause("Clear-Zeiten", Duration.ofMinutes(30));
 
     public JungleClears(HttpFetcher http, FileCache cache, Supplier<Instant> notBefore) {
         this.http = Objects.requireNonNull(http, "http");
@@ -90,9 +90,7 @@ public final class JungleClears {
     }
 
     private Table fetch() throws IOException {
-        if (pausedUntilNanos - System.nanoTime() > 0) {
-            throw new IOException("Clear-Zeiten: Pause nach einem fehlgeschlagenen Abruf");
-        }
+        pause.check();
         try {
             List<Tab> tabs = tabs(http.getText(TABS_URL));
             List<List<Clear>> seasons = new ArrayList<>();
@@ -112,7 +110,7 @@ public final class JungleClears {
             }
             return table;
         } catch (IOException | RuntimeException e) {
-            pausedUntilNanos = System.nanoTime() + FAILURE_PAUSE.toNanos();
+            pause.start(e);
             throw e;
         }
     }

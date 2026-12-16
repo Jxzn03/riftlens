@@ -65,7 +65,7 @@ export const store = createStore({
   connected: true,
   lcu: null, // Stand des Client-Abgleichs (`/api/lcu`, Ereignis `lcu`)
   window: null, // Fensterlage, gesetzt von trackWindow
-  // draftDetailsOpen, draftOverviewOpen, draftFearlessLocksOpen fehlen bewusst: draft.js unterscheidet undefined (Standard) von false.
+  // draftAssessmentOpen, draftLanesOpen, draftDetailsOpen, draftOverviewOpen, draftFearlessLocksOpen fehlen bewusst: draft.js unterscheidet undefined (Standard) von false.
   toast: null,
   update: null, // Stand der Update-Prüfung (`/api/update`)
   releaseNotes: null, // geöffnete Versionshinweise: { mode: 'new' | 'history', current, releases }
@@ -163,6 +163,7 @@ export const api = {
 // Antworten bleiben im Speicher: Zurückwechseln in eine Ansicht braucht keine Anfrage.
 const responseCache = new Map();
 const CACHE_LIMIT = 300;
+const cacheListeners = new Set(); // siehe useCached
 // Zählt das Leeren des Speichers (neue Spieldaten): Antworten auf Anfragen von davor werden nicht mehr gemerkt.
 let cacheGeneration = 0;
 // Lolalytics-Antworten (Nutzervorgabe) und die Einstellungen werden bei neuen Spieldaten nicht von selbst neu angefragt.
@@ -181,6 +182,7 @@ function remember(url, value) {
     responseCache.delete(responseCache.keys().next().value);
   }
   responseCache.set(url, value);
+  cacheListeners.forEach((l) => l(url));
 }
 
 /** Antwort aus dem Speicher, als zuletzt gebraucht markiert; {@code undefined}, wenn sie fehlt. */
@@ -245,12 +247,51 @@ function sharedGet(url) {
   };
 }
 
+/** Parameter einer URL; fehlende Werte bleiben leer. Die URL ist der Cache-Schlüssel: gleiche Anfrage, gleiche Reihenfolge. */
+export const queryString = (parts) => Object.entries(parts).map(([k, v]) => `${k}=${encodeURIComponent(v ?? '')}`).join('&');
+
+/** Sekunden als „3:05“. */
+export const minutesSeconds = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
+/** Lädt {@code url} in den Antwort-Speicher, bevor eine Ansicht sie braucht. Fehler bleiben still, die Ansicht fragt dann selbst. */
+export async function preload(url) {
+  if (responseCache.has(url)) {
+    return;
+  }
+  const { promise, release } = sharedGet(url);
+  try {
+    await promise;
+  } catch {
+    // siehe oben
+  } finally {
+    release();
+  }
+}
+
 /** Stand von {@link useFetch} für {@code url} ohne laufende Anfrage: aus dem Speicher oder leer. */
 function settledState(url) {
   if (!url) {
     return { url, data: null, error: null, loading: false };
   }
   return responseCache.has(url) ? { url, data: cached(url), error: null, loading: false } : null;
+}
+
+/** Antwort zu {@code url}, sobald eine andere Ansicht oder das Vorladen sie geholt hat; fragt selbst nie an. */
+export function useCached(url) {
+  const [, rerender] = useReducer((n) => n + 1, 0);
+  const value = url ? cached(url) : undefined;
+  useEffect(() => {
+    if (!url) {
+      return undefined;
+    }
+    const listener = (changed) => changed === url && rerender();
+    cacheListeners.add(listener);
+    if (responseCache.get(url) !== value) {
+      rerender(); // kam zwischen Rendern und Anmelden an
+    }
+    return () => cacheListeners.delete(listener);
+  }, [url]);
+  return value;
 }
 
 /**

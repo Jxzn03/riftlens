@@ -16,6 +16,7 @@ import com.leaguetool.draft.DraftDataset;
 import com.leaguetool.draft.DraftDataset.Pick;
 import com.leaguetool.draft.DraftDataset.Stat;
 import com.leaguetool.draft.FearlessSeries;
+import com.leaguetool.draft.LaneReport;
 import com.leaguetool.draft.RolePredictor.Prediction;
 import com.leaguetool.draft.RolePredictor.Slot;
 import com.leaguetool.draft.TeamProfile;
@@ -117,6 +118,8 @@ final class DraftEndpoint {
                 "profiles", Json.obj(
                         "ally", profile(allyTeam, loaded, config),
                         "enemy", profile(enemyTeam, loaded, config)),
+                "lanes", LaneDto.lanes(LaneReport.of(allyTeam, enemyTeam, loaded.dataset(), loaded.builds(), data::championName,
+                        key -> data.championByKey(key).map(c -> c.stats().attackRange()).orElse(0.0))),
                 "openRoles", Arrays.stream(Role.values()).filter(r -> !suggestedTeam.containsKey(r)).map(Role::name).toList(),
                 "suggestions", suggestions.stream().map(s -> suggestion(s, loaded.dataset())).toList(),
                 "warnings", warnings(loaded.warnings(), ally, enemy, locked, data));

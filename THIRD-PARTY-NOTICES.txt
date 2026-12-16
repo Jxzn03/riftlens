@@ -55,7 +55,8 @@ The draft rating model follows the approach of DraftGap
 (https://github.com/vigovlugt/draftgap, MIT License); no DraftGap code is bundled.
 
 League of Legends data is provided by Riot Games (Data Dragon, Riot API), the
-League of Legends Wiki and Lolalytics. RiftLens isn't endorsed by Riot Games and
+League of Legends Wiki, Lolalytics, OP.GG (lane assessment) and the
+community spreadsheet "Jungle Clear Compilation". RiftLens isn't endorsed by Riot Games and
 doesn't reflect the views or opinions of Riot Games or anyone officially involved
 in producing or managing Riot Games properties. Riot Games, and all associated
 properties are trademarks or registered trademarks of Riot Games, Inc.

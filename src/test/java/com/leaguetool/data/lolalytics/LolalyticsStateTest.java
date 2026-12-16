@@ -251,4 +251,17 @@ class LolalyticsStateTest {
         assertThrows(IllegalArgumentException.class,
                 () -> client.build("../evil", LolalyticsSegment.global("emerald_plus"), null, LolalyticsPeriod.LAST_30_DAYS, Read.FETCH));
     }
+
+    @Test
+    void readsAMatchupPageLikeABuildPage() throws IOException {
+        LolalyticsBuild matchup = LolalyticsState.parseBuild(LolalyticsState.extractMatchup(LolalyticsPages.matchup(38)));
+        LolalyticsBuild build = LolalyticsState.parseBuild(LolalyticsState.extractBuild(LolalyticsPages.build()));
+        assertEquals(build.runes(), matchup.runes());
+        assertEquals(build.starters(), matchup.starters());
+    }
+
+    @Test
+    void rejectsAChampionPageWhereAMatchupIsExpected() {
+        assertThrows(IOException.class, () -> LolalyticsState.extractMatchup(LolalyticsPages.build()));
+    }
 }

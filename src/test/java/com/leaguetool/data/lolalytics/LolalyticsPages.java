@@ -45,8 +45,20 @@ public final class LolalyticsPages {
     }
 
     public static String build() {
+        return build(null);
+    }
+
+    /** Seite „X gegen Y“: wie die Champion-Seite, der Kopf nennt den Gegner. */
+    public static String matchup(int opponent) {
+        return build(opponent);
+    }
+
+    private static String build(Integer opponent) {
         Page p = new Page();
         Map<String, Object> header = new LinkedHashMap<>();
+        if (opponent != null) {
+            header.put("vs", p.ref(opponent));
+        }
         header.put("n", p.ref(579_664));
         header.put("wr", p.ref(53.11));
         header.put("pr", p.ref(9.96));

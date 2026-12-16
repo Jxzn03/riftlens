@@ -26,7 +26,7 @@ weiterhin: den alten Ordner durch den neuen ersetzen. Einstellungen und Cache bl
 
 | Tab | Was er kann |
 |---|---|
-| **Draft** | Picks und Bans beider Teams eintragen, die fünf besten Picks je Situation, erwartete Winrate, Matchups, Synergien, Schadensverteilung und ein lokales Archiv vergangener Drafts. Optional liest RiftLens die Champion-Auswahl aus dem League-Client mit (standardmäßig aus), Fearless-Serien für Scrims und Bo3/Bo5. |
+| **Draft** | Picks und Bans beider Teams eintragen, die fünf besten Picks je Situation, erwartete Winrate, Matchups, Synergien, Lane-Verlauf je Level, Schadensverteilung und ein lokales Archiv vergangener Drafts. Optional liest RiftLens die Champion-Auswahl aus dem League-Client mit (standardmäßig aus), Fearless-Serien für Scrims und Bo3/Bo5. |
 | **Champions** | Sortierbare Tabelle mit Winrate, Pickrate und Stärke je Rolle, Server und Rang-Bereich, dazu Builds, Runen, Skill-Reihenfolge und Counters je Champion, bei Junglern die besten Jungle-Clears. |
 | **Items, Runen, Abilities** | Build-Rechner: Werte nach Level mit Items und Runenseite, Cooldowns mit Ability Haste, Schadensvorschau der Fähigkeiten. |
 | **Summoner** | Ränge, meistgespielte Champions, häufige Mitspieler, Rollen, Rekorde und Match-Verlauf über die Riot-API (bis 1000 Spiele), je Match Details mit eigener Wertung, Build, Team-Vergleich und Timeline. |
@@ -54,7 +54,7 @@ Schnellsuche über alles mit `Strg`+`K`. Helles und dunkles Design; Build, Filte
 **Client-Abgleich**
 - Die Schnittstelle des League-Clients wird von Riot für Drittanbieter-Apps nicht offiziell unterstützt und kann
   sich jederzeit ändern. Die Nutzung erfolgt auf eigenes Risiko.
-- RiftLens nutzt sie nur lesend und nur für zwei Abfragen der Champion-Auswahl (Session und spielbare Champions).
+- RiftLens nutzt sie nur lesend und nur für eine Abfrage der Champion-Auswahl (Session).
   Es automatisiert nichts, deckt keine verborgenen Spieler auf, greift nicht auf Prozesse oder den Spielspeicher
   zu und liest nichts im laufenden Spiel. Das entspricht dem, was Riot bei Drittanbieter-Apps duldet; eine
   Garantie gegen Sperren kann trotzdem niemand geben.
@@ -70,7 +70,8 @@ Die Software wird ohne Gewährleistung bereitgestellt (siehe [Lizenz](LICENSE)).
 - Einstellungen, Cache und Draft-Archiv liegen unter `%USERPROFILE%\.leaguetool`. Ordner löschen = Zurücksetzen.
 - Der Riot-API-Key bleibt lokal in `settings.properties`.
 - Die Oberfläche läuft über einen Server nur auf `127.0.0.1`, von außen ist nichts erreichbar.
-- Datenquellen: Riot Data Dragon, League of Legends Wiki, Lolalytics, die Riot-API und für die Jungle-Clears die
+- Datenquellen: Riot Data Dragon, League of Legends Wiki, Lolalytics, die Riot-API, für den Lane-Verlauf OP.GG (gesendet werden nur Rolle und die beiden Champions,
+  abschaltbar in den Einstellungen) und für die Jungle-Clears die
   Community-Tabelle [Jungle Clear Compilation](https://docs.google.com/spreadsheets/d/1jE8bnlnIJnmWv9pnVW9veMKRXJNaaJf5tneQB3xUkbI/edit)
   (Google Sheets). Abrufe werden gedrosselt und zwischengespeichert; ohne Netz arbeitet RiftLens mit dem Cache weiter.
 - Update-Prüfung: beim Start eine Anfrage an die GitHub-API (`api.github.com`, nur das neueste Release dieses
@@ -109,6 +110,7 @@ automatisch im Browser (bevorzugt `BROWSER`, sonst Chromium/Chrome als App-Fenst
 - [Summoner-Tab](docs/nutzung-summoner.md): Match-Details, Champions und Matchups, Spielstil, Rekorde, Meisterschaft, Live-Spiel, eigenes Konto. Eigene Konten und „Alle meine Konten“: [nutzung-summoner-konten.md](docs/nutzung-summoner-konten.md).
 - [Items-Tab und Build-Rechner](docs/nutzung-items.md): Item-Liste, Hinzufügen per „+“ oder Ziehen, Schalter, Rolle
 - [Draft-Tab im Detail](docs/nutzung-draft.md): Rechenmodell, Vorschläge, Client-Abgleich
+- [Lane-Verlauf](docs/nutzung-lane.md): Vorsprung je Level, Kampfstärke, Runen und Skills gegen den Gegner
 - [Draft-Archiv](docs/nutzung-archiv.md): Archiv, Papierkorb, Rollen korrigieren, Ergebnis
 - [Fearless-Serien](docs/nutzung-fearless.md): Hard Fearless, Serien-Archiv
 - [Konfiguration und Grenzen](docs/konfiguration.md): Speicherorte, Sicherheit, Architektur, bekannte Einschränkungen
@@ -122,4 +124,4 @@ Release-ZIP bei. Die Wiki-Testdaten unter `src/test/resources/fixtures/wiki/` st
 
 RiftLens isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially
 involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks
-or registered trademarks of Riot Games, Inc. RiftLens steht in keiner Verbindung zu Lolalytics.
+or registered trademarks of Riot Games, Inc. RiftLens steht in keiner Verbindung zu Lolalytics oder OP.GG.

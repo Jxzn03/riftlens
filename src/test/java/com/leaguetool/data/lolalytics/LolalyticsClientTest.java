@@ -217,4 +217,17 @@ class LolalyticsClientTest {
         assertFalse(LolalyticsClient.isLane(""));
         assertFalse(LolalyticsClient.isLane(null));
     }
+
+    @Test
+    void matchupPageIsRequestedOnceAndCached() throws IOException {
+        FakeHttpFetcher fake = new FakeHttpFetcher();
+        String url = "https://lolalytics.com/lol/ahri/vs/kassadin/build/?tier=emerald_plus&lane=middle&vslane=middle&patch=30";
+        fake.respond(url, LolalyticsPages.matchup(38));
+        LolalyticsClient client = new LolalyticsClient(fake, new FileCache(tmp), Duration.ZERO);
+        LolalyticsSegment segment = LolalyticsSegment.global("emerald_plus");
+        assertNull(client.matchup("ahri", "kassadin", segment, "middle", "middle", Read.CACHED_FRESH));
+        assertEquals(579_664, client.matchup("ahri", "kassadin", segment, "middle", "middle", Read.FETCH).games());
+        client.matchup("ahri", "kassadin", segment, "middle", "middle", Read.FETCH);
+        assertEquals(List.of(url), fake.requests());
+    }
 }

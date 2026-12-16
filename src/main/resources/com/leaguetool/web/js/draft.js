@@ -6,6 +6,7 @@ import { ratingParts, partText, TEAM_SIZE, MAX_BANS, TOP_PICKS, MAX_TABLE_ROWS, 
 import { NO_LOCKS, storedTarget, compareStored, saveStoredRoles, useFearless, FearlessTile, FearlessPanel } from './draft-fearless.js';
 import { draftChanges, Archive } from './draft-archive.js';
 import { Analysis, WinPanel } from './draft-analysis.js';
+import { useLaneJump } from './lane-jump.js';
 import { ActiveOptions, AvoidTag, DraftOptions, FavMark, FavTags, QuickFilter, useDraftMarks } from './draft-options.js';
 import { OwnLaneRecord, OwnPickRecord, localChampionOf, ownLaneMatch, ownLaneOf, ownRoleOf, ownSidePatch, masteryRoleOf, masteryTip, useOwnMatchups, withMastery } from './draft-own.js';
 import { useFavorites, useFavoriteInfo, toggleFavorite, useAvoid, toggleAvoid } from './favorites.js';
@@ -252,7 +253,7 @@ function useClientSync() {
   }, []);
   const champSelect = lcu && lcu.status === 'CHAMP_SELECT' ? lcu.champSelect : null;
   const toggle = (enabled) => api.post('/api/lcu', { enabled }).then((state) => store.set({ lcu: state }))
-    .catch((error) => store.set({ lcu: { status: 'UNREACHABLE', message: error.message, pickable: [] } }));
+    .catch((error) => store.set({ lcu: { status: 'UNREACHABLE', message: error.message } }));
   return { lcu, champSelect, toggle };
 }
 
@@ -328,11 +329,13 @@ export function DraftView() {
     };
   }, [result, loading]);
   const sourceLabel = useSourceLabel();
-  const owned = useMemo(() => new Set(client.champSelect ? client.lcu.pickable : []), [client.champSelect, client.lcu]);
   // Markierungen (Favoriten, Marvins-Liste) am Brett nur am eigenen Pick und am direkten Lane-Gegner.
   const own = { role: ownRoleOf(view, loading ? null : result?.slots, localChampion), champion: localChampion };
   const ownLane = useMemo(() => ownLaneOf(ownMatchups, view, loading ? null : result, localChampion, Boolean(view.ownAnyRole)),
     [ownMatchups, view.ally, view.enemy, view.side, view.role, view.loadedDraft, view.ownAnyRole, loading, result, localChampion]);
+
+  useLaneJump({ result, loading, ownRole: own.role, view, gameId: client.champSelect?.gameId ?? null,
+    archived: Boolean(view.loadedDraft || fearlessContext), onJump: () => setView({ tab: 'analysis' }) });
 
   const used = useMemo(() => new Set([...view.ally, ...view.enemy].filter(Boolean).map((s) => s.champion).concat(view.bans)),
     [view.ally, view.enemy, view.bans]);
@@ -470,9 +473,9 @@ export function DraftView() {
     ${view.tab === 'archive' ? html`<${Archive} data=${data} view=${view} setView=${setView} />`
       : !result ? (loading ? null : html`<${Empty} title="Noch keine Daten" />`)
       : view.tab === 'picks'
-        ? html`<${Suggestions} result=${result} data=${data} view=${view} setView=${setView} onTake=${takeSuggestion} busy=${loading} owned=${owned}
+        ? html`<${Suggestions} result=${result} data=${data} view=${view} setView=${setView} onTake=${takeSuggestion} busy=${loading}
           ownLane=${ownLane} masteryHint=${masteryOn && !masteryRole} />`
-        : html`<${Analysis} result=${result} data=${data} picks=${picks} />`}
+        : html`<${Analysis} result=${result} data=${data} picks=${picks} ownRole=${own.role} ready=${!loading && !completing} />`}
 
     ${view.picker ? html`<${ChampionPicker} data=${data} used=${used} locked=${locked} markAvoid=${view.picker.team === 'ally'}
       title=${view.picker.team === 'bans' ? 'Champion bannen' : view.picker.team === 'ally' ? 'Pick für dein Team' : 'Pick des Gegners'}
@@ -694,14 +697,11 @@ function suggestionColumns(data, ownLane, parts) {
   ];
 }
 
-function Suggestions({ result, data, view, setView, onTake, busy, owned, ownLane: ownLaneAll = null, masteryHint = false }) {
+function Suggestions({ result, data, view, setView, onTake, busy, ownLane: ownLaneAll = null, masteryHint = false }) {
   // Deine Bilanz nur an Vorschlägen für dein Team: Gegner-Picks spielst nicht du.
   const ownLane = result.side === 'ally' ? ownLaneAll : null;
   const openRoles = ROLES.filter((r) => result.openRoles.includes(r.value));
   const role = view.role && result.openRoles.includes(view.role) ? view.role : '';
-  // Aus dem Client bekannt, welche Champions der eigene Account spielen darf; gilt nur für Vorschläge ans eigene Team.
-  const canFilterOwned = owned.size > 0 && result.side === 'ally';
-  const ownedOnly = canFilterOwned && view.ownedOnly !== false;
   const favorites = useFavorites();
   const favoriteInfo = useFavoriteInfo();
   // Nur für dein Team: Favoriten mit festen Rollen erscheinen nur dort; „Nur Favoriten“ blendet alle anderen aus.
@@ -709,9 +709,9 @@ function Suggestions({ result, data, view, setView, onTake, busy, owned, ownLane
   const favoritesOnly = ally && Boolean(view.favoritesOnly);
   const rows = useMemo(() => result.suggestions.filter((s) => {
     const roles = ally && favorites.has(s.champion) ? favoriteInfo[s.champion]?.roles : null;
-    return (!role || s.role === role) && (!ownedOnly || owned.has(s.champion))
+    return (!role || s.role === role)
       && (!roles || roles.length === 0 || roles.includes(s.role)) && (!favoritesOnly || favorites.has(s.champion));
-  }), [result, role, ownedOnly, owned, ally, favorites, favoriteInfo, favoritesOnly]);
+  }), [result, role, ally, favorites, favoriteInfo, favoritesOnly]);
   const top = rows.slice(0, TOP_PICKS);
   // Die Spalte „Mastery“ nur, wo sie etwas aussagt: deine Rolle ist offen und in der Liste zu sehen.
   const parts = ratingParts(Boolean(result.masteryInSuggestions) && rows.some((s) => s.mastery));
@@ -735,8 +735,6 @@ function Suggestions({ result, data, view, setView, onTake, busy, owned, ownLane
         options=${[{ value: 'ally', label: 'Für mein Team' }, { value: 'enemy', label: 'Für den Gegner' }]} />
       <${Segmented} label="Rolle" value=${role} onChange=${(value) => setView({ role: value })}
         options=${[{ value: '', label: 'Alle offenen' }, ...openRoles]} />
-      ${canFilterOwned ? html`<${Switch} checked=${ownedOnly} onChange=${(value) => setView({ ownedOnly: value })}
-        tip="Laut League-Client in dieser Auswahl spielbar (eigene und kostenlose Champions)">Nur spielbare Champions<//>` : null}
       ${masteryHint && ally ? html`<span class="muted small">Mastery zählt, sobald du deine Rolle wählst</span>` : null}
     </div>
     ${rows.length === 0 ? html`<${Empty} title="Keine Vorschläge">

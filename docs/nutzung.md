@@ -1,6 +1,6 @@
 # RiftLens – Bedienung im Detail
 
-Ergänzt die [README](../README.md). Items-Tab und Build-Rechner: [`nutzung-items.md`](nutzung-items.md), Draft-Tab: [`nutzung-draft.md`](nutzung-draft.md), Archiv: [`nutzung-archiv.md`](nutzung-archiv.md), Fearless: [`nutzung-fearless.md`](nutzung-fearless.md), Speicherorte und Grenzen: [`konfiguration.md`](konfiguration.md).
+Ergänzt die [README](../README.md). Items-Tab und Build-Rechner: [`nutzung-items.md`](nutzung-items.md), Draft-Tab: [`nutzung-draft.md`](nutzung-draft.md), Lane-Verlauf: [`nutzung-lane.md`](nutzung-lane.md), Archiv: [`nutzung-archiv.md`](nutzung-archiv.md), Fearless: [`nutzung-fearless.md`](nutzung-fearless.md), Speicherorte und Grenzen: [`konfiguration.md`](konfiguration.md).
 
 ## Startparameter
 
@@ -91,6 +91,7 @@ Ablauf frisch geholt. Abrufe, auf die du wartest, haben dabei Vorrang.
 - Die Überschrift von „Items nach dem Core-Build“ nennt die durchschnittliche Kaufminute auf den Itemplätzen 3–5
   (z. B. „⌀ Min. 29“). Späte Items haben hohe Winrates vor allem, weil sie erst in gut laufenden Spielen gekauft
   werden.
+- Skill-Reihenfolgen (Max) unter 5 % Pickrate sind leicht ausgegraut; an der Sortierung ändert das nichts.
 - Einträge mit einer Winrate unter 48,5 % sind leicht ausgegraut, bei hoher Pickrate (ab 15 %) nur schwach.
 - Spalte „Stärke“, Counters, Pairing, Blind-Pick und Pool-Analyse der Favoriten: [`nutzung-pool.md`](nutzung-pool.md).
 - Grün oder Rot bei Winrates: mindestens 1 Punkt über bzw. mehr als 1 Punkt unter dem Durchschnitt des gewählten

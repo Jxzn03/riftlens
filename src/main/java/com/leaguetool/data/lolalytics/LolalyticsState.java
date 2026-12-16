@@ -103,7 +103,23 @@ final class LolalyticsState {
 
     static String extractBuild(String html) throws IOException {
         JsonNode objects = objects(html);
-        JsonNode build = find(objects, "skillOrder", "itemSets", "header");
+        return compactBuild(objects, find(objects, "skillOrder", "itemSets", "header"));
+    }
+
+    /**
+     * Seite „X gegen Y“: gleiche Blöcke wie die Champion-Seite, aber nur aus Spielen dieses Matchups und ohne Liste der
+     * Gegner. Das Ergebnis liest {@link #parseBuild}.
+     */
+    static String extractMatchup(String html) throws IOException {
+        JsonNode objects = objects(html);
+        JsonNode build = find(objects, "skillOrder", "skill6", "startSet", "header");
+        if (!resolve(objects, build.get("header"), 0).path("vs").isNumber()) {
+            throw new IOException("Lolalytics: Matchup-Seite ohne Gegner (Seite geändert?)");
+        }
+        return compactBuild(objects, build);
+    }
+
+    private static String compactBuild(JsonNode objects, JsonNode build) throws IOException {
         ObjectNode out = JsonNodeFactory.instance.objectNode();
         JsonNode header = resolve(objects, build.get("header"), 0);
         for (String field : List.of("n", "wr", "pr", "br")) {

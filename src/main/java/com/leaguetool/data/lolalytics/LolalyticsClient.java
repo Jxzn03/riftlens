@@ -48,7 +48,8 @@ public final class LolalyticsClient {
     private static final String TIER_LIST_PREFIX = "full_v4_";
     private static final String BUILD_PREFIX = "build_v4_";
     private static final String TEAM_PREFIX = "team_v2_";   // v2: mit Delta 1/2 (Pairings im Champions-Tab)
-    private static final List<String> CURRENT_PREFIXES = List.of(TIER_LIST_PREFIX, BUILD_PREFIX, TEAM_PREFIX);
+    private static final String MATCHUP_PREFIX = "vs_v1_";
+    private static final List<String> CURRENT_PREFIXES = List.of(TIER_LIST_PREFIX, BUILD_PREFIX, TEAM_PREFIX, MATCHUP_PREFIX);
     /**
      * Build-Einträge von vorher haben keine komplette Skillung bis Level 15 ({@code skill15}; davor auch keine
      * Itemplätze 1–2). Statt eines neuen Präfixes (würde den ganzen Cache verwerfen) gelten sie als veraltet: Mit
@@ -212,6 +213,25 @@ public final class LolalyticsClient {
                 + patchQuery(period) + regionQuery(segment);
         Instant boundary = notBefore.get();
         return new Source(key, url, boundary.isAfter(BUILD_FORMAT_SINCE) ? boundary : BUILD_FORMAT_SINCE, LolalyticsState::extractBuild);
+    }
+
+    /**
+     * Statistik eines Champions nur aus Spielen gegen einen bestimmten Gegner (30 Tage), für die Empfehlungen im
+     * Lane-Verlauf. Gleiche Drosselung und gleicher Cache wie {@link #build}; die Liste der Gegner ist leer.
+     *
+     * @return {@code null} nur bei {@code CACHED_…} ohne passenden Eintrag
+     */
+    public LolalyticsBuild matchup(String slug, String opponentSlug, LolalyticsSegment segment, String lane, String opponentLane,
+                                   Read read) throws IOException {
+        requireSlug(slug);
+        requireSlug(opponentSlug);
+        String t = safe(segment.tier(), DEFAULT_TIER);
+        String l = safe(lane, "all");
+        String vs = safe(opponentLane, "all");
+        String key = CACHE_DIR + "/" + MATCHUP_PREFIX + slug + "_" + l + "_" + opponentSlug + "_" + vs + "_" + keyPart(t, segment) + "_30d.json";
+        String url = "https://lolalytics.com/lol/" + slug + "/vs/" + opponentSlug + "/build/?tier=" + t + "&lane=" + l + "&vslane=" + vs
+                + patchQuery(LolalyticsPeriod.LAST_30_DAYS) + regionQuery(segment);
+        return read(new Source(key, url, notBefore.get(), LolalyticsState::extractMatchup), read, LolalyticsState::parseBuild);
     }
 
     /**

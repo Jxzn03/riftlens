@@ -51,10 +51,16 @@ public final class JavaHttpFetcher implements HttpFetcher {
 
     @Override
     public HttpResult get(String url, Map<String, String> headers) throws IOException {
-        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url))
-                .timeout(requestTimeout)
-                .header("User-Agent", USER_AGENT)
-                .GET();
+        return send(url, headers, HttpRequest.newBuilder(URI.create(url)).GET());
+    }
+
+    @Override
+    public HttpResult post(String url, Map<String, String> headers, String body) throws IOException {
+        return send(url, headers, HttpRequest.newBuilder(URI.create(url)).POST(HttpRequest.BodyPublishers.ofString(body)));
+    }
+
+    private HttpResult send(String url, Map<String, String> headers, HttpRequest.Builder builder) throws IOException {
+        builder.timeout(requestTimeout).header("User-Agent", USER_AGENT);
         headers.forEach(builder::header);
         CompletableFuture<HttpResponse<byte[]>> future =
                 client.sendAsync(builder.build(), HttpResponse.BodyHandlers.ofByteArray());

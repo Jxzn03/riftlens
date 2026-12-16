@@ -25,7 +25,7 @@ class ClientSyncEndpointTest {
                 """;
         ChampSelect cs = ChampSelect.parse(Json.tree(session));
         String json = Json.write(
-                ClientSyncEndpoint.json(new LcuSync.State(LcuSync.Status.CHAMP_SELECT, "läuft", cs, List.of(103))));
+                ClientSyncEndpoint.json(new LcuSync.State(LcuSync.Status.CHAMP_SELECT, "läuft", cs)));
 
         assertTrue(json.contains("\"champion\":103"), json);
         assertTrue(json.contains("\"role\":\"MIDDLE\""), json);

@@ -8,6 +8,8 @@ import com.leaguetool.data.lolalytics.LolalyticsFullTierList;
 import com.leaguetool.data.lolalytics.LolalyticsPairs;
 import com.leaguetool.data.lolalytics.LolalyticsPeriod;
 import com.leaguetool.data.lolalytics.LolalyticsSegment;
+import com.leaguetool.stats.lolalytics.LaneAdvice;
+import com.leaguetool.stats.lolalytics.LaneItems;
 import com.leaguetool.stats.lolalytics.LolalyticsRoleStrength;
 import com.leaguetool.model.Role;
 import com.leaguetool.util.Json;
@@ -58,6 +60,9 @@ final class StatsEndpoint {
                     throw new ApiException(404, "Unbekannter Endpunkt");
                 }
                 return pairings(client, path.get(2), segment, role);
+            }
+            case "lane-advice" -> {
+                return laneAdvice(client, params, segment, role);
             }
             case "report" -> {
                 if (path.size() != 3) {
@@ -156,6 +161,27 @@ final class StatsEndpoint {
         }
         LolalyticsPairs teammates = client.teammates(slug, segment, lane, readFor(period));
         return StatsDto.pairings(teammates, lane, row == null ? 0 : row.games());
+    }
+
+    /**
+     * Empfehlungen gegen einen bestimmten Gegner für den Lane-Verlauf (Seite „X gegen Y“, nur 30 Tage). Liegt unter
+     * {@code stats/}, weil die Oberfläche diese Adressen nie von selbst neu anfragt ({@code NO_REFRESH} in core.js).
+     */
+    private Object laneAdvice(LolalyticsClient client, Map<String, String> params, LolalyticsSegment segment, Role role) throws IOException {
+        int ally = Input.intValue(params.get("ally"), 400, "Unbekannter Champion");
+        int enemy = Input.intValue(params.get("enemy"), 400, "Unbekannter Champion");
+        if (role == null) {
+            throw new ApiException(400, "Ungültige Rolle");
+        }
+        LolalyticsPeriod period = LolalyticsPeriod.LAST_30_DAYS;
+        String lane = LolalyticsClient.lane(role);
+        GameData data = ctx.awaitData();
+        LolalyticsFullTierList list = client.fullTierList(segment, lane, period, readFor(period));
+        String slug = slug(list, ally);
+        String opponent = slug(list, enemy);
+        LolalyticsBuild general = client.build(slug, segment, lane, period, readFor(period));
+        LolalyticsBuild matchup = client.matchup(slug, opponent, segment, lane, lane, readFor(period));
+        return LaneDto.advice(LaneAdvice.of(general, matchup, data::rune), LaneItems.of(general, matchup));
     }
 
     /** Der Lolalytics-Client oder 412, wenn Lolalytics abgeschaltet ist. */

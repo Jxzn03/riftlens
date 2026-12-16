@@ -20,13 +20,14 @@ für die Draft-Synergien behalten ihre 12 Stunden Cache.
 
 | Pfad | Inhalt |
 |---|---|
-| `settings.properties` | Einstellungen (Sprache, Offline-Modus, Wiki/Riot/Lolalytics an/aus, Plattform, Größe von Draft-Archiv und Fearless-Serien, optional API-Key) |
+| `settings.properties` | Einstellungen (Sprache, Offline-Modus, Wiki/Riot/Lolalytics/OP.GG an/aus, Plattform, Größe von Draft-Archiv und Fearless-Serien, optional API-Key) |
 | `cache/<patch>/data/<sprache>/…` | Data-Dragon-JSON pro Patch (unveränderlich, cache-first) |
 | `cache/<patch>/img/…`, `cache/_global/img/…` | Bilder (Champions, Items, Spells, Runen) |
 | `cache/_global/ddragon/versions.json` | Patch-Liste (beim Programmstart frisch geprüft, danach 6 h, sonst Netz mit Cache-Fallback) |
 | `cache/_global/patch/state.json` | Zuletzt geladener Patch und Zeitpunkt des letzten Patchwechsels |
 | `cache/_global/wiki/…` | Wiki-Zusatzdaten (3 Tage frisch, Item-Daten 1 Tag, höchstens bis zum Patchwechsel, sonst Netz mit Cache-Fallback; abgelaufene Einträge werden erst per Revisionsnummer geprüft und nur bei Änderungen neu geladen; Championdaten erneuern sich im Hintergrund) |
 | `cache/_global/lolalytics/…` | Lolalytics-Abrufe (12 h frisch, Statistiken höchstens bis zum Patchwechsel, sonst Netz mit Cache-Fallback) |
+| `cache/_global/opgg/…` | Lane-Einschätzungen von OP.GG (7 Tage frisch, höchstens bis zum Patchwechsel) |
 | `cache/_global/jungle-clears/` | Jungle-Clears (7 Tage frisch, höchstens bis zum Patchwechsel) |
 | `cache/_global/rune-effects/` | Stand und Verlauf der automatisch abgeglichenen Runen- und Shard-Werte |
 | `cache/_global/riot/history/…` | Match-Historie je Spieler (gzip, Summoner-Tab) |
@@ -73,6 +74,7 @@ Pakete unter `com.leaguetool`:
 | `data.wiki` | MediaWiki-Client (`wiki.leagueoflegends.com/en-us/api.php`): Base-Stats, Ability-Details |
 | `data.riot` | Riot-API-Client (league-v4, summoner-v4, account-v1, match-v5, champion-mastery-v4, spectator-v5), Rate-Limiter, Verifizierung |
 | `data.lolalytics` | Lolalytics-Abruf mit Cache (gedrosselt) und Einlesen der Antworten |
+| `data.opgg` | Lane-Einschätzungen von OP.GG (MCP-Server) |
 | `data.clears` | Jungle-Clears (Google Sheets) |
 | `data.http` | HTTP-Abstraktion (testbar mit Fakes), Offline-Schalter |
 | `data.lcu` | Lesender Abgleich mit der Champion-Auswahl des League-Clients |

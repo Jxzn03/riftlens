@@ -45,8 +45,7 @@ final class ClientSyncEndpoint {
                         "phase", cs.phase(),
                         "ally", members(cs.ally()),
                         "enemy", members(cs.enemy()),
-                        "bans", cs.bans()),
-                "pickable", state.pickable());
+                        "bans", cs.bans()));
     }
 
     private static List<Map<String, Object>> members(List<ChampSelect.Member> members) {

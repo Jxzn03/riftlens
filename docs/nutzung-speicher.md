@@ -16,6 +16,7 @@ Speicherorte: [`konfiguration.md`](konfiguration.md).
 | `cache/_global/lolalytics/` | höchstens 30 Tage alt, dazu 3000 Einträge oder 150 MB |
 | `cache/_global/img/` | 400 Bilder oder 60 MB (Runen, Splash-Arts) |
 | `cache/_global/wiki/` | 500 Dateien oder 60 MB |
+| `cache/_global/opgg/` | 2000 Dateien oder 2 MB |
 | `cache/_global/jungle-clears/` | eine Datei, wird überschrieben |
 | `modern-ui/browser-profile/` | Browser-Cache des App-Fensters höchstens 50 MB; nachgeladene Browser-Komponenten (z. B. Shopping, Wallet) werden nicht mehr geladen und beim Start entfernt, solange kein App-Fenster offen ist |
 

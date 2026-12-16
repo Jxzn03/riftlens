@@ -34,6 +34,7 @@ final class SettingsEndpoint {
                 "locale", s.locale(), "locales", LOCALES,
                 "offline", s.offline(), "wikiEnabled", s.wikiEnabled(),
                 "lolalyticsEnabled", s.lolalyticsEnabled(),
+                "opggEnabled", s.opggEnabled(),
                 "riotEnabled", s.riotEnabled(),
                 // Der Key selbst verlässt das Backend nie.
                 "hasStoredKey", !s.storedRiotApiKey().isBlank(), "riotReady", s.riotEnabled() && s.riotApiKey().isPresent(),
@@ -67,6 +68,9 @@ final class SettingsEndpoint {
         s.setOffline(n.path("offline").asBoolean());
         s.setWikiEnabled(n.path("wikiEnabled").asBoolean());
         s.setLolalyticsEnabled(n.path("lolalyticsEnabled").asBoolean());
+        if (n.path("opggEnabled").isBoolean()) {
+            s.setOpggEnabled(n.path("opggEnabled").asBoolean());
+        }
         s.setRiotEnabled(n.path("riotEnabled").asBoolean());
         // Fehlendes Feld: Key unverändert lassen (aktuellen Stand von der Platte übernehmen).
         JsonNode key = n.get("riotApiKey");

@@ -4,8 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.leaguetool.util.Errors;
 
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -43,27 +41,25 @@ public final class LcuSync implements AutoCloseable {
 
     /**
      * @param champSelect die laufende Auswahl; genau bei {@link Status#CHAMP_SELECT} vorhanden, sonst {@code null}
-     * @param pickable    Champions, die der eigene Account in dieser Auswahl spielen darf; leer, wenn unbekannt
      */
-    public record State(Status status, String message, ChampSelect champSelect, List<Integer> pickable) {
+    public record State(Status status, String message, ChampSelect champSelect) {
 
         public State {
             if ((champSelect != null) != (status == Status.CHAMP_SELECT)) {
                 throw new IllegalArgumentException("Auswahl nur im Zustand CHAMP_SELECT: " + status);
             }
-            pickable = List.copyOf(pickable);
         }
 
         static State of(Status status) {
-            return new State(status, status.text, null, List.of());
+            return new State(status, status.text, null);
         }
 
         static State unreachable(Exception cause) {
-            return new State(Status.UNREACHABLE, Status.UNREACHABLE.text + ": " + Errors.message(cause), null, List.of());
+            return new State(Status.UNREACHABLE, Status.UNREACHABLE.text + ": " + Errors.message(cause), null);
         }
 
-        static State champSelect(ChampSelect champSelect, List<Integer> pickable) {
-            return new State(Status.CHAMP_SELECT, Status.CHAMP_SELECT.text, champSelect, pickable);
+        static State champSelect(ChampSelect champSelect) {
+            return new State(Status.CHAMP_SELECT, Status.CHAMP_SELECT.text, champSelect);
         }
     }
 
@@ -200,26 +196,12 @@ public final class LcuSync implements AutoCloseable {
             if (session.isEmpty()) {
                 return State.of(Status.IDLE);
             }
-            ChampSelect champSelect = ChampSelect.parse(session.get());
-            // Einmal je Auswahl lesen: Läuft dieselbe Auswahl weiter, gilt die Liste aus dem letzten Stand.
-            ChampSelect last = state.champSelect();
-            List<Integer> pickable = last != null && last.gameId() == champSelect.gameId() ? state.pickable() : pickable();
-            return State.champSelect(champSelect, pickable);
+            return State.champSelect(ChampSelect.parse(session.get()));
         } catch (IOException | RuntimeException e) {
             // Neu gestarteter Client hat einen neuen Port und ein neues Passwort: beim nächsten Mal neu suchen.
             transport = null;
             return State.unreachable(e);
         }
-    }
-
-    private List<Integer> pickable() throws IOException {
-        List<Integer> ids = new ArrayList<>();
-        transport.get(LcuEndpoint.PICKABLE_CHAMPIONS).ifPresent(list -> list.forEach(id -> {
-            if (id.asInt(0) > 0) {
-                ids.add(id.asInt());
-            }
-        }));
-        return ids;
     }
 
     private void update(State value) {

@@ -23,6 +23,14 @@ public final class OfflineAwareFetcher implements HttpFetcher {
         return delegate.get(url, headers);
     }
 
+    @Override
+    public HttpResult post(String url, Map<String, String> headers, String body) throws IOException {
+        if (offline.getAsBoolean()) {
+            throw new OfflineException(url);
+        }
+        return delegate.post(url, headers, body);
+    }
+
     /** Netzwerkzugriff im Offline-Modus. */
     public static final class OfflineException extends IOException {
         public OfflineException(String url) {

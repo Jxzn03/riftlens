@@ -1478,4 +1478,31 @@ class WebServerTest {
         assertEquals(PATCH, data.path("patch").asText());
         assertEquals(PATCH, data.path("itemPassives").path("patch").asText());
     }
+
+    @Test
+    void laneAdviceComparesTheMatchupWithAllOpponents() throws Exception {
+        settings.setLolalyticsEnabled(true);
+        fake.respond("https://lolalytics.com/lol/tierlist/?tier=emerald_plus&lane=middle&patch=30", LolalyticsPages.tierList());
+        fake.respond("https://lolalytics.com/lol/ahri/build/?tier=emerald_plus&lane=middle&patch=30", LolalyticsPages.build());
+        fake.respond("https://lolalytics.com/lol/ahri/vs/jinx/build/?tier=emerald_plus&lane=middle&vslane=middle&patch=30",
+                LolalyticsPages.matchup(222));
+        HttpResponse<String> advice = get("/api/stats/lane-advice?role=MIDDLE&ally=103&enemy=222", true);
+        assertEquals(200, advice.statusCode(), advice.body());
+        assertTrue(json.readTree(advice.body()).has("keystone"), advice.body());
+        assertEquals(400, get("/api/stats/lane-advice?ally=103&enemy=222", true).statusCode());
+        assertEquals(400, get("/api/stats/lane-advice?role=MIDDLE&ally=103", true).statusCode());
+        assertEquals(404, get("/api/stats/lane-advice?role=MIDDLE&ally=103&enemy=9999", true).statusCode());
+    }
+
+    @Test
+    void laneGuideCanBeSwitchedOffAndChecksItsInput() throws Exception {
+        settings.setOpggEnabled(false);
+        HttpResponse<String> off = get("/api/lane/guide?role=MIDDLE&ally=103&enemy=266", true);
+        assertEquals(200, off.statusCode(), off.body());
+        assertTrue(json.readTree(off.body()).path("disabled").asBoolean());
+        assertEquals(400, get("/api/lane/guide?role=COACH&ally=103&enemy=266", true).statusCode());
+        assertEquals(400, get("/api/lane/guide?role=MIDDLE&ally=103&enemy=0", true).statusCode());
+        assertEquals(400, get("/api/lane/guide?role=MIDDLE&ally=103", true).statusCode());
+        assertEquals(404, get("/api/lane/foo?role=MIDDLE&ally=103&enemy=266", true).statusCode());
+    }
 }
