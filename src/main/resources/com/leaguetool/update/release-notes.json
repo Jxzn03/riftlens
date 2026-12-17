@@ -1,5 +1,34 @@
 [
   {
+    "version": "3.0.1",
+    "date": "2026-12-17",
+    "title": "Summoner: Wertung je Rolle",
+    "sections": [
+      {
+        "kind": "new",
+        "items": [
+          "Summoner: Die Wertung zeigt ihren Rechenweg mit allen Kennzahlen",
+          "Summoner: AFK-Spieler bekommen keine Wertung"
+        ]
+      },
+      {
+        "kind": "improved",
+        "items": [
+          "Summoner: Top, Jungle und Support werden in der Wertung ausgeglichener bewertet",
+          "Summoner: Weniger Zufall bei wenigen Team-Kills, abgebrochene Spiele werden nicht gewertet",
+          "Summoner: „Ø Wertung“ ist unabhängig von der gespielten Rolle und zeigt die Schwankungsbreite",
+          "Summoner: CC und Heilung zählen bei Mid und ADC als Bonus"
+        ]
+      },
+      {
+        "kind": "fixed",
+        "items": [
+          "Draft: Noch offene Lanes sind in der Gesamteinschätzung markiert"
+        ]
+      }
+    ]
+  },
+  {
     "version": "3.0.0",
     "date": "2026-12-16",
     "title": "Draft: Lane-Verlauf",

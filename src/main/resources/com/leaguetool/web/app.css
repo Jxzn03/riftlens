@@ -420,7 +420,19 @@ button.status-update.latest:hover { text-decoration: underline; }
 /* Der Tooltip ist immer dunkel, Tabellen darin dürfen die Farben des hellen Themas nicht übernehmen. */
 .tip.tip-rich { max-width: min(640px, calc(100vw - 16px)); padding: 10px 12px; white-space: normal; }
 .tip-rich th, .tip-rich td { color: inherit; vertical-align: top; }
+.tip.tip-rich:has(.tip-wide) { max-width: min(980px, calc(100vw - 16px)); }
 .tip-rich p { margin-top: 8px; color: #a9b4c4; }
+.tip-wide p { margin-top: 5px; }
+.rating-weights { font-size: 11.5px; line-height: 1.35; }
+.rating-weights td, .rating-weights th { padding: 1px 5px; }
+.rating-steps { font-size: 11.5px; line-height: 1.3; }
+.rating-steps th, .rating-steps td { padding: 1px 7px; text-align: right; white-space: nowrap; }
+.rating-steps th:first-child, .rating-steps td:first-child { text-align: left; }
+.rating-steps .rating-part td { padding-top: 5px; font-weight: 700; }
+.rating-steps .rating-check td { color: #a9b4c4; }
+/* Feste Farben des dunklen Themas: Der Tooltip ist auch im hellen Thema dunkel. */
+.rating-steps td.gain { color: #4ade9a; }
+.rating-steps td.loss { color: #fb7f7f; }
 .help-tip { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-left: 4px; border: 1px solid var(--line); border-radius: 50%; color: var(--text-3); font-size: 11px; font-weight: 700; cursor: help; }
 .help-tip:hover { color: var(--accent); border-color: var(--accent); }
 
@@ -805,6 +817,7 @@ table.data.match-players td { padding: 3px 6px; overflow: hidden; }
 .match-players .mc-champ { width: 82px; }
 .match-players .mc-name { width: 15%; }
 .match-players .mc-rating { width: 58px; }
+.rating-help { cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
 table.data.match-players th.mc-rating, table.data.match-players td.mc-rating { text-align: center; }
 .match-players .mc-kda { width: 108px; white-space: nowrap; }
 .match-players .mc-dmg { width: 66px; }
@@ -821,6 +834,7 @@ table.data.match-players th.mc-rating, table.data.match-players td.mc-rating { t
 .match-rating.solid strong, .match-average.solid { color: var(--good); }
 .match-rating.top strong, .match-average.top { color: var(--accent); }
 .match-badge { padding: 0 5px; border-radius: 99px; font-size: 9.5px; font-weight: 800; background: var(--surface-3); color: var(--text-2); }
+.match-badge.afk { font-size: 10.5px; cursor: help; }
 .match-badge.mvp { background: var(--accent); color: var(--accent-ink); }
 .match-split { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--surface-3); }
 .match-cast { display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; }

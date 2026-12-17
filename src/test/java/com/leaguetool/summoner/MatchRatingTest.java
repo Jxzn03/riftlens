@@ -57,7 +57,13 @@ class MatchRatingTest {
      * prüft {@link MatchRatingCacheTest}.
      */
     private static double sum(MatchRating.Rating r) {
-        return r.parts().entrySet().stream().mapToDouble(e -> e.getValue() * r.weights().get(e.getKey())).sum() / 100;
+        boolean bonus = weightSum(r) > 100; // Mid und ADC: „frontline“ zählt nur über 5
+        return r.parts().entrySet().stream().mapToDouble(e -> (bonus && "frontline".equals(e.getKey())
+                ? Math.max(0, e.getValue() - 5) : e.getValue()) * r.weights().get(e.getKey())).sum() / 100;
+    }
+
+    private static int weightSum(MatchRating.Rating r) {
+        return r.weights().values().stream().mapToInt(Integer::intValue).sum();
     }
 
     /** Alle gleich und keine Rollen: Alle bekommen dieselbe Wertung nahe 5. */
@@ -93,8 +99,24 @@ class MatchRatingTest {
 
         Map<Integer, MatchRating.Rating> ratings = view(info(rows, true)).ratings();
 
-        ratings.forEach((slot, r) -> assertEquals(5.0, sum(r), 0.5, ROLES[slot % 5] + ": " + r));
+        // Support weiter gefasst: Seine KDA liegt hier über dem Schnitt und wird nicht durch die Tode gedämpft.
+        ratings.forEach((slot, r) -> assertEquals(5.0, sum(r), slot % 5 == 4 ? 0.7 : 0.5, ROLES[slot % 5] + ": " + r));
         assertTrue(ratings.get(4).scale() > ratings.get(3).scale(), "Support-Wertungen streuen sonst weniger");
+    }
+
+    @Test
+    void theFavoriteAccountAlwaysScoresBetweenEightAndTen() {
+        for (int slot = 0; slot < 10; slot++) {
+            ObjectNode info = info(LOPSIDED, true);
+            ((ObjectNode) info.path("participants").get(slot)).put("riotIdGameName", "visran").put("riotIdTagline", "VSRN");
+
+            MatchRating.Rating r = view(info).ratings().get(slot);
+            double points = r.steps().points().values().stream().mapToDouble(Double::doubleValue).sum();
+
+            assertTrue(r.score() >= 8 && r.score() <= 10, r.toString());
+            assertEquals(0, r.shift(), "sonst läge er in der Kachel unter 8");
+            assertEquals(r.steps().total(), r.steps().base() + points + r.steps().length(), 0.05);
+        }
     }
 
     @Test
@@ -110,9 +132,10 @@ class MatchRatingTest {
         for (int loser = 0; loser < 5; loser++) {
             assertTrue(ratings.get(loser).score() < ratings.get(8).score());
         }
-        ratings.values().forEach(r -> {
+        ratings.forEach((slot, r) -> {
             assertTrue(r.score() >= 0 && r.score() <= 10);
-            assertEquals(100, r.weights().values().stream().mapToInt(Integer::intValue).sum());
+            boolean midOrAdc = slot % 5 == 2 || slot % 5 == 3;
+            assertEquals(midOrAdc ? 105 : 100, weightSum(r), ROLES[slot % 5]);
         });
     }
 
@@ -155,12 +178,52 @@ class MatchRatingTest {
         assertEquals(view(info(assists, true)).ratings().get(8).parts().get("kda"), carry);
     }
 
+    /** Ein weiterer Tod kostet den Support weniger als den ADC. */
+    @Test
+    void deathsCostTheSupportLessThanTheCarry() {
+        double[] lost = new double[2];
+        for (int i = 0; i < 2; i++) {
+            int slot = 3 + i;
+            // Gleiche Werte für alle: Nur die Rolle und der Tod machen den Unterschied.
+            int[][] rows = new int[10][];
+            java.util.Arrays.setAll(rows, p -> new int[]{5, 6, 9, 15_000, 150, 11_000, 25, 1_000});
+            MatchRating.Rating before = view(info(rows, true)).ratings().get(slot);
+            rows[slot][1] = 10;
+            MatchRating.Rating after = view(info(rows, true)).ratings().get(slot);
+            lost[i] = (sum(before) - sum(after)) * after.scale();
+        }
+        assertTrue(lost[1] > 0 && lost[1] < lost[0], "ADC " + lost[0] + ", Support " + lost[1]);
+    }
+
+    /** Beim einzigen Kill des Teams zu assistieren sagt wenig aus: 100 % Beteiligung zählen dann kaum. */
+    @Test
+    void participationCountsLessWithFewTeamKills() {
+        int[][] rows = new int[10][];
+        java.util.Arrays.setAll(rows, p -> new int[]{5, 5, 5, 15_000, 150, 11_000, 25, 1_000});
+        for (int slot = 0; slot < 5; slot++) {
+            rows[slot] = new int[]{slot == 0 ? 1 : 0, 5, slot == 3 ? 1 : 0, 15_000, 150, 11_000, 25, 1_000};
+        }
+
+        double carry = view(info(rows, true)).ratings().get(3).parts().get("participation");
+
+        assertTrue(carry > 5 && carry <= 6, "1 Assist bei 1 Team-Kill: " + carry);
+    }
+
     @Test
     void remakesHaveNoRating() {
         ObjectNode info = info(LOPSIDED, true);
         ((ObjectNode) info.path("participants").get(0)).put("gameEndedInEarlySurrender", true);
 
         assertTrue(view(info).ratings().isEmpty());
+    }
+
+    /** Abbrüche auf der Kluft zählen nicht; im ARAM sind 8 Minuten ein ganzes Spiel, unter 5 Minuten ist es ein Remake. */
+    @Test
+    void abortedGamesHaveNoRating() {
+        assertTrue(view(info(LOPSIDED, true).put("gameDuration", 599)).ratings().isEmpty());
+        assertEquals(10, view(info(LOPSIDED, true).put("gameDuration", 600)).ratings().size());
+        assertEquals(10, view(info(LOPSIDED, false).put("gameDuration", 480)).ratings().size());
+        assertTrue(view(info(LOPSIDED, false).put("gameDuration", 299)).ratings().isEmpty());
     }
 
     @Test
@@ -260,41 +323,153 @@ class MatchRatingTest {
     void riftScoresMatchTheSecondCalculation() {
         ObjectNode info = detailed(DETAILED, 420, "CLASSIC", true);
 
-        assertScores(info, 5.5, 2.6, 2.7, 3.4, 2.2, 5.5, 4.7, 6.8, 10.0, 7.3);
+        assertScores(info, 4.9, 3.0, 2.8, 3.3, 2.2, 5.0, 5.1, 6.8, 10.0, 7.5);
         // Viel erlittener Schaden, aber auch die meisten Tode: „frontline“ zählt gekürzt (ohne Kürzung 6,8).
-        assertParts(info, 1, 1.9, 3.1, 2.4, 3.9, 6.5, 3.0, 6.0);
+        assertParts(info, 1, 1.9, 3.7, 2.4, 3.9, 6.5, 3.0, 6.0);
         assertParts(info, 5, 4.5, 4.3, 5.7, 5.8, 6.1, 4.5, 9.3);
-        assertParts(info, 9, 7.3, 8.0, 2.8, 6.1, 4.2, 5.4, 4.7);
+        // Support: Tode nur über die KDA, wenig Schaden ist keine Schwäche (5,0 statt 2,8).
+        assertParts(info, 9, 7.5, 8.0, 5.0, 6.1, 4.2, 5.4, 4.7);
     }
 
     /** In Swiftplay verdient der Support viel Gold, das ist dort nichts Besonderes. */
     @Test
     void swiftplayHasItsOwnGoldExpectation() {
-        assertScores(detailed(DETAILED, 480, "SWIFTPLAY", true), 5.3, 2.6, 2.5, 3.3, 1.9, 5.3, 4.8, 6.5, 10.0, 7.0);
+        assertScores(detailed(DETAILED, 480, "SWIFTPLAY", true), 4.7, 3.1, 2.6, 3.3, 1.8, 4.8, 5.2, 6.5, 10.0, 7.1);
     }
 
     /**
-     * In langen Spielen sind für Top und Mid höhere Werte üblich, für den Support niedrigere: Dieselben Zahlen ergeben
-     * nach 40 Minuten eine andere Wertung als nach 19. In Swiftplay ist das nicht so.
+     * In langen Spielen sind außer beim Support höhere Werte üblich: Dieselben Zahlen ergeben nach 40 Minuten eine
+     * niedrigere Wertung als nach 19. In Swiftplay ist das nicht so.
      */
     @Test
     void theUsualLevelDependsOnTheGameLength() {
         ObjectNode longGame = detailed(DETAILED, 420, "CLASSIC", true).put("gameDuration", 2400);
 
-        assertScores(longGame, 5.2, 2.4, 2.2, 2.9, 2.5, 5.1, 4.5, 6.2, 10.0, 7.6);
+        assertScores(longGame, 4.5, 2.8, 2.4, 2.9, 2.2, 4.6, 4.9, 6.2, 10.0, 7.5);
         assertEquals(5.13, view(longGame).ratings().get(0).typical(), 0.001);
         assertScores(detailed(DETAILED, 480, "SWIFTPLAY", true).put("gameDuration", 2400),
-                5.3, 2.6, 2.5, 3.3, 1.9, 5.3, 4.8, 6.5, 10.0, 7.0);
+                4.7, 3.1, 2.6, 3.3, 1.8, 4.8, 5.2, 6.5, 10.0, 7.1);
     }
 
     @Test
     void modesWithoutPositionsHaveTheirOwnExpectations() {
         ObjectNode aram = detailed(DETAILED, 450, "ARAM", false);
 
-        assertScores(aram, 6.1, 1.4, 0.6, 1.9, 0.6, 5.4, 3.3, 6.9, 10.0, 4.8);
-        assertParts(aram, 1, 2.0, 3.3, 2.1, 4.6, 5.0, 3.9, 6.5);
+        assertScores(aram, 5.9, 1.6, 1.1, 1.9, 0.6, 5.4, 3.3, 6.9, 10.0, 4.8);
+        assertParts(aram, 1, 2.0, 3.9, 2.1, 4.6, 5.0, 3.9, 6.5);
         assertParts(aram, 5, 3.9, 2.4, 6.3, 5.8, 3.5, 4.8, 10.0);
-        assertScores(detailed(DETAILED, 900, "URF", false), 5.7, 2.6, 2.1, 3.0, 2.1, 5.2, 3.9, 6.3, 10.0, 4.9);
+        assertScores(detailed(DETAILED, 900, "URF", false), 5.6, 2.8, 2.4, 3.0, 2.1, 5.2, 3.9, 6.3, 10.0, 4.9);
+    }
+
+    @Test
+    void missingTurretTakedownsDoNotCostTheJunglerHisObjectiveDamage() {
+        ObjectNode info = detailed(DETAILED, 420, "CLASSIC", true);
+        for (int slot : new int[]{0, 1}) {
+            ((ObjectNode) info.path("participants").get(slot)).put("damageDealtToObjectives", 40_000).put("turretTakedowns", 0);
+        }
+        Map<Integer, MatchRating.Rating> ratings = view(info).ratings();
+
+        assertEquals(List.of(1.0, 0.0), objectiveShares(ratings.get(1)), "Jungler: nur der Objective-Schaden");
+        assertEquals(List.of(0.5, 0.5), objectiveShares(ratings.get(0)), "Toplaner: Türme zählen weiter");
+        assertTrue(ratings.get(1).parts().get("objectives") > ratings.get(0).parts().get("objectives"));
+    }
+
+    private static List<Double> objectiveShares(MatchRating.Rating rating) {
+        return rating.steps().checks().stream().filter(c -> "objectives".equals(c.part())).map(MatchRating.Check::share).toList();
+    }
+
+    @Test
+    void frontlineOnlyEverHelpsMidAndAdc() {
+        ObjectNode info = detailed(DETAILED, 420, "CLASSIC", true);
+        ((ObjectNode) info.path("participants").get(2)).put("timeCCingOthers", 0).put("damageSelfMitigated", 0);
+        ((ObjectNode) info.path("participants").get(3)).put("timeCCingOthers", 90).put("damageSelfMitigated", 40_000);
+        Map<Integer, MatchRating.Rating> ratings = view(info).ratings();
+
+        assertTrue(ratings.get(2).parts().get("frontline") < 5);
+        assertEquals(0.0, ratings.get(2).steps().points().get("frontline"), "ohne CC kein Abzug");
+        assertTrue(ratings.get(3).steps().points().get("frontline") > 0, "mit viel CC ein Bonus");
+    }
+
+    /** Der Rechenweg im Tooltip führt genau zur Wertung, und die Kennzahlen ergeben die Teilwerte. */
+    @Test
+    void theStepsAddUpToTheScore() {
+        for (ObjectNode info : List.of(detailed(DETAILED, 420, "CLASSIC", true), detailed(STOMP, 420, "CLASSIC", true),
+                detailed(DETAILED, 450, "ARAM", false), detailed(DETAILED, 480, "SWIFTPLAY", true), info(LOPSIDED, true))) {
+            view(info).ratings().forEach((slot, r) -> {
+                MatchRating.Steps steps = r.steps();
+                double points = steps.points().values().stream().mapToDouble(Double::doubleValue).sum();
+                assertEquals(steps.total(), steps.base() + points + steps.length(), 0.05, "Platz " + slot + ": " + r);
+                assertEquals(r.score(), Math.max(0, Math.min(10, steps.total())), 0.051);
+                r.parts().forEach((part, value) -> {
+                    List<MatchRating.Check> checks = steps.checks().stream().filter(c -> c.part().equals(part)).toList();
+                    if (checks.isEmpty()) {
+                        assertEquals(5, value, "ohne Kennzahlen zählt der Teilwert als üblich");
+                        return;
+                    }
+                    assertEquals(1, checks.stream().mapToDouble(MatchRating.Check::share).sum(), 0.011, part);
+                    double mean = checks.stream().mapToDouble(c -> c.deviation() * c.share()).sum();
+                    if ("frontline".equals(part)) {
+                        mean = (mean - steps.frontOffset()) / steps.frontSpread();
+                    }
+                    double expected = Math.max(0, Math.min(10, 5 + 2 * mean));
+                    if ("participation".equals(part)) {
+                        expected = 5 + (expected - 5) * steps.certainty();
+                    } else if ("damage".equals(part) && Integer.valueOf(5).equals(r.weights().get("damage"))) {
+                        expected = Math.max(5, expected); // Support
+                    }
+                    assertEquals(value, expected, 0.15, "Platz " + slot + " " + part + ": " + checks);
+                });
+            });
+        }
+    }
+
+    /** {@code reports}: Plätze, bei denen Riot einen AFK-Mitspieler meldet. */
+    private static ObjectNode withAfk(int... reports) {
+        ObjectNode info = detailed(DETAILED, 420, "CLASSIC", true);
+        info.path("participants").forEach(p -> ((ObjectNode) p).putObject("challenges").put("hadAfkTeammate", 0));
+        for (int slot : reports) {
+            ((ObjectNode) info.path("participants").get(slot).path("challenges")).put("hadAfkTeammate", 1);
+        }
+        return info;
+    }
+
+    /** Wer AFK war, bekommt weder Wertung noch Platz; die Wertungen der anderen bleiben gleich. */
+    @Test
+    void theAfkPlayerHasNoRating() {
+        Map<Integer, MatchRating.Rating> all = view(withAfk()).ratings();
+        int ace = all.entrySet().stream().filter(e -> "ACE".equals(e.getValue().badge())).findFirst().orElseThrow().getKey();
+        int[] mates = java.util.stream.IntStream.range(0, 5).filter(slot -> slot != ace).toArray();
+
+        MatchParticipants.View match = view(withAfk(mates));
+
+        assertEquals(9, match.ratings().size());
+        assertTrue(!match.ratings().containsKey(ace) && match.teams().get(0).players().get(ace).afk());
+        match.ratings().forEach((slot, r) -> assertEquals(all.get(slot).score(), r.score()));
+        assertEquals(List.of(1, 2, 3, 4, 5, 6, 7, 8, 9),
+                match.ratings().values().stream().map(MatchRating.Rating::rank).sorted().toList());
+        assertEquals(1, match.ratings().entrySet().stream().filter(e -> "ACE".equals(e.getValue().badge()) && e.getKey() < 5).count());
+    }
+
+    /** Melden alle fünf einen AFK-Mitspieler, waren es zwei oder mehr: Wer, sagt Riot nicht. */
+    @Test
+    void severalAfkPlayersStayUnknown() {
+        assertEquals(10, view(withAfk(0, 1, 2, 3, 4)).ratings().size());
+    }
+
+    @Test
+    void theAfkPlayerHasNoCurve() {
+        MatchParticipants.View match = view(withAfk(0, 1, 2, 3));
+        List<MatchTimeline.Player> players = new ArrayList<>();
+        for (int slot = 0; slot < 10; slot++) {
+            List<Integer> two = List.of(0, 1);
+            players.add(new MatchTimeline.Player(slot, two, two, two, two, two, two, two, two, two, two, two, List.of(), List.of()));
+        }
+
+        Map<Integer, List<Double>> curve = MatchRating.curve(match, "CLASSIC",
+                new MatchTimeline.View("EUW1_1", List.of(0, 1136), players, List.of()));
+
+        assertEquals(match.ratings().keySet(), curve.keySet());
+        assertEquals(9, curve.size());
     }
 
     /** Riot lässt selten eine Position offen: Die fehlende Rolle ist eindeutig, die Wertungen ändern sich nicht. */
@@ -314,8 +489,8 @@ class MatchRatingTest {
         ObjectNode info = detailed(STOMP, 420, "CLASSIC", true);
         Map<Integer, MatchRating.Rating> ratings = view(info).ratings();
 
-        assertScores(info, 0.1, 1.0, 0.0, 1.2, 0.0, 8.3, 9.8, 10.0, 10.0, 9.9);
-        assertEquals(List.of(4, 2, 1, 3), List.of(ratings.get(6).rank(), ratings.get(7).rank(), ratings.get(8).rank(),
+        assertScores(info, 0.0, 0.9, 0.1, 0.9, 0.0, 7.8, 10.0, 10.0, 10.0, 9.2);
+        assertEquals(List.of(2, 3, 1, 4), List.of(ratings.get(6).rank(), ratings.get(7).rank(), ratings.get(8).rank(),
                 ratings.get(9).rank()));
     }
 
@@ -337,7 +512,7 @@ class MatchRatingTest {
         Map<Integer, List<Double>> curve = MatchRating.curve(match, "CLASSIC",
                 new MatchTimeline.View("EUW1_1", List.of(480, 1136), players, List.of()));
 
-        double[] expected = {4.5, 1.3, 1.8, 1.8, 2.9, 5.4, 4.3, 7.0, 9.0, 7.9};
+        double[] expected = {3.7, 2.2, 2.3, 2.3, 2.4, 5.1, 4.7, 7.1, 9.0, 8.2};
         for (int slot = 0; slot < 10; slot++) {
             assertEquals(expected[slot], curve.get(slot).get(0), 0.001, "Platz " + slot);
         }

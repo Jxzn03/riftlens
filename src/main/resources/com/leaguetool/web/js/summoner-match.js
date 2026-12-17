@@ -34,9 +34,41 @@ const OBJECTIVES = [
 ];
 
 const RATING_PARTS = [
-  ['kda', 'KDA/Tode'], ['participation', 'Beteiligung'], ['damage', 'Schaden'], ['economy', 'Gold'], ['vision', 'Vision'],
-  ['objectives', 'Objectives/Türme'], ['frontline', 'Tank/Heilung/CC'],
+  ['kda', 'KDA/Tode'],
+  ['participation', 'Beteiligung'],
+  ['damage', 'Schaden'],
+  ['economy', 'Gold'],
+  ['vision', 'Vision'],
+  ['objectives', 'Objectives/Türme'],
+  ['frontline', 'Tank/Heilung/CC'],
 ];
+
+const RATING_ROLES = [['TOP', 'Top'], ['JUNGLE', 'Jungle'], ['MIDDLE', 'Mid'], ['BOTTOM', 'ADC'], ['UTILITY', 'Support']];
+
+/** Mid und ADC: Tank/Heilung/CC kommt zu den 100 % dazu und zählt nur über 5. */
+const isBonus = (weights, key) => key === 'frontline' && Object.values(weights).reduce((sum, w) => sum + w, 0) > 100;
+const weightText = (weights, key) => (weights[key] ? `${weights[key]} %${isBonus(weights, key) ? ' Bonus' : ''}` : '–');
+
+/**
+ * Überschrift „Wertung“ mit der Tabelle der Faktoren. Gewichte und Üblich kommen aus den Wertungen des Matches; ohne
+ * Positionen (ARAM, URF) gibt es nur eine Spalte für alle.
+ */
+function RatingHelp({ match }) {
+  const players = playersOf(match);
+  const roles = RATING_ROLES.map(([position, name]) => {
+    const player = players.find((p) => p.position === position && match.ratings[p.slot]);
+    return player ? [name, match.ratings[player.slot]] : null;
+  }).filter(Boolean);
+  const first = Object.values(match.ratings)[0];
+  const sameWeights = roles.every(([, r]) => RATING_PARTS.every(([key]) => r.weights[key] === first.weights[key]));
+  const columns = roles.length === 0 || sameWeights ? [['Alle', first]] : roles;
+  return html`<span class="rating-help" tabindex="0" data-tip="So entsteht die Wertung">Wertung<div class="tip-content" hidden><div class="tip-wide">
+    <table class="rating-weights"><thead><tr><th>Teilwert</th>${columns.map(([name]) => html`<th key=${name}>${name}</th>`)}</tr></thead>
+      <tbody>${RATING_PARTS.filter(([key]) => columns.some(([, r]) => r.weights[key] > 0)).map(([key, name]) => html`<tr key=${key}>
+        <td>${name}</td>${columns.map(([role, r]) => html`<td key=${role}>${weightText(r.weights, key)}</td>`)}</tr>`)}
+        <tr><td>Üblich bei dieser Dauer</td>${columns.map(([role, r]) => html`<td key=${role}>${decimal(r.typical, 2)}</td>`)}</tr></tbody></table>
+  </div></div></span>`;
+}
 
 const PINGS = {
   allIn: 'All-in', assistMe: 'Hilfe', basic: 'Ping', command: 'Befehl', danger: 'Gefahr', enemyMissing: 'Gegner fehlt',
@@ -176,24 +208,69 @@ function DamageSplit({ adv }) {
 /** Farbstufe einer Wertung. */
 export const scoreTier = (score) => (score < 2.5 ? 'low' : score < 5 ? 'weak' : score < 7.5 ? 'solid' : 'top');
 
-/** Wertung eines Spielers: Zahl in Farbstufe, darunter Platz oder MVP/ACE; Teilwerte nur bei „Show Advanced Tooltips“. */
-export function Rating({ rating, advancedTips }) {
+/** Anstelle einer Wertung: Der Spieler war laut Riot AFK. */
+export const AFK = { afk: true };
+
+/** Wertung eines Spielers im Match, {@link AFK} oder nichts (Match nicht bewertbar). */
+export const ratingOf = (match, player) => match.ratings?.[player.slot]
+  || (player.afk && Object.keys(match.ratings || {}).length > 0 ? AFK : undefined);
+
+const CHECK_NAMES = {
+  KDA: 'KDA: (K+A) / (Tode + 1)', DEATHS: 'Tode', KILLS_ASSISTS: 'Kills + Assists', ASSISTS: 'Assists',
+  PARTICIPATION: 'Beteiligung in %', DAMAGE: 'Schaden an Champions', GOLD: 'Gold', VISION: 'Vision Score',
+  OBJECTIVE_DAMAGE: 'Schaden an Objectives', TURRETS: 'Turm-Beteiligungen', TANK: 'Erlitten + verhindert',
+  HEAL: 'Heilung + Schilde', CONTROL: 'CC-Zeit (s)',
+};
+/** Ganze Zahlen ohne Nachkommastellen, kleine Verhältnisse mit zwei; die Beteiligung in Prozent. */
+const checkValue = (check, value) => (check.metric === 'PARTICIPATION' ? number(Math.round(value * 100))
+  : value >= 100 ? number(Math.round(value)) : decimal(value, Number.isInteger(value) ? 0 : 2));
+const signedDecimal = (value) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${decimal(Math.abs(value), 2)}`;
+/** Grün für Gewinn, rot für Verlust; was auf 0,00 gerundet wird, bleibt neutral. */
+const gainTone = (value) => (value >= 0.005 ? 'gain' : value <= -0.005 ? 'loss' : '');
+
+/** Rechenweg einer Wertung. In der Match-Zeile fehlen die Kennzahlen, sie kommen erst mit dem aufgeklappten Match. */
+function RatingSteps({ rating }) {
+  const { score, parts, weights, typical, scale, steps } = rating;
+  const note = (key) => {
+    if (key === 'participation' && steps.certainty < 1) {
+      return `Abstand zur 5 × ${decimal(steps.certainty, 2)} (wenige Team-Kills)`;
+    }
+    if (key === 'damage' && parts.damage === 5 && steps.checks.some((c) => c.part === 'damage' && c.deviation < -0.02)) {
+      return 'beim Support mindestens 5';
+    }
+    return key === 'frontline' && steps.frontOffset ? `(Mittel − ${decimal(steps.frontOffset, 2)}) ÷ ${decimal(steps.frontSpread, 2)}` : null;
+  };
+  return html`<table class="rating-steps">
+    <thead><tr><th>Teilwert und Kennzahlen</th><th>Wert</th><th>Schnitt</th><th>Erwartet</th><th>Streuung</th><th>Abstand</th><th>Anteil</th><th>Punkte</th></tr></thead>
+    <tbody>
+      <tr class="rating-part"><td colspan="7">Ausgangswert</td><td>${decimal(steps.base, 2)}</td></tr>
+      ${RATING_PARTS.filter(([key]) => weights[key] > 0).map(([key, name]) => html`<tr key=${key} class="rating-part">
+        <td>${name}</td><td>${known(parts[key], decimal)}</td><td colspan="4"></td><td>${weightText(weights, key)}</td><td class=${gainTone(steps.points[key])}>${signedDecimal(steps.points[key])}</td></tr>
+        ${steps.checks.filter((c) => c.part === key).map((c) => html`<tr key=${c.metric} class="rating-check">
+          <td>${CHECK_NAMES[c.metric]}${c.cut ? ' (gekürzt: viele Tode)' : ''}</td><td>${checkValue(c, c.value)}</td><td>${checkValue(c, c.average)}</td><td>${checkValue(c, c.expected)}</td><td>${decimal(c.spread, 2)}</td>
+          <td class=${gainTone(c.deviation)}>${signedDecimal(c.deviation)}</td><td>${c.share ? `${Math.round(c.share * 100)} %` : 'zählt nicht'}</td><td></td></tr>`)}
+        ${steps.checks.length && note(key) ? html`<tr class="rating-check"><td colspan="8">${note(key)}</td></tr>` : null}`)}
+      <tr class="rating-part"><td colspan="7">Spieldauer (üblich ${decimal(typical, 2)} statt 5)</td><td class=${gainTone(steps.length)}>${signedDecimal(steps.length)}</td></tr>
+      <tr class="rating-part"><td colspan="7">Wertung${steps.total < 0 || steps.total > 10 ? ', begrenzt auf 0 bis 10' : ''}</td><td>${decimal(steps.total, 2)} → ${decimal(score)}</td></tr>
+    </tbody></table>
+    <p>Abstand = ln((Wert + ¼ Schnitt) / (Erwartet + ¼ Schnitt)) ÷ Streuung, bei Toden umgekehrt. Teilwert = 5 + 2 × Abstand (nach Anteil gemittelt).<br />Punkte = (Teilwert − 5) × Gewicht × ${decimal(scale, 2)}. Kleine Abweichungen kommen vom Runden.</p>
+    ${steps.checks.length ? null : html`<p>Die einzelnen Kennzahlen stehen im aufgeklappten Match.</p>`}`;
+}
+
+/** Wertung eines Spielers: Zahl in Farbstufe, darunter Platz oder MVP/ACE, am Tooltip der Rechenweg (nicht bei `quiet`). */
+export function Rating({ rating, quiet = false }) {
   if (!rating) {
     return '–';
   }
-  const { score, rank, badge, parts, weights, typical, scale } = rating;
+  if (rating.afk) {
+    return html`<span class="match-badge afk" data-tip="Laut Riot AFK: keine Wertung">AFK</span>`;
+  }
+  const { score, rank, badge } = rating;
   const label = `Wertung ${decimal(score)}, ${badge || `Platz ${rank}`}`;
-  return html`<span class=${`match-rating ${scoreTier(score)}`} data-tip=${advancedTips ? label : undefined} aria-label=${label}>
+  return html`<span class=${`match-rating ${scoreTier(score)}`} data-tip=${quiet ? undefined : label} aria-label=${label}>
     <strong>${decimal(score)}</strong>
     ${badge ? html`<small class=${`match-badge ${badge.toLowerCase()}`}>${badge}</small>` : html`<small class="muted">${rank}.</small>`}
-    <div class="tip-content" hidden>
-      <table><thead><tr><th>Teilwert</th><th>Wert</th><th>Gewicht</th></tr></thead>
-        <tbody>${RATING_PARTS.filter(([key]) => weights[key] > 0).map(([key, name]) => html`<tr key=${key}>
-          <td>${name}</td><td>${known(parts[key], decimal)}</td><td>${weights[key]} %</td></tr>`)}</tbody></table>
-      ${scale && scale !== 1 ? html`<p>Abstand der Summe zu ${decimal(typical, 2)} (üblich für Rolle und Spieldauer) × ${decimal(scale, 2)}, damit jede Rolle gleich
-        streut (darüber etwas mehr)</p>` : null}
-      <p>Eigene Wertung, nur für dieses Spiel</p>
-    </div>
+    <div class="tip-content" hidden><div class="tip-wide"><${RatingSteps} rating=${rating} /></div></div>
   </span>`;
 }
 
@@ -346,7 +423,7 @@ function columnsFor(tab, match, data, advancedTips, laneTimeline) {
   const maxDamage = maxOf((p) => p.damage);
   const rated = Object.keys(match.ratings || {}).length > 0;
   return [
-    ...(rated ? [column('rating', 'Wertung', (p) => html`<${Rating} rating=${match.ratings[p.slot]} advancedTips=${advancedTips} />`, { cls: 'mc-rating' })] : []),
+    ...(rated ? [column('rating', html`<${RatingHelp} match=${match} />`, (p) => html`<${Rating} rating=${ratingOf(match, p)} />`, { cls: 'mc-rating' })] : []),
     column('kda', 'KDA', (p) => html`<strong>${p.kills} / ${p.deaths} / ${p.assists}</strong>
       <small class="muted">${kda(p.kills, p.deaths, p.assists)}${p.kp !== null ? ` · ${percent(p.kp, 0)} KP` : ''}</small>`, { cls: 'mc-kda' }),
     column('damage', 'Schaden', (p) => html`<${BarValue} value=${p.damage} max=${maxDamage}

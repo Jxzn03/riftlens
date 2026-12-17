@@ -2,8 +2,8 @@
 import { html, useCallback, useEffect, useMemo, useState } from '/vendor/htm-preact.js';
 import { api, useViewState } from './core.js';
 import { Select } from './ui.js';
-import { scoreTier } from './summoner-match.js';
-import { playersOf } from './summoner-match-base.js';
+import { AFK, ratingOf, scoreTier } from './summoner-match.js';
+import { decimal, playersOf } from './summoner-match-base.js';
 
 const kdaValue = (m) => (m.kills + m.assists) / Math.max(1, m.deaths);
 const SORTS = [
@@ -51,7 +51,7 @@ const RATINGS_PER_REQUEST = 1000;
 
 /**
  * Gespeicherte Wertungen der Spiele des Profils `result`; `of` liefert die eines Matches (fehlt ohne Teilnehmerwerte, in
- * Arena und bei Remakes). `add` trägt sie nach, wenn erst das Aufklappen die Teilnehmer geladen hat.
+ * Arena, bei Remakes und Abbrüchen). `add` trägt sie nach, wenn erst das Aufklappen die Teilnehmer geladen hat.
  */
 export function useRatings(matches, result) {
   const [ratings, setRatings] = useState({});
@@ -63,7 +63,8 @@ export function useRatings(matches, result) {
         const part = matches.slice(start, start + RATINGS_PER_REQUEST).map((m) => ({ id: m.matchId || m.id, champion: m.championKey }));
         const response = await api.post('/api/summoner/ratings', { ...profile, matches: part });
         if (current) {
-          setRatings((previous) => ({ ...previous, ...response.ratings }));
+          const afk = Object.fromEntries((response.afk || []).map((key) => [key, AFK]));
+          setRatings((previous) => ({ ...previous, ...response.ratings, ...afk }));
         }
       }
     };
@@ -72,7 +73,7 @@ export function useRatings(matches, result) {
   }, [matches, result]);
   const add = useCallback((m, detail) => {
     const player = playersOf(detail).find((p) => p.self && p.championKey === m.championKey);
-    const rating = player && detail.ratings?.[player.slot];
+    const rating = player && ratingOf(detail, player);
     if (rating) {
       setRatings((previous) => (previous[ratingKey(m)] ? previous : { ...previous, [ratingKey(m)]: rating }));
     }
@@ -80,12 +81,20 @@ export function useRatings(matches, result) {
   return useMemo(() => ({ of: (m) => ratings[ratingKey(m)], add }), [ratings, add]);
 }
 
-/** Kachel „Ø Wertung“ über die gespeicherten Spiele der Auswahl. */
+/** Typische Streuung der Wertung desselben Spielers von Spiel zu Spiel, gemessen 16.12.2026 (docs/summoner-wertung.md). */
+const GAME_SPREAD = 1.75;
+
+const AVERAGE_TIP = `Mittel der RiftLens-Wertung je Spiel (0 bis 10), 5 = üblich.
+±: So weit kann der Schnitt bei so vielen Spielen allein durch Zufall abweichen (95 %).
+Spiele ohne gespeicherte Werte, Arena, Remakes, Abbrüche und Spiele, in denen du AFK warst, fehlen.`;
+
+/** Kachel „Ø Wertung“ über die gespeicherten Spiele der Auswahl, ohne Rollenausgleich und mit Zufallsbereich. */
 export function RatingKpi({ matches, ratings }) {
   const rated = matches.filter((m) => !m.remake);
-  const values = rated.map((m) => ratings.of(m)?.score).filter((v) => v !== undefined);
+  const values = rated.map((m) => ratings.of(m)).filter((r) => r && !r.afk).map((r) => Math.max(0, Math.min(10, r.score - r.shift)));
   const average = values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : null;
-  return html`<div class="kpi" title="Mittel der RiftLens-Wertung je Spiel (0 bis 10). Spiele ohne gespeicherte Werte, Arena und Remakes fehlen.">
-    <strong class=${average === null ? '' : `match-average ${scoreTier(average)}`}>${average === null ? '–' : average.toFixed(1).replace('.', ',')}</strong>
+  return html`<div class="kpi" title=${AVERAGE_TIP}>
+    <strong class=${average === null ? '' : `match-average ${scoreTier(average)}`}>${average === null ? '–' : html`${decimal(average)} <small
+      class="muted">±${decimal((1.96 * GAME_SPREAD) / Math.sqrt(values.length))}</small>`}</strong>
     <span>Ø Wertung aus ${values.length} von ${rated.length}</span></div>`;
 }

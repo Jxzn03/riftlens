@@ -26,7 +26,8 @@ class SummonerRatingsTest {
     @Test
     void scoresOnlyTheViewedPlayerFromStoredMatches() throws IOException {
         FileCache cache = new FileCache(home);
-        ObjectNode info = Json.MAPPER.createObjectNode().put("queueId", 420).put("gameDuration", 1800);
+        ObjectNode info = Json.MAPPER.createObjectNode().put("queueId", 420).put("gameDuration", 1800)
+                .put("gameEndTimestamp", 1_700_000_000_000L); // ohne Endzeit wären es Millisekunden
         ArrayNode participants = info.putArray("participants");
         for (int i = 0; i < 10; i++) {
             participants.addObject().put("puuid", "p" + i).put("teamId", i < 5 ? 100 : 200).put("championId", i + 1)
@@ -41,6 +42,28 @@ class SummonerRatingsTest {
 
         assertEquals(1, scores.size());
         assertTrue(scores.path("EUW1_1:3").path("score").asDouble() > 0);
+        assertEquals(7, scores.path("EUW1_1:3").path("steps").path("points").size());
+        assertEquals(0, scores.path("EUW1_1:3").path("steps").path("checks").size(), "Kennzahlen nur im aufgeklappten Match");
+    }
+
+    @Test
+    void afkMatchesAreListedWithoutARating() throws IOException {
+        FileCache cache = new FileCache(home);
+        ObjectNode info = Json.MAPPER.createObjectNode().put("queueId", 420).put("gameDuration", 1800)
+                .put("gameEndTimestamp", 1_700_000_000_000L);
+        ArrayNode participants = info.putArray("participants");
+        for (int i = 0; i < 10; i++) {
+            participants.addObject().put("puuid", "p" + i).put("teamId", i < 5 ? 100 : 200).put("championId", i + 1)
+                    .put("kills", i).put("deaths", 3).put("assists", 4)
+                    .putObject("challenges").put("hadAfkTeammate", i < 5 && i != 2 ? 1 : 0);
+        }
+        cache.writeBytes(FileCache.GLOBAL, MatchParticipants.cacheKey("EUW1_1"), Json.gzip(MatchParticipants.compact(info)));
+        JsonNode request = Json.MAPPER.readTree("{\"matches\":[{\"id\":\"EUW1_1\",\"champion\":3}]}");
+
+        JsonNode answer = Json.MAPPER.valueToTree(SummonerRatings.ratings(cache, request, Set.of("p2"), Set.of()));
+
+        assertEquals(0, answer.path("ratings").size());
+        assertEquals("EUW1_1:3", answer.path("afk").path(0).asText());
     }
 
     @Test

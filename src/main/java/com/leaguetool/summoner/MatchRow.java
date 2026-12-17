@@ -53,7 +53,7 @@ public record MatchRow(String id, int queueId, String mode, boolean remake, int 
     }
 
     /** Matches unter dieser Dauer (Sekunden) gelten als Remake. */
-    private static final int MIN_DURATION_SEC = 300;
+    static final int MIN_DURATION_SEC = 300;
     private static final int PRACTICE_TOOL_QUEUE = 3140;
     /** Nach Riots offizieller Liste (static.developer.riotgames.com/docs/lol/queues.json). */
     private static final Map<Integer, String> QUEUES = Map.ofEntries(

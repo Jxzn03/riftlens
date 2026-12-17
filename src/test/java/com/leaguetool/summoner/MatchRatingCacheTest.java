@@ -19,12 +19,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * Prüft die Wertung an echten gespeicherten Matches: Keine Rolle liegt im Schnitt deutlich neben 5 (jeder Spieler zählt
- * wie bei der Eichung gleich viel, sonst verschieben die vielen eigenen Spiele ihre Rolle), keine bekommt zu oft
+ * Prüft die Wertung an echten gespeicherten Matches: Ohne den Rollenausgleich liegt keine Rolle im Schnitt deutlich neben
+ * 5 (jeder Spieler zählt wie bei der Eichung gleich viel, sonst verschieben die vielen eigenen Spiele ihre Rolle), keine
+ * bekommt zu oft
  * Platz 1, und keine ist in Siegen oder Niederlagen deutlich zu oft oder zu selten die beste im Team (MVP/ACE).
  * Auch ARAM, URF und jede Rolle in Swiftplay liegen im Schnitt bei 5. Läuft nur auf Wunsch, mit dem Nutzer-Home als
  * Systemeigenschaft:
  * {@code .\mvnw.cmd test "-Dtest=MatchRatingCacheTest" "-DargLine=-Dwertung.home=C:\Users\<Name>\.leaguetool"}.
+ * Die Sonderregel für ein Konto verzerrt die Eichung: Spiele mit ihm fehlen im Rollenvergleich, in den anderen Modi nur
+ * seine eigenen Wertungen.
  * Druckt dazu je Rolle Schnitt, Streuung und den tatsächlichen Anteil jedes Teilwerts an der Streuung.
  */
 @EnabledIfSystemProperty(named = "wertung.home", matches = ".+")
@@ -54,15 +57,17 @@ class MatchRatingCacheTest {
                     continue;
                 }
                 List<MatchParticipants.Player> players = view.teams().stream().flatMap(t -> t.players().stream()).toList();
-                if (players.stream().anyMatch(p -> !ROLES.contains(p.position()))) {
+                if (players.stream().anyMatch(p -> !ROLES.contains(p.position()) || MatchRating.isFavorite(p))) {
                     continue;
                 }
                 games++;
                 for (MatchParticipants.Player p : players) {
                     MatchRating.Rating r = ratings.get(p.slot());
                     boolean win = view.teams().stream().filter(t -> t.players().contains(p)).findFirst().orElseThrow().win();
-                    double sum = r.weights().entrySet().stream()
-                            .mapToDouble(e -> e.getValue() * r.parts().get(e.getKey())).sum() / 100;
+                    // Mid und ADC: „frontline“ ist ein Bonus und zählt nur über 5.
+                    boolean bonus = r.weights().values().stream().mapToInt(Integer::intValue).sum() > 100;
+                    double sum = r.weights().entrySet().stream().mapToDouble(e -> e.getValue() * (bonus && "frontline".equals(e.getKey())
+                            ? Math.max(0, r.parts().get(e.getKey()) - 5) : r.parts().get(e.getKey()))).sum() / 100;
                     rows.get(ROLES.indexOf(p.position()))
                             .add(new Row(stored.path("players").path(p.slot()).path("puuid").asText(), r, sum, win));
                     if (r.rank() == 1) {
@@ -83,10 +88,12 @@ class MatchRatingCacheTest {
             double ace = best(list, false);
             System.out.printf("%-8s je Spieler %.2f  je Spiel %.2f +- %.2f  Sieg %.2f Niederlage %.2f  MVP %.2f ACE %.2f  Platz 1: %2d  %s%n",
                     ROLES.get(role), fair, mean, spread, mean(list, true), mean(list, false), mvp, ace, first[role], shares(list));
-            assertTrue(fair >= 4.7 && fair <= 5.3, ROLES.get(role) + " liegt im Schnitt bei " + fair);
+            double unshifted = fair - list.get(0).rating().shift();
+            assertTrue(unshifted >= 4.7 && unshifted <= 5.3, ROLES.get(role) + " liegt im Schnitt bei " + fair);
             assertTrue(first[role] <= 0.35 * games, ROLES.get(role) + " ist in " + first[role] + " von " + games + " Spielen Platz 1");
-            assertTrue(mvp >= 0.13 && mvp <= 0.3, ROLES.get(role) + " ist in " + mvp + " der Siege MVP");
-            assertTrue(ace >= 0.13 && ace <= 0.3, ROLES.get(role) + " ist in " + ace + " der Niederlagen ACE");
+            // Weiter gefasst: Der Rollenausgleich macht den Jungler gewollt öfter, Toplaner und Support seltener zum Besten.
+            assertTrue(mvp >= 0.1 && mvp <= 0.35, ROLES.get(role) + " ist in " + mvp + " der Siege MVP");
+            assertTrue(ace >= 0.1 && ace <= 0.35, ROLES.get(role) + " ist in " + ace + " der Niederlagen ACE");
         }
     }
 
@@ -107,7 +114,7 @@ class MatchRatingCacheTest {
                 if (view.durationSec() < 600) {
                     continue;
                 }
-                view.teams().stream().flatMap(t -> t.players().stream()).filter(p -> view.ratings().containsKey(p.slot()))
+                view.teams().stream().flatMap(t -> t.players().stream()).filter(p -> view.ratings().containsKey(p.slot()) && !MatchRating.isFavorite(p))
                         .forEach(p -> scores.computeIfAbsent("SWIFTPLAY".equals(mode) ? mode + " " + p.position() : mode,
                                 k -> new ArrayList<>()).add(view.ratings().get(p.slot()).score()));
             }

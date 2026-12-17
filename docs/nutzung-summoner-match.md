@@ -4,10 +4,15 @@ Teil der Nutzer-Doku zum Summoner-Tab ([`nutzung-summoner.md`](nutzung-summoner.
 mit der Übersicht; der gewählte Reiter gilt nur für dieses Match und beide Teams. Nach einem Wechsel in einen anderen
 Tab sind die Matches samt Reiter noch offen, und die Seite steht an derselben Stelle. Fehlende Werte stehen als „–“.
 
-- **Übersicht:** dazu die eigene **Wertung** von 0 bis 10 mit Platz bzw. MVP/ACE; mit „Show Advanced Tooltips“ zeigt ein
-  Tooltip Teilwerte und Gewichte. 5 heißt „für Rolle und Spieldauer üblich“; jede Rolle streut gleich stark, damit
-  Platz 1, MVP und ACE keine Rolle bevorzugen. KDA und Tode zählen am meisten. Sie gilt für dieses Spiel (keine in Arena
-  und Remakes) und steht auch in der Match-Zeile.
+- **Übersicht:** dazu die eigene **Wertung** von 0 bis 10 mit Platz bzw. MVP/ACE; der Tooltip an der Überschrift
+  „Wertung“ zeigt, was je Rolle wie viel zählt, der Tooltip an jeder Wertung der Teilnehmer den Rechenweg mit den Zahlen
+  des Spiels (in der Match-Zeile nur mit „Show Advanced Tooltips“). Wer laut Riot AFK war, bekommt „AFK“ statt einer
+  Wertung (nur bei neu geladenen Spielen). Üblich sind 5 bei Mid und ADC, 5,3 im Jungle, 4,5 bei Top und 4,8 beim Support (nach
+  dem Rollenausgleich); die Spieldauer ist eingerechnet, jede Rolle streut gleich stark. KDA und Tode zählen am meisten; beim
+  Support wiegen Tode weniger, und wenig Schaden ist dort kein Nachteil. Bei Mid und ADC bringen CC, Heilung und Tanken
+  einen kleinen Bonus, fehlen sie, kostet das nichts. Im Rechenweg ist Plus grün und Minus rot.
+  Die Beteiligung zählt weniger, wenn das Team kaum Kills hatte. Die Wertung gilt für dieses Spiel (keine in Arena,
+  Remakes und abgebrochenen Spielen unter 10 Minuten, im ARAM und in URF unter 5) und steht auch in der Match-Zeile.
 - **Build:** Items nach Kaufzeit (Verkäufe mit ✕), Skill-Reihenfolge und volle Runenseite je Champion.
 - **Team-Analyse:** Ringe und Balken je Spieler für Kills, Gold, Schaden, Wards, erlittenen Schaden und CS (nicht in der
   Arena).

@@ -51,7 +51,8 @@ Champions; im 2 gegen 2 stehen die Tipps für ADC und Support einzeln da. Sobald
 die App die Tipps aller Lanes im Voraus (nicht bei geladenen Drafts); sie bleiben 7 Tage gespeichert, ältere erscheinen sofort und werden im Hintergrund erneuert. Abschalten: **Optionen** → „Lane-Einschätzung von OP.GG laden“. Widerspricht OP.GG dem eigenen Modell, steht
 „Quellen uneins“ unter „Das Wichtigste“: Solche Lanes waren in der Prüfung ein Münzwurf. In der Zeile steht dann „Offen“ statt
 „Leicht vorne“ oder „Leicht hinten“ (auch statt „Klar …“), und „Für dein Spiel“ rät zu einer vorsichtigeren Spielweise. Prozentwerte und Diagramme
-bleiben gleich. Bei zugeklappten Lanes gilt das erst, wenn die Einschätzung geladen ist. Das 2 gegen 2 der Botlane bleibt davon unberührt.
+bleiben gleich. Bei zugeklappten Lanes gilt das erst, wenn die Einschätzung geladen ist. Das 2 gegen 2 der Botlane bleibt davon unberührt. Nennt die Gesamteinschätzung eine solche Lane als stärkste oder schwächste,
+steht auch dort „Offen“ davor.
 
 **Genauigkeit:** Das Modell ist an 70.022 Matches (davon 68.187 fremde Ranked-Matches ab Emerald aus EUW, NA, Korea und Vietnam) geeicht und an europäischen geprüft. Wo es jemanden klar vorne sieht, lag dieser in 65 bis 72 % der geprüften
 Spiele wirklich vorne. Ein einzelnes Spiel schwankt aber um rund 1.500 Gold, deshalb sind die meisten Lanes nur leicht verschoben. Auf der

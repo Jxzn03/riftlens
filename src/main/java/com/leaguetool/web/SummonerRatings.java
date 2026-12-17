@@ -7,7 +7,9 @@ import com.leaguetool.summoner.MatchRating;
 import com.leaguetool.summoner.RiotIdIndex;
 import com.leaguetool.util.Json;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -16,7 +18,8 @@ import java.util.Set;
  * {@code POST summoner/ratings}: RiftLens-Wertung des angezeigten Spielers je Match, für die Match-Zeile
  * und die Kachel „Ø Wertung“. Liest nur gespeicherte Teilnehmer-Dateien, ruft nie Riot ab.
  * Anfrage: {@code {"riotId":"Name#EUW","platform":"euw1","matches":[{"id":"EUW1_1","champion":103}]}}, für alle eigenen
- * Konten {@code "combined":true} statt der Riot-ID. Antwort: {@code {"ratings":{"EUW1_1:103":{"score":6.4,"rank":3,…}}}}.
+ * Konten {@code "combined":true} statt der Riot-ID. Antwort: {@code {"ratings":{"EUW1_1:103":{"score":6.4,"rank":3,…}},"afk":["EUW1_2:103"]}};
+ * {@code afk}: Spiele, in denen der Spieler laut Riot AFK war und deshalb keine Wertung hat.
  */
 final class SummonerRatings {
 
@@ -48,6 +51,7 @@ final class SummonerRatings {
             throw new ApiException(400, "Ungültige Match-Liste");
         }
         Map<String, MatchRating.Rating> ratings = new LinkedHashMap<>();
+        List<String> afk = new ArrayList<>();
         for (JsonNode match : matches) {
             String id = match.path("id").asText("");
             int champion = match.path("champion").asInt();
@@ -59,10 +63,16 @@ final class SummonerRatings {
                 view.teams().stream().flatMap(t -> t.players().stream())
                         .filter(p -> p.self() && p.championKey() == champion)
                         .findFirst()
-                        .map(p -> view.ratings().get(p.slot()))
-                        .ifPresent(rating -> ratings.put(id + ":" + champion, rating));
+                        .ifPresent(p -> {
+                            MatchRating.Rating rating = view.ratings().get(p.slot());
+                            if (rating != null) {
+                                ratings.put(id + ":" + champion, rating.withoutChecks());
+                            } else if (p.afk() && !view.ratings().isEmpty()) {
+                                afk.add(id + ":" + champion);
+                            }
+                        });
             });
         }
-        return Json.obj("ratings", Json.MAPPER.valueToTree(ratings));
+        return Json.obj("ratings", Json.MAPPER.valueToTree(ratings), "afk", Json.MAPPER.valueToTree(afk));
     }
 }

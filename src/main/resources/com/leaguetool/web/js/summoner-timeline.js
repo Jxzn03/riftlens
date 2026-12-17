@@ -74,7 +74,7 @@ function PlayerCurves({ kind, match, data, timeline, selected, onToggle, average
   return html`<${ChampionTiles} match=${match} data=${data} selected=${selected} onToggle=${onToggle} color=${(p) => seriesColor(p.slot)}
       value=${kind === 'score' ? finalScore : undefined} label="Champions im Diagramm" />
     ${averages ? html`<${Switch} checked=${average} onChange=${onAverage}>Team-Schnitt anzeigen<//>` : null}
-    ${series.length === 0 ? html`<p class="muted match-unavailable">Wähle oben einen Champion.</p>` : html`<${LineChart} label=${AXIS_TITLES[kind]}
+    ${series.length === 0 ? html`<p class="muted match-unavailable">${selected.length ? 'Keine Wertung: laut Riot AFK.' : 'Wähle oben einen Champion.'}</p>` : html`<${LineChart} label=${AXIS_TITLES[kind]}
       times=${timeline.times} series=${series} format=${format} axis=${kind === 'score' ? String : shortNumber} data=${data}
       domain=${kind === 'score' ? [0, 10] : null} />`}`;
 }

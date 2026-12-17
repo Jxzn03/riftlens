@@ -1,10 +1,11 @@
 // Draft-Tab: Winrate-Anzeige und Draft-Analyse (Urteil, Lane-Verlauf, Matchups, Synergien, Team-Profil).
 import { html, useState } from '/vendor/htm-preact.js';
-import { percent, roleLabel, sortRows, useAdvancedTips, useStore, useViewState, store } from './core.js';
+import { percent, roleLabel, sortRows, useAdvancedTips, useStore, useViewState, store, useCached } from './core.js';
 import { DELTA_TITLE, GamesCell, SHORT_DELTA, count, deltaTip, impact, impactText, ratingParts, roleOrder, signed, toneOf, MIN_PICKS_FOR_PROFILE, TEAM_SIZE } from './draft-base.js';
 import { Button, Card, Empty, Icon, Img, Segmented, SortColumnTh, Tag } from './ui.js';
 import { LaneView } from './draft-lanes.js';
 import { laneExtremes } from './lane-math.js';
+import { guideUrl, opggConflict } from './lane-sources.js';
 
 function verdict(winRate) {
   if (winRate >= 0.58) {
@@ -62,6 +63,22 @@ const LANE_TIP = 'Wer bis Minute 14 mit Gold und XP vorne liegt. Das sagt noch n
 const MATCHUP_TIP = 'Einfluss dieser Paarung auf den Sieg im ganzen Spiel, über die übliche Stärke beider Champions hinaus. Verglichen werden alle Paarungen, nicht nur die Lanes.';
 const SYNERGY_TIP = 'Wie viel besser oder schlechter die beiden zusammen gewinnen, als ihre Einzelstärke erwarten lässt. Grün hilft deinem Team, Rot schadet ihm.';
 
+/** Eine Zeile der Gesamteinschätzung. */
+function KeyFact({ fact, tip }) {
+  return html`<div class="draft-key-fact" data-tip=${tip}><span class="muted small">${fact.label}</span>
+    <span class="draft-key-line">${fact.text}<span class="draft-key-colon">:</span><strong class=${fact.tone}>${fact.value}</strong></span></div>`;
+}
+
+/** Stärkste oder schwächste Lane. Widerspricht OP.GG, steht sie wie in ihrer Lane-Zeile als offen da. */
+function LaneFact({ fact, scale, data, advancedTips }) {
+  const { entry } = fact;
+  const lane = entry.lanes.length === 1 ? entry.lanes[0] : null; // Das 2 gegen 2 der Botlane hat keine Einschätzung.
+  const guide = useCached(lane ? guideUrl(lane) : null);
+  const conflict = lane ? opggConflict(guide, entry.value, scale, lane, data) : null;
+  const shown = conflict ? { ...fact, value: `Offen, ${fact.value}`, tone: '' } : fact;
+  return html`<${KeyFact} fact=${shown} tip=${conflict?.text ?? (advancedTips ? fact.tip : undefined)} />`;
+}
+
 /**
  * Was den Draft entscheidet: stärkste und schwächste Lane, hilfreichstes und schädlichstes Matchup, auffälligste Synergie und
  * wer wann vorne liegt. Urteil, Winrate und Bausteine stehen immer oben zwischen den Teams und hier nicht noch einmal.
@@ -79,7 +96,7 @@ function Assessment({ result, data }) {
   const leads = trend ? lengthPhases(trend, lengthStarts(profiles, trend.length)).filter((phase) => phase.side !== 'even') : [];
 
   const champions = (list) => list.map((c, i) => html`${i ? html`<span class="muted">+</span>` : null}<${ChampionCell} key=${c} data=${data} champion=${c} size=${20} />`);
-  const lane = (label, entry) => entry && { label, tip: LANE_TIP, value: `vorne in ${percent(entry.chance, 0)}`, tone: entry.value > 0 ? 'good' : 'bad',
+  const lane = (label, entry) => entry && { label, entry, tip: LANE_TIP, value: `vorne in ${percent(entry.chance, 0)}`, tone: entry.value > 0 ? 'good' : 'bad',
     text: html`<span>${entry.title}:</span>${champions(entry.lanes.map((l) => l.ally))}<span class="muted">gegen</span>${champions(entry.lanes.map((l) => l.enemy))}` };
   const rated = (label, tip, rating, text) => ({ label, tip, value: `${impactText(rating)} Punkte`, tone: toneOf(impact(rating)), text });
   const matchup = (label, row) => row && rated(label, MATCHUP_TIP, row.rating,
@@ -95,8 +112,9 @@ function Assessment({ result, data }) {
   ].filter(Boolean);
   return html`<${Card} cls="draft-assessment">
     ${facts.length || leads.length ? html`<div class="draft-key-facts">
-      ${facts.map((f) => html`<div key=${f.label} class="draft-key-fact" data-tip=${advancedTips ? f.tip : undefined}><span class="muted small">${f.label}</span>
-        <span class="draft-key-line">${f.text}<span class="draft-key-colon">:</span><strong class=${f.tone}>${f.value}</strong></span></div>`)}
+      ${facts.map((f) => (f.entry
+        ? html`<${LaneFact} key=${f.label} fact=${f} scale=${result.lanes.scale} data=${data} advancedTips=${advancedTips} />`
+        : html`<${KeyFact} key=${f.label} fact=${f} tip=${advancedTips ? f.tip : undefined} />`))}
       ${leads.length ? html`<div class="draft-key-fact"><span class="muted small">Spieldauer</span><span class="draft-key-line">
         ${leads.map((phase, i) => html`<span key=${i} class=${`draft-key-phase ${phase.side}`}>${minuteRange(phase).replace(/^./, (c) => c.toUpperCase())}: <strong>${phase.side === 'ally' ? 'Dein Team' : 'Gegner'}</strong></span>`)}</span></div>` : null}
     </div>` : html`<p class="muted small">Bisher sticht nichts heraus.</p>`}

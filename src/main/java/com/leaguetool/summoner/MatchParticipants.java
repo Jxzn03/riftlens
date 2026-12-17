@@ -56,6 +56,7 @@ public final class MatchParticipants {
             Map.entry("largestMultiKill", "largestMultiKill"));
     /** Erweiterte Werte aus {@code challenges} (fehlt in manchen Modi). */
     private static final Map<String, String> ADV_CHALLENGES = Map.of(
+            "afkMate", "hadAfkTeammate",
             "damageShare", "teamDamagePercentage",
             "maxCsAdvantage", "maxCsAdvantageOnLaneOpponent",
             "plates", "turretPlatesTaken",
@@ -101,11 +102,13 @@ public final class MatchParticipants {
      * Ein Spieler in der Anzeige, ohne PUUID; {@code slot} ist sein Platz in der gespeicherten Liste.
      *
      * @param adv erweiterte Werte, {@code null} bei einer Datei der Version 1
+     * @param afk Riot meldet bei genau seinen vier Mitspielern einen AFK-Mitspieler; ältere Dateien kennen das nicht
      */
     public record Player(int slot, boolean bot, String name, String tag, int championKey, String championName, int level,
                          String position, int kills, int deaths, int assists, Double kp, int cs, int gold, int damage,
                          int taken, int vision, int wardsPlaced, int wardsKilled, int controlWards, List<Integer> items,
-                         List<Integer> spells, List<Integer> runes, boolean self, boolean own, Advanced adv) {
+                         List<Integer> spells, List<Integer> runes, boolean self, boolean own, Advanced adv,
+                         boolean afk) {
     }
 
     /**
@@ -369,7 +372,7 @@ public final class MatchParticipants {
                     p.path("taken").asInt(), p.path("vision").asInt(),
                     p.path("wardsPlaced").asInt(), p.path("wardsKilled").asInt(), p.path("controlWards").asInt(),
                     items, spells, runes, !bot && viewed.contains(puuid), !bot && own.contains(puuid),
-                    detailed ? advanced(p, teamDamage.get(group)) : null));
+                    detailed ? advanced(p, teamDamage.get(group)) : null, !arena && slot == afk(players, group)));
             placement.putIfAbsent(group, p.path("placement").asInt(0));
             wins.putIfAbsent(group, p.path("win").asBoolean());
         }
@@ -398,6 +401,27 @@ public final class MatchParticipants {
         return new View(matchId, MatchRow.modeLabel(queue, stored.path("gameMode").asText("")), duration, arena,
                 detailed, remake, teams,
                 MatchRating.rate(arena, detailed, remake, stored.path("gameMode").asText(""), duration, teams));
+    }
+
+    /**
+     * Platz des AFK-Spielers im Team oder -1. Riot sagt nur „hatte einen AFK-Mitspieler“: Melden das vier von fünf, ist es
+     * der fünfte. Bei zwei AFK-Spielern melden es alle, dann bleibt offen, wer es war.
+     */
+    private static int afk(JsonNode players, int team) {
+        int size = 0;
+        int reports = 0;
+        int silent = -1;
+        for (int slot = 0; slot < players.size(); slot++) {
+            if (group(players.get(slot), false) == team) {
+                size++;
+                if (players.get(slot).path("adv").path("afkMate").asInt() > 0) {
+                    reports++;
+                } else {
+                    silent = slot;
+                }
+            }
+        }
+        return size == 5 && reports == 4 ? silent : -1;
     }
 
     /** Gruppe eines Spielers: Team, in der Arena das Duo. */

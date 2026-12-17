@@ -42,7 +42,8 @@ Angeboten werden nur Stufen unter der vorhandenen Spielzahl, Remakes zählen nic
 Abfragen erhalten; abgerufen und gespeichert werden weiter alle Matches, die Karte „Spielmodi“ zählt alle.
 In der Übersicht steht daneben der Filter **Champion**: Er grenzt die Kacheln oben und „Letzte Matches“ auf einen Champion
 ein, die übrigen Karten bleiben bei der ganzen Auswahl. Die Kachel **Ø Wertung** ist das Mittel der Wertungen dieser
-Spiele und nennt, für wie viele eine vorliegt. Sie beschreibt nur die gezeigten Spiele und ist kein Rang.
+Spiele und nennt, für wie viele eine vorliegt. Der Rollenausgleich ist herausgerechnet, 5 ist also in jeder Rolle üblich.
+„±“ zeigt, wie weit der Schnitt bei so wenigen Spielen allein durch Zufall abweichen kann. Sie beschreibt nur die gezeigten Spiele und ist kein Rang.
 
 - **Übersicht:** Ränge, meistgespielte Champions mit Anteil an den Spielen, Winrate, KDA und CS/Min, häufige Mitspieler, Spielmodi, Rollen, die
   sieben höchsten Mastery Points (aufklappen: erst 20 weitere, dann alle) und der Match-Verlauf (zuerst 50 Spiele, „weitere anzeigen“ und „Alle anzeigen“ laden den

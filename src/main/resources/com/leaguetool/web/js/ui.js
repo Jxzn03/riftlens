@@ -315,7 +315,8 @@ export function installTooltips() {
     const left = Math.min(Math.max(8, rect.left + rect.width / 2 - box.width / 2), innerWidth - box.width - 8);
     const above = rect.top - box.height - 8;
     tip.style.left = `${left}px`;
-    tip.style.top = `${above > 8 ? above : rect.bottom + 8}px`;
+    // Passt ein hoher Tooltip weder darüber noch darunter, bleibt er ganz im Fenster und verdeckt das Ziel.
+    tip.style.top = `${above > 8 ? above : Math.max(8, Math.min(rect.bottom + 8, innerHeight - box.height - 8))}px`;
   };
   const hide = () => {
     current = null;
