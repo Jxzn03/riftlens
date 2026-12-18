@@ -1,6 +1,5 @@
 package com.leaguetool.draft;
 
-import com.leaguetool.draft.DraftArchive.Draft;
 import com.leaguetool.draft.RolePredictor.Slot;
 import com.leaguetool.model.Role;
 
@@ -252,7 +251,7 @@ public record FearlessSeries(String id, String label, Format format, int maxGame
      */
     public FearlessSeries withGameRoles(int number, List<Slot> ally, List<Slot> enemy) {
         Game game = game(number);
-        Draft draft = DraftArchive.withRoles(game.draft(), ally, enemy);
+        Draft draft = game.draft().withRoles(ally, enemy);
         Map<Integer, Role> shown = new LinkedHashMap<>(game.shownRoles());
         Stream.concat(draft.ally().stream(), draft.enemy().stream())
                 .filter(slot -> slot.forcedRole() != null).forEach(slot -> shown.remove(slot.champion()));

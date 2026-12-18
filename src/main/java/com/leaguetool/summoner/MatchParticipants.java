@@ -103,12 +103,13 @@ public final class MatchParticipants {
      *
      * @param adv erweiterte Werte, {@code null} bei einer Datei der Version 1
      * @param afk Riot meldet bei genau seinen vier Mitspielern einen AFK-Mitspieler; ältere Dateien kennen das nicht
+     * @param gold15 Gold nach 15 Minuten aus der Timeline (für die Wertung), {@code null}, solange nicht geladen
      */
     public record Player(int slot, boolean bot, String name, String tag, int championKey, String championName, int level,
                          String position, int kills, int deaths, int assists, Double kp, int cs, int gold, int damage,
                          int taken, int vision, int wardsPlaced, int wardsKilled, int controlWards, List<Integer> items,
                          List<Integer> spells, List<Integer> runes, boolean self, boolean own, Advanced adv,
-                         boolean afk) {
+                         boolean afk, Integer gold15) {
     }
 
     /**
@@ -129,6 +130,8 @@ public final class MatchParticipants {
     public record View(String id, String mode, long durationSec, boolean arena, boolean detailed, boolean remake,
                        List<Team> teams, Map<Integer, MatchRating.Rating> ratings) {
     }
+
+    private static final int GOLD_SECONDS = 15 * 60;
 
     private MatchParticipants() {
     }
@@ -299,6 +302,27 @@ public final class MatchParticipants {
         }
     }
 
+    /**
+     * Ergänzt das Gold nach 15 Minuten aus der Timeline und speichert es bei den Teilnehmern: Die Timeline selbst fällt
+     * früher aus dem Cache, die Wertung soll dann nicht zurückspringen. Passt die Timeline nicht, bleibt alles, wie es ist.
+     */
+    static JsonNode withGold15(FileCache cache, String matchId, JsonNode stored, MatchTimeline.View timeline) {
+        Map<Integer, Integer> gold = MatchTimeline.goldAt(timeline, GOLD_SECONDS);
+        JsonNode copy = stored.deepCopy();
+        for (int slot = 0; slot < copy.path("players").size(); slot++) {
+            if (!gold.containsKey(slot)) {
+                return stored;
+            }
+            ((ObjectNode) copy.path("players").get(slot)).put("gold15", gold.get(slot));
+        }
+        try {
+            cache.writeBytes(FileCache.GLOBAL, cacheKey(matchId), Json.gzip(copy));
+        } catch (IOException e) {
+            LOG.log(System.Logger.Level.WARNING, "Gold nach 15 Minuten von " + matchId + " nicht gespeichert: " + e.getMessage());
+        }
+        return copy;
+    }
+
     static boolean contains(FileCache cache, String matchId) {
         return cache.contains(FileCache.GLOBAL, cacheKey(matchId));
     }
@@ -372,7 +396,8 @@ public final class MatchParticipants {
                     p.path("taken").asInt(), p.path("vision").asInt(),
                     p.path("wardsPlaced").asInt(), p.path("wardsKilled").asInt(), p.path("controlWards").asInt(),
                     items, spells, runes, !bot && viewed.contains(puuid), !bot && own.contains(puuid),
-                    detailed ? advanced(p, teamDamage.get(group)) : null, !arena && slot == afk(players, group)));
+                    detailed ? advanced(p, teamDamage.get(group)) : null, !arena && slot == afk(players, group),
+                    p.path("gold15").isNumber() ? Integer.valueOf(p.path("gold15").asInt()) : null));
             placement.putIfAbsent(group, p.path("placement").asInt(0));
             wins.putIfAbsent(group, p.path("win").asBoolean());
         }

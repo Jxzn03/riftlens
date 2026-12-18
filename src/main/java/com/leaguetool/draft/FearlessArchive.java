@@ -1,6 +1,5 @@
 package com.leaguetool.draft;
 
-import com.leaguetool.draft.DraftArchive.Draft;
 import com.leaguetool.draft.FearlessSeries.Game;
 import com.leaguetool.draft.FearlessSeries.Result;
 import com.leaguetool.draft.RolePredictor.Slot;
@@ -12,8 +11,9 @@ import java.util.Map;
 
 /**
  * Hält Fearless-Serien und Draft-Archiv zusammen: Jedes Spiel einer Serie steht auch im Archiv, und Änderungen, Löschen
- * und Wiederherstellen gehen auf die andere Seite mit. Was nur eine Seite betrifft, läuft direkt über {@link #series()}
- * bzw. das Archiv.
+ * und Wiederherstellen gehen auf die andere Seite mit. Was nur eine Seite betrifft, läuft über
+ * {@link #series()} bzw. {@link #drafts()}. Einziger Zugang zu beiden Dateien: So bleibt ihr Speicherstand aktuell, und
+ * Spiele aus älteren Serien-Dateien stehen vor jedem Zugriff im Archiv.
  */
 public final class FearlessArchive {
 
@@ -35,21 +35,26 @@ public final class FearlessArchive {
     private final FearlessStore series;
     private final DraftArchive drafts;
 
-    /** @param drafts dieselbe Instanz, mit der auch sonst am Archiv gearbeitet wird, sonst veraltet ihr Speicherstand */
     public FearlessArchive(FearlessStore series, DraftArchive drafts) {
         this.series = series;
         this.drafts = drafts;
     }
 
-    public FearlessStore series() {
+    public FearlessStore series() throws IOException {
+        backfill();
         return series;
+    }
+
+    public DraftArchive drafts() throws IOException {
+        backfill();
+        return drafts;
     }
 
     /**
      * Einmal je Datei aus Version 1: Spiele laufender und beendeter Serien, die (früher absichtlich) nicht ins Draft-Archiv
      * kamen, dort anlegen; vorhandene gleiche Drafts (auch im Papierkorb) bleiben, wie sie sind.
      */
-    public void backfill() throws IOException {
+    private synchronized void backfill() throws IOException {
         for (Game game : series.takeArchiveBackfill()) {
             recreate(game);
         }
@@ -58,8 +63,17 @@ public final class FearlessArchive {
     /** Wie {@link FearlessStore#addGame}; das Spiel kommt auch ins Archiv, außer ein gleicher Draft ist schon da. */
     public Added addGame(Draft board, Result result, String patch, Map<Integer, Role> shownRoles, int limit) throws IOException {
         // Das Frontend schickt die Picks schon in Rollen-Reihenfolge; ganz fest belegte Teams ordnet RoleOrder nach.
-        FearlessSeries updated = series.addGame(RoleOrder.sort(board, shownRoles), result, patch, shownRoles, limit);
+        FearlessSeries updated = series().addGame(RoleOrder.sort(board, shownRoles), result, patch, shownRoles, limit);
         return new Added(updated, recreate(updated.games().get(updated.games().size() - 1)));
+    }
+
+    /**
+     * Trägt einen Draft aus dem Archiv als letztes Spiel nach, siehe {@link FearlessStore#addGameTo}; er steht schon dort.
+     *
+     * @return {@code null}, wenn es die Serie nicht gibt
+     */
+    public FearlessSeries addDraft(String id, DraftArchive.Entry entry) throws IOException {
+        return series().addGameTo(id, RoleOrder.sort(entry.draft(), entry.shownRoles()), entry.patch(), entry.shownRoles(), entry.savedAt());
     }
 
     /**
@@ -68,7 +82,7 @@ public final class FearlessArchive {
      * @return {@code null}, wenn es die Serie nicht gibt
      */
     public Synced removeGame(String id, int number) throws IOException {
-        Game removed = series.removeGame(id, number);
+        Game removed = series().removeGame(id, number);
         return removed == null ? null : new Synced(0, recreate(removed));
     }
 
@@ -78,12 +92,12 @@ public final class FearlessArchive {
      * @return {@code null}, wenn es die Serie nicht gibt
      */
     public Synced replaceGameDraft(String id, int number, Draft board, Map<Integer, Role> shownRoles) throws IOException {
-        Game before = series.replaceGameDraft(id, number, RoleOrder.sort(board, shownRoles), shownRoles);
+        Game before = series().replaceGameDraft(id, number, RoleOrder.sort(board, shownRoles), shownRoles);
         if (before == null) {
             return null;
         }
-        Game after = series.series(id).orElseThrow().game(number);
-        int updated = drafts.replaceMatching(before.draft(), after.draft(), after.shownRoles());
+        Game after = series().series(id).orElseThrow().game(number);
+        int updated = drafts().replaceMatching(before.draft(), after.draft(), after.shownRoles());
         return new Synced(updated, recreate(after));
     }
 
@@ -93,11 +107,11 @@ public final class FearlessArchive {
      * @return {@code null}, wenn es die Serie nicht gibt
      */
     public Synced updateGameRoles(String id, int number, List<Slot> ally, List<Slot> enemy) throws IOException {
-        Game game = series.updateGameRoles(id, number, ally, enemy);
+        Game game = series().updateGameRoles(id, number, ally, enemy);
         if (game == null) {
             return null;
         }
-        int updated = drafts.updateRolesMatching(game.draft(), game.shownRoles());
+        int updated = drafts().updateRolesMatching(game.draft(), game.shownRoles());
         return new Synced(updated, recreate(game));
     }
 
@@ -108,8 +122,8 @@ public final class FearlessArchive {
      */
     public RoleUpdate updateDraftRoles(String id, List<Slot> ally, List<Slot> enemy, Map<Integer, Role> shownRoles)
             throws IOException {
-        DraftArchive.Entry entry = drafts.updateRoles(id, ally, enemy, shownRoles);
-        return entry == null ? null : new RoleUpdate(entry, series.updateRolesMatching(entry.draft()));
+        DraftArchive.Entry entry = drafts().updateRoles(id, ally, enemy, shownRoles);
+        return entry == null ? null : new RoleUpdate(entry, series().updateRolesMatching(entry.draft()));
     }
 
     /**
@@ -118,11 +132,11 @@ public final class FearlessArchive {
      * @return Anzahl der verschobenen Drafts oder {@code null}, wenn es die Serie nicht gibt
      */
     public Integer delete(String id, int limit) throws IOException {
-        FearlessSeries deleted = series.series(id).orElse(null);
-        if (deleted == null || !series.delete(id, limit)) {
+        FearlessSeries deleted = series().series(id).orElse(null);
+        if (deleted == null || !series().delete(id, limit)) {
             return null;
         }
-        return drafts.deleteMatching(gameDrafts(deleted));
+        return drafts().deleteMatching(gameDrafts(deleted));
     }
 
     /**
@@ -131,12 +145,12 @@ public final class FearlessArchive {
      * @return Anzahl der zurückgeholten Drafts oder {@code null}, wenn die Serie nicht im Papierkorb liegt
      */
     public Integer restore(String id) throws IOException {
-        FearlessSeries restored = series.trash().stream().map(Trash.Item::value)
+        FearlessSeries restored = series().trash().stream().map(Trash.Item::value)
                 .filter(s -> s.id().equals(id)).findFirst().orElse(null);
-        if (restored == null || !series.restore(id)) {
+        if (restored == null || !series().restore(id)) {
             return null;
         }
-        return drafts.restoreMatching(gameDrafts(restored));
+        return drafts().restoreMatching(gameDrafts(restored));
     }
 
     /** Legt den Draft des Spiels im Archiv an, falls dort kein gleicher liegt (auch nicht im Papierkorb). */

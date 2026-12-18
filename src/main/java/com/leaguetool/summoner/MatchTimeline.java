@@ -340,6 +340,26 @@ public final class MatchTimeline {
         }
     }
 
+    /**
+     * Gold je Platz am Messpunkt, der {@code seconds} am nächsten liegt; endet das Spiel vorher, ist das der letzte Stand.
+     * Riot misst je Minute mit etwas Verzug und zusätzlich beim Spielende, das kurz nach einem Messpunkt liegen kann.
+     */
+    static Map<Integer, Integer> goldAt(View view, int seconds) {
+        int at = 0;
+        for (int i = 1; i < view.times().size(); i++) {
+            if (Math.abs(view.times().get(i) - seconds) < Math.abs(view.times().get(at) - seconds)) {
+                at = i;
+            }
+        }
+        Map<Integer, Integer> out = new TreeMap<>();
+        for (Player player : view.players()) {
+            if (at < player.gold().size()) {
+                out.put(player.slot(), player.gold().get(at));
+            }
+        }
+        return out;
+    }
+
     // ------------------------------------------------------------------ Speichern / Lesen
 
     /** Speichert die Timeline. Ein Fehler wird nur protokolliert: Beim nächsten Öffnen wird neu geladen. */

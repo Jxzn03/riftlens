@@ -664,11 +664,11 @@ class SummonerLookupTest {
 
     @Test
     void ownAccountIsRecognisedByPuuidAfterARename() throws Exception {
-        List<AppSettings.OwnAccount> accounts = List.of(new AppSettings.OwnAccount("Alt#EUW", "euw1", "p1"));
-        assertTrue(OwnAccounts.isOwn(accounts, "p1"), "Riot-ID hat sich geändert, die PUUID nicht");
-        assertFalse(OwnAccounts.isOwn(accounts, "p2"));
-        assertFalse(OwnAccounts.isOwn(accounts, ""));
-        assertFalse(OwnAccounts.isOwn(accounts, null));
+        OwnAccountBook book = OwnAccountBook.of(List.of(new AppSettings.OwnAccount("Alt#EUW", "euw1", "p1")), cache(), null);
+        assertTrue(book.isOwn("p1"), "Riot-ID hat sich geändert, die PUUID nicht");
+        assertFalse(book.isOwn("p2"));
+        assertFalse(book.isOwn(""));
+        assertFalse(book.isOwn(null));
 
         respondProfile();
         respondIds(0, 1);

@@ -3,7 +3,6 @@ package com.leaguetool.draft;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.leaguetool.draft.DraftArchive.Draft;
 import com.leaguetool.draft.RolePredictor.Slot;
 import com.leaguetool.model.Role;
 
@@ -31,7 +30,7 @@ final class DraftJson {
     }
 
     /**
-     * Das Brett eines Eintrags, Bans auf {@link DraftArchive#MAX_BANS} gekürzt; {@code null}, wenn es unvollständig ist.
+     * Das Brett eines Eintrags, Bans auf {@link Draft#MAX_BANS} gekürzt; {@code null}, wenn es unvollständig ist.
      *
      * @throws RuntimeException bei beschädigten Slots
      */
@@ -39,7 +38,7 @@ final class DraftJson {
         List<Integer> bans = new ArrayList<>();
         node.path("bans").forEach(ban -> bans.add(ban.asInt()));
         Draft draft = new Draft(slots(node.path("ally")), slots(node.path("enemy")),
-                bans.subList(0, Math.min(DraftArchive.MAX_BANS, bans.size())));
+                bans.subList(0, Math.min(Draft.MAX_BANS, bans.size())));
         return draft.complete() ? draft : null;
     }
 

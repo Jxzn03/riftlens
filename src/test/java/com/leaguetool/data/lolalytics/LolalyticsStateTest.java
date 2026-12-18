@@ -47,6 +47,13 @@ class LolalyticsStateTest {
     }
 
     @Test
+    void championPagesKeepMoreCoreBuildsThanOtherListsAndMatchupPages() throws IOException {
+        String core = LolalyticsPages.buildWithCoreBuilds(1600);
+        assertEquals(LolalyticsState.MAX_CORE_BUILDS, LolalyticsState.parseBuild(LolalyticsState.extractBuild(core)).coreBuilds().size());
+        assertEquals(60, LolalyticsState.parseBuild(LolalyticsState.extractMatchup(core)).coreBuilds().size());
+    }
+
+    @Test
     void championWithoutTierHasEmptyLabel() throws IOException {
         LolalyticsFullTierList list = LolalyticsState.parseTierList(LolalyticsState.extractTierList(LolalyticsPages.tierList()));
         assertEquals("", list.rows().get(222).tier());

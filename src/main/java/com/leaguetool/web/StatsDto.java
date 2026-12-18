@@ -22,6 +22,7 @@ import com.leaguetool.stats.WinStats;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -115,7 +116,10 @@ final class StatsDto {
         Map<String, Object> json = exactWin(r.games(), r.winRate());
         json.put("pickRate", r.pickRate());
         json.put("banRate", r.banRate());
-        json.put("coreBuilds", ranking(r.coreBuilds(), ids -> ids));
+        // average: Winrate aller Zeilen der Box; Builds und spätere Items liegen im Schnitt über der Winrate des Champions.
+        Map<String, Object> coreBuilds = ranking(r.coreBuilds(), ids -> ids);
+        coreBuilds.put("average", r.coreWinRate());
+        json.put("coreBuilds", coreBuilds);
         json.put("boots", ranking(r.boots(), List::of));
         json.put("starters", ranking(r.starters(), ids -> ids));
         Map<String, Object> runePages = ranking(r.runePages(), key -> runePage(key, r.estimates().get(key)));
@@ -126,9 +130,13 @@ final class StatsDto {
         json.put("counters", counters(r.counters(), r.blind()));
         json.put("skillPath", slots(r.skillPath().levels()));
         json.put("skillPathMeasured", r.skillPath().measured());   // von Lolalytics gemessene Level, Rest abgeleitet
-        json.put("lateItems", r.lateItems().stream().map(StatsDto::lateItem).toList());
+        json.put("lateItems", lateItems(r.lateItems().frequent()));
+        json.put("rareLateItems", lateItems(r.lateItems().rareStrong()));
         json.put("firstItems", earlyItems(r.firstItems()));
         json.put("secondItems", earlyItems(r.secondItems()));
+        Map<String, Object> combos = new LinkedHashMap<>();
+        r.combos().forEach((item, c) -> combos.put(String.valueOf(item), combos(c)));
+        json.put("combos", combos);
         json.put("lateItemsMinute", r.lateItemsMinute());
         json.put("minGames", r.minGames());   // Mindest-Stichprobe aller Ranglisten, Anzeige im Kartenkopf
         return json;
@@ -138,7 +146,15 @@ final class StatsDto {
     private static Map<String, Object> earlyItems(LolalyticsReport.EarlyItems items) {
         Map<String, Object> json = ranking(items.box(), List::of);
         json.put("derived", items.derived());
+        json.put("average", items.winRate());
         return json;
+    }
+
+    /** Kombinationen nach einem ersten Item: drei Boxen, späte Items und die Winrate aller dieser Builds als Vergleichswert. */
+    private static Map<String, Object> combos(LolalyticsReport.Combos c) {
+        return obj("average", c.winRate(), "builds", ranking(c.builds(), ids -> ids),
+                "second", ranking(c.second(), List::of), "boots", ranking(c.boots(), List::of),
+                "lateItems", lateItems(c.lateItems().frequent()), "rareLateItems", lateItems(c.lateItems().rareStrong()));
     }
 
     /**
@@ -156,9 +172,13 @@ final class StatsDto {
         return m;
     }
 
+    private static List<Map<String, Object>> lateItems(List<LolalyticsLateItems.Line> lines) {
+        return lines.stream().map(StatsDto::lateItem).toList();
+    }
+
     private static Map<String, Object> lateItem(LolalyticsLateItems.Line l) {
         return obj("item", l.item(), "winRate", l.winRate(), "pickRate", l.pickRate(), "games", l.games(),
-                "snowball", l.snowball(),
+                "snowball", l.snowball(), "lift", l.lift(),
                 "slots", l.slots().stream().map(s -> obj("slot", s.slot(), "games", s.games())).toList());
     }
 

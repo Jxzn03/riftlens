@@ -7,10 +7,12 @@ Tab sind die Matches samt Reiter noch offen, und die Seite steht an derselben St
 - **Übersicht:** dazu die eigene **Wertung** von 0 bis 10 mit Platz bzw. MVP/ACE; der Tooltip an der Überschrift
   „Wertung“ zeigt, was je Rolle wie viel zählt, der Tooltip an jeder Wertung der Teilnehmer den Rechenweg mit den Zahlen
   des Spiels (in der Match-Zeile nur mit „Show Advanced Tooltips“). Wer laut Riot AFK war, bekommt „AFK“ statt einer
-  Wertung (nur bei neu geladenen Spielen). Üblich sind 5 bei Mid und ADC, 5,3 im Jungle, 4,5 bei Top und 4,8 beim Support (nach
+  Wertung (nur bei neu geladenen Spielen). Üblich sind 5 bei Mid und ADC, 5,3 im Jungle, 4,8 bei Top und Support (nach
   dem Rollenausgleich); die Spieldauer ist eingerechnet, jede Rolle streut gleich stark. KDA und Tode zählen am meisten; beim
   Support wiegen Tode weniger, und wenig Schaden ist dort kein Nachteil. Bei Mid und ADC bringen CC, Heilung und Tanken
-  einen kleinen Bonus, fehlen sie, kostet das nichts. Im Rechenweg ist Plus grün und Minus rot.
+  einen kleinen Bonus, fehlen sie, kostet das nichts. Dazu kommen 0,2 Punkte je 1000 Gold Vorsprung auf den Lane-Gegner nach
+  15 Minuten, bei Rückstand entsprechend weniger (nicht in Swiftplay, ARAM und URF, bei AFK eines der beiden oder ohne erkannte Rollen). Dieser Wert wird beim ersten Aufklappen
+  geladen, bei eigenen Konten für die neuesten 20 Spiele schon mit der Abfrage; die Wertung kann sich dann noch ändern. Im Rechenweg ist Plus grün und Minus rot.
   Die Beteiligung zählt weniger, wenn das Team kaum Kills hatte. Die Wertung gilt für dieses Spiel (keine in Arena,
   Remakes und abgebrochenen Spielen unter 10 Minuten, im ARAM und in URF unter 5) und steht auch in der Match-Zeile.
 - **Build:** Items nach Kaufzeit (Verkäufe mit ✕), Skill-Reihenfolge und volle Runenseite je Champion.
@@ -28,4 +30,4 @@ Tab sind die Matches samt Reiter noch offen, und die Seite steht an derselben St
   „Assist“ markiert) mit Filtern
   und Karte; Klick auf einen Eintrag hebt den Marker hervor.
 
-Die Timeline wird erst beim Öffnen von „Timeline“, „Build“ oder „CS“ geladen. Ohne API-Key gehen nur schon gespeicherte.
+Die Timeline wird beim ersten Aufklappen mitgeladen (für die Wertung), sonst beim Öffnen von „Timeline“, „Build“ oder „CS“. Ohne API-Key gehen nur schon gespeicherte.

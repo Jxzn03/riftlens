@@ -3,7 +3,6 @@ package com.leaguetool.draft;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.leaguetool.draft.DraftArchive.Draft;
 import com.leaguetool.draft.FearlessSeries.Format;
 import com.leaguetool.draft.FearlessSeries.Game;
 import com.leaguetool.draft.FearlessSeries.Result;
@@ -267,10 +266,10 @@ public final class FearlessStore {
         UnaryOperator<FearlessSeries> sync = series -> {
             FearlessSeries result = series;
             for (Game game : series.games()) {
-                if (DraftArchive.changes(game.draft(), changed) != 0) {
+                if (game.draft().changes(changed) != 0) {
                     continue;
                 }
-                Draft aligned = DraftArchive.aligned(game.draft(), changed);
+                Draft aligned = changed.alignedTo(game.draft());
                 FearlessSeries updated = result.withGameRoles(game.number(), aligned.ally(), aligned.enemy());
                 if (!updated.game(game.number()).draft().equals(game.draft())) {
                     result = updated;

@@ -46,12 +46,19 @@ export function useListView(matches, data) {
 
 const ratingKey = (m) => `${m.matchId || m.id}:${m.championKey}`;
 
+/**
+ * Neue Wertung eines Matches. Eine mit dem Goldabstand nach 15 Minuten bleibt gegen eine ohne: Die ist älter (Antwort aus
+ * dem Speicher oder eine überholte Anfrage).
+ */
+const newerRating = (previous, next) => (previous?.steps?.laneGold != null && next.steps && next.steps.laneGold == null ? previous : next);
+
 /** Höchstens so viele Matches je Anfrage; das Backend lehnt sehr große Listen ab (viele eigene Konten zusammen). */
 const RATINGS_PER_REQUEST = 1000;
 
 /**
  * Gespeicherte Wertungen der Spiele des Profils `result`; `of` liefert die eines Matches (fehlt ohne Teilnehmerwerte, in
- * Arena, bei Remakes und Abbrüchen). `add` trägt sie nach, wenn erst das Aufklappen die Teilnehmer geladen hat.
+ * Arena, bei Remakes und Abbrüchen). `add` übernimmt die des aufgeklappten Matches: Erst dabei kommen
+ * oft die Teilnehmer oder das Gold nach 15 Minuten dazu.
  */
 export function useRatings(matches, result) {
   const [ratings, setRatings] = useState({});
@@ -64,7 +71,11 @@ export function useRatings(matches, result) {
         const response = await api.post('/api/summoner/ratings', { ...profile, matches: part });
         if (current) {
           const afk = Object.fromEntries((response.afk || []).map((key) => [key, AFK]));
-          setRatings((previous) => ({ ...previous, ...response.ratings, ...afk }));
+          setRatings((previous) => {
+            const next = { ...previous, ...afk };
+            Object.entries(response.ratings).forEach(([key, rating]) => { next[key] = newerRating(previous[key], rating); });
+            return next;
+          });
         }
       }
     };
@@ -75,13 +86,13 @@ export function useRatings(matches, result) {
     const player = playersOf(detail).find((p) => p.self && p.championKey === m.championKey);
     const rating = player && ratingOf(detail, player);
     if (rating) {
-      setRatings((previous) => (previous[ratingKey(m)] ? previous : { ...previous, [ratingKey(m)]: rating }));
+      setRatings((previous) => ({ ...previous, [ratingKey(m)]: newerRating(previous[ratingKey(m)], rating) }));
     }
   }, []);
   return useMemo(() => ({ of: (m) => ratings[ratingKey(m)], add }), [ratings, add]);
 }
 
-/** Typische Streuung der Wertung desselben Spielers von Spiel zu Spiel, gemessen 16.12.2026 (docs/summoner-wertung.md). */
+/** Typische Streuung der Wertung desselben Spielers von Spiel zu Spiel, gemessen 18.12.2026 (docs/summoner-wertung.md). */
 const GAME_SPREAD = 1.75;
 
 const AVERAGE_TIP = `Mittel der RiftLens-Wertung je Spiel (0 bis 10), 5 = üblich.

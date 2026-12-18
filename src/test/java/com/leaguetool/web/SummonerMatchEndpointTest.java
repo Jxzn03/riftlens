@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.leaguetool.cache.FileCache;
 import com.leaguetool.config.AppSettings;
 import com.leaguetool.data.http.HttpResult;
+import com.leaguetool.summoner.MatchDetails;
 import com.leaguetool.summoner.MatchParticipants;
 import com.leaguetool.testutil.FakeHttpFetcher;
 import com.leaguetool.util.Json;
@@ -172,7 +173,7 @@ class SummonerMatchEndpointTest {
                 {"metadata":{"participants":["p0"]},"info":{"participants":[{"participantId":1,"puuid":"p0"}],
                  "frames":[{"timestamp":0,"participantFrames":{"1":{"totalGold":500}},"events":[]}]}}""");
 
-        SummonerEndpoint.TimelineResponse view = (SummonerEndpoint.TimelineResponse) get("timeline");
+        MatchDetails.Timeline view = (MatchDetails.Timeline) get("timeline");
         assertEquals(List.of(500), view.players().get(0).gold());
         settings.setRiotEnabled(false);
 

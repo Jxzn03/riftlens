@@ -1,7 +1,7 @@
 // Ansicht "Champions": sortierbare Liste und Detail mit Werten, Wiki-Vergleich, Build und Match-Statistik.
 import { html, useMemo, useEffect, useState, useCallback } from '/vendor/htm-preact.js';
 import {
-  useStore, useViewState, useFetch, useStatsUrl, useSourceLabel, useDeferredUrl, useWinRateClass, select, go, normalize, matchesChampion, number,
+  useStore, useViewState, useFetch, useStatsUrl, useSourceLabel, useDeferredUrl, useRenewed, useWinRateClass, select, go, normalize, matchesChampion, number,
   sortRows, activeSort, percent, setPref, useChampionRole, 
   gamePatch,
   useAdvancedTips, openChampion, ROLES,
@@ -312,15 +312,18 @@ const SNOWBALL_TIP = 'Snowballing-Item: wird meist nur mit Vorsprung gekauft, di
 /** Max-Reihenfolgen unter dieser Pickrate werden leicht ausgegraut ({@code rare}). */
 const RARE_SKILL_ORDER = 0.05;
 
-/** CSS-Klasse für Auffüller ({@code below-min}) und Zeilen mit sehr niedriger Winrate ({@code low-wr}, bei hoher Pickrate {@code popular}). */
-function dimClass(line) {
+/**
+ * CSS-Klasse für Auffüller ({@code below-min}) und Zeilen mit sehr niedriger Winrate ({@code low-wr}, bei hoher Pickrate
+ * {@code popular}); {@code shift} wie in {@link Ranking}.
+ */
+function dimClass(line, shift = 0) {
   if (line.snowball) {
     return 'snowball';
   }
   if (line.belowMin) {
     return 'below-min';
   }
-  if (line.winRate < LOW_WIN_RATE) {
+  if (line.winRate - shift < LOW_WIN_RATE) {
     return line.pickRate >= LOW_WIN_RATE_POPULAR ? 'low-wr popular' : 'low-wr';
   }
   return '';
@@ -335,10 +338,16 @@ function dimClass(line) {
  *                       Core-Build (Itemplatz 3–5)“)
  * @param columns      zwei Spalten mit je halb so vielen Zeilen (z. B. Boots, Startitems: sechs Einträge in der Höhe
  *                       von dreien); die Spielzahl steht dann ohne „Spiele“, der Kartenkopf nennt die Einheit
+ * @param shift        so viel liegen die Winrates der Box im Schnitt über der des Champions (nur Spiele mit fertigen
+ *                       Items); wird für Farbe und Ausgrauen abgezogen, die Zahl bleibt der gemessene Wert
+ * @param average      Vergleichswert bei aktivem Filter: Die Zeilen nennen den Abstand dazu statt der Pickrate
+ * @param onPick       macht Zeilen, für die {@code pickable(line)} gilt, anklickbar; {@code picked} ist der gewählte Schlüssel
+ * @param aside        Inhalt rechts neben der Überschrift
  * Zeilen mit {@code belowMin} (Auffüller unter der Mindest-Stichprobe) sind deutlich ausgegraut, ohne Winrate-Farbe;
  * Zeilen unter {@link LOW_WIN_RATE} schwächer, bei hoher Pickrate nur leicht.
  */
-function Ranking({ title, tip, ranking, render, children, withMostPlayed = false, columns = false, rareBelow = 0 }) {
+function Ranking({ title, tip, ranking, render, children, withMostPlayed = false, columns = false, rareBelow = 0,
+  shift = 0, average = null, onPick = null, picked = null, pickable = () => true, filtered = false, aside = null }) {
   const winRateClass = useWinRateClass();
   const advancedTips = useAdvancedTips();
   const hasLines = ranking && ranking.lines.length > 0;
@@ -348,15 +357,34 @@ function Ranking({ title, tip, ranking, render, children, withMostPlayed = false
   const top = !ranking ? [] : mostPlayed ? ranking.lines.slice(0, MOST_PLAYED_ROWS) : ranking.lines;
   const mostPlayedListed = Boolean(mostPlayed) && top.some((line) => sameKey(line.key, mostPlayed.key));
   const lines = mostPlayed && !mostPlayedListed ? [...top.slice(0, MOST_PLAYED_ROWS - 1), mostPlayed] : top;
-  const row = (line, key, label) => html`<div class=${`rank-line ${label ? 'most-played' : ''} ${dimClass(line) || (line.pickRate < rareBelow ? 'rare' : '')}`} key=${key}>
-    <div class="rank-key">${render(line.key)}${label ? html`<${Tag} kind="soft">${label}<//>` : null}${line.snowball && !columns ? html`<span data-tip=${advancedTips ? SNOWBALL_TIP : undefined}><${Tag} kind="soft">Snowballing<//></span>` : null}</div>
+  const numbers = (line) => {
+    const games = line.snowball && columns ? 'Snowballing' : `${number(line.games)}${columns ? '' : ' Spiele'}`;
+    if (average !== null && line.snowball) {
+      return games;   // überhöht, der Abstand wäre irreführend
+    }
+    // Eine einzige Zeile ist selbst der Durchschnitt, der Abstand wäre immer 0.
+    if (average === null || ranking.lines.length < 2) {
+      return `${percent(line.pickRate)} PR · ${games}`;
+    }
+    const delta = line.winRate - average;
+    const cls = line.belowMin || line.snowball ? '' : delta >= 0.01 ? 'good' : delta <= -0.01 ? 'bad' : '';
+    return html`<b class=${cls}>${delta > 0 ? '+' : ''}${(delta * 100).toFixed(1)}</b> · ${games}`;
+  };
+  const row = (line, key, label) => {
+    const canPick = Boolean(onPick) && pickable(line);
+    const isPicked = canPick && sameKey(line.key, picked);
+    const cls = `rank-line ${label ? 'most-played' : ''} ${isPicked ? 'picked' : dimClass(line, shift) || (line.pickRate < rareBelow ? 'rare' : '')} ${canPick ? 'pickable' : ''}`;
+    const content = html`<div class="rank-key">${render(line.key, canPick)}${label ? html`<${Tag} kind="soft">${label}<//>` : null}${line.snowball && !columns ? html`<span data-tip=${advancedTips ? SNOWBALL_TIP : undefined}><${Tag} kind="soft">Snowballing<//></span>` : null}</div>
     <div class="rank-stats" data-tip=${advancedTips ? summary(line, WR_DECIMALS) : undefined}>
-      <span class=${line.belowMin || line.snowball ? '' : winRateClass(line.winRate)}>${percent(line.winRate, WR_DECIMALS)}</span>
-      <small>${percent(line.pickRate)} PR · ${line.snowball && columns ? 'Snowballing' : `${number(line.games)}${columns ? '' : ' Spiele'}`}</small>
-    </div>
-  </div>`;
-  return html`<div class=${`ranking ${withMostPlayed ? 'compact' : ''} ${columns ? 'columns' : ''}`}>
-    <h4 data-tip=${advancedTips && tip ? tip : undefined}>${title}</h4>
+      <span class=${line.belowMin || line.snowball ? '' : winRateClass(line.winRate - shift)}>${percent(line.winRate, WR_DECIMALS)}</span>
+      <small>${numbers(line)}</small>
+    </div>`;
+    return canPick
+      ? html`<button type="button" class=${cls} key=${key} aria-pressed=${isPicked} onClick=${() => onPick(line.key)}>${content}</button>`
+      : html`<div class=${cls} key=${key}>${content}</div>`;
+  };
+  return html`<div class=${`ranking ${withMostPlayed ? 'compact' : ''} ${columns ? 'columns' : ''} ${filtered ? 'filtered' : ''}`}>
+    <div class="ranking-head"><h4 data-tip=${advancedTips && tip ? tip : undefined}>${title}</h4>${aside}</div>
     ${!hasLines ? html`<p class="muted small">keine Daten</p>` : html`
       ${ranking.best ? null : html`<p class="muted small">häufigste (zu wenige Spiele für ein Bayes-Ranking)</p>`}
       <div class="rank-lines">${lines.map((line, i) => row(line, i, mostPlayed && sameKey(line.key, mostPlayed.key) ? 'Meistgespielt' : null))}</div>`}
@@ -395,8 +423,9 @@ function SkillOrder({ order, separator }) {
 function useChampionReport(champion, role) {
   const url = useStatsUrl(`/api/stats/report/${champion.key}`, role || '');
   // Liegt die Seite frisch im Cache des Backends, erscheint sie sofort; sonst bleibt es bei Wartezeit und Abruf.
-  const deferred = useDeferredUrl(url, REPORT_DELAY, url && `${url}&cachedOnly=1`);
-  return { ...useFetch(deferred), pending: !deferred };
+  const cachedUrl = url && `${url}&cachedOnly=1`;
+  const deferred = useDeferredUrl(url, REPORT_DELAY, cachedUrl);
+  return { ...useRenewed(useFetch(deferred), deferred, cachedUrl), pending: !deferred };
 }
 
 /**
@@ -431,7 +460,11 @@ function reportPlaceholder(report) {
   return null;
 }
 
-const CORE_TIP = 'Builds mit denselben zwei Items in derselben Reihenfolge zählen zusammen, egal welche Boots wann gekauft wurden (die Boots-Wahl hängt vom Gegner ab, siehe Box Boots). Gezeigt werden die häufigsten Boots dieses Pfads, Winrate und Spiele gelten für alle Boots. Zuerst steht der beste Pfad je erstem Item, damit verschiedene Starts sichtbar sind; der beste Pfad bleibt oben.';
+const CORE_TIP = 'Builds mit denselben zwei Items in derselben Reihenfolge zählen zusammen, egal welche Boots wann gekauft wurden (die Boots-Wahl hängt vom Gegner ab, siehe Box Boots). Builds mit drei Items ohne Boots zählen zu ihren ersten beiden Items. Die Winrates gelten nur für Spiele mit drei fertigen Items und liegen deshalb im Schnitt über der des Champions; Farben rechnen diesen Abstand heraus. Gezeigt werden die häufigsten Boots dieses Pfads, Winrate und Spiele gelten für alle Boots. Zuerst steht der beste Pfad je erstem Item, damit verschiedene Starts sichtbar sind; der beste Pfad bleibt oben.';
+
+const COMBO_TIP = 'Nur Builds mit dem gewählten ersten Item. Die farbige Zahl ist der Abstand in Prozentpunkten zum Durchschnitt aller Builds mit diesem ersten Item, so fällt weg, dass fertige Builds generell öfter gewinnen. Ausgegraut: unter 2 % der Spiele mit diesem ersten Item oder unter 100 Spielen.';
+
+const COMBO_SECOND_TIP = `${COMBO_TIP} Für diese Grenze sind die Spiele auf Itemplatz 2 hochgerechnet, weil den Builds bei seltenen Items mehr Spiele fehlen (ab 300 gemessenen Spielen). Angezeigt werden die gemessenen Spiele.`;
 
 const RUNE_PAGE_TIP = 'Lolalytics liefert je Runenseite nur Winrate und Spiele des Keystones. Geschätzt: mittlere Abweichung der sechs Runen und drei Shards von der Winrate des Champions (Log-Odds), Spiele = kleinste Spielzahl der Runen und Shards (Obergrenze). Winrate und Spiele je Rune stehen im Tooltip des Icons. Empfehlung: die meistgespielte Seite, in der je Reihe eine Rune oder ein Shard nur ersetzt wird, wenn eine andere Wahl derselben Reihe in der Rangliste vorn liegt; Keystone und Bäume bleiben. Gezeigt wird die geschätzte Winrate, in Klammern der Unterschied zur meistgespielten Seite in Prozentpunkten.';
 
@@ -502,27 +535,48 @@ function derivedNote(ranking, advancedTips) {
   return advancedTips && ranking.derived && ranking.lines.length > 0 ? html`<p class="muted small">aus den Core-Builds abgeleitet</p>` : null;
 }
 
-const LATE_ITEMS_TIP = 'Häufigste Items auf den Itemplätzen 3 bis 5 laut Lolalytics, Boots zählen nicht mit. Spiele und Winrate sind über alle drei Plätze zusammengerechnet, die Winrate nach Spielen gewichtet. Die Liste gilt über alle Spiele, nicht für einen bestimmten Core-Build. Winrates späterer Itemplätze sind überhöht, weil vor allem gut laufende Spiele so weit kommen.';
+const LATE_ITEMS_TIP = 'Häufigste Items auf den Itemplätzen 3 bis 5 laut Lolalytics, Boots zählen nicht mit. Spiele und Winrate sind über alle drei Plätze zusammengerechnet, die Winrate nach Spielen gewichtet. Die Liste gilt über alle Spiele, nicht für einen bestimmten Core-Build; nur das erste Item des obersten Core-Builds bzw. das gewählte erste Item fehlt. Zweite Items können hier ebenfalls stehen, gezählt werden dann nur ihre Käufe auf Platz 3 bis 5. Winrates späterer Itemplätze sind überhöht, weil vor allem gut laufende Spiele so weit kommen.';
 
 function lateItemTip(line) {
   const slots = line.slots.map((s) => `Itemplatz ${s.slot}: ${number(s.games)}`).join(' · ');
   return `${percent(line.winRate, WR_DECIMALS)} WR · ${number(line.games)} Spiele (${slots})`;
 }
 
-/** Eigener Eintrag: Lolalytics kennt nur Builds mit 3 Items, danach gibt es Listen je Itemplatz. */
-function LateItems({ lines, data, minute }) {
+const RARE_ITEMS_TIP = 'Seltenere Items, deren Winrate klar über dem Durchschnitt aller Items auf denselben Itemplätzen liegt: ab 300 Spielen und auch nach Abzug der statistischen Unsicherheit mindestens 1 Prozentpunkt. Die grüne Zahl ist dieser Abstand, stärkste zuerst nach der vorsichtigen Schätzung. Das ist ein Hinweis, keine feste Empfehlung: Manche Items werden vor allem in passenden oder schon gut laufenden Spielen gekauft.';
+
+/**
+ * Bis zu vier seltene, aber starke späte Items als schmale Reihe unter den acht häufigsten, ohne solche entfällt sie.
+ * Bewusst klein: Die Höhe der Box bestimmt die Zeilenhöhe des Core-Builds daneben (Nutzerwunsch: kompakt und bündig).
+ */
+function RareLateItems({ lines, data }) {
   const advancedTips = useAdvancedTips();
+  return html`<h5 class="rare-items-head" data-tip=${advancedTips ? RARE_ITEMS_TIP : undefined}>Selten, aber stark</h5>
+    <div class="rare-items">${lines.map((line) => html`<div class="rare-item" key=${line.item}>
+      <${ItemIcons} data=${data} ids=${[line.item]} size=${22} />
+      <div class="late-item-stats" data-tip=${advancedTips ? lateItemTip(line) : undefined}>
+        <span>${percent(line.pickRate, 1)}</span>
+        <small><b class="good">+${(line.lift * 100).toFixed(1)}</b><i> WR</i></small>
+      </div>
+    </div>`)}</div>`;
+}
+
+/** Eigener Eintrag: Lolalytics kennt nur Builds mit 3 Items, danach gibt es Listen je Itemplatz. */
+// Immer zwei Textzeilen je Item: „Snowballing“ steht statt der (überhöhten) Winrate, sonst würde die Box höher als bei anderen.
+function LateItems({ lines, rare, data, minute, filtered }) {
+  const advancedTips = useAdvancedTips();
+  const hasRare = Boolean(rare && rare.length);
+  const item = (line) => html`<div class=${`late-item ${line.snowball ? 'snowball' : ''}`} key=${line.item}>
+    <${ItemIcons} data=${data} ids=${[line.item]} size=${28} />
+    <div class="late-item-stats" data-tip=${advancedTips ? lateItemTip(line) : undefined}>
+      <span>${percent(line.pickRate, 1)}</span>
+      ${line.snowball ? html`<small data-tip=${advancedTips ? SNOWBALL_TIP : undefined}>Snowballing</small>` : html`<small>${percent(line.winRate, 1)} WR</small>`}
+    </div>
+  </div>`;
   return html`<div class="ranking">
-    <h4 data-tip=${advancedTips ? LATE_ITEMS_TIP : undefined}>Items nach dem Core-Build (Itemplatz 3–5${minute ? `, ⌀ Min. ${minute}` : ''})</h4>
+    <h4 data-tip=${advancedTips ? LATE_ITEMS_TIP : undefined}>Items nach dem Core-Build (${filtered ? 'Platz 3–5, alle Spiele' : `Itemplatz 3–5${minute ? `, ⌀ Min. ${minute}` : ''}`})</h4>
     ${lines.length === 0 ? html`<p class="muted small">keine Daten</p>` : html`
-      <div class="late-items">${lines.map((line) => html`<div class=${`late-item ${line.snowball ? 'snowball' : ''}`} key=${line.item}>
-        <${ItemIcons} data=${data} ids=${[line.item]} />
-        <div class="late-item-stats" data-tip=${advancedTips ? lateItemTip(line) : undefined}>
-          <span>${percent(line.pickRate, 1)}</span>
-          <small>${percent(line.winRate, 1)} WR</small>
-          ${line.snowball ? html`<small data-tip=${advancedTips ? SNOWBALL_TIP : undefined}>Snowballing</small>` : null}
-        </div>
-      </div>`)}</div>`}
+      <div class=${`late-items ${hasRare ? 'tight' : ''}`}>${lines.map(item)}</div>`}
+    ${hasRare ? html`<${RareLateItems} lines=${rare} data=${data} />` : null}
   </div>`;
 }
 
@@ -530,6 +584,9 @@ function MatchReport({ champion, role, report, data }) {
   const sourceLabel = useSourceLabel();
   const advancedTips = useAdvancedTips();
   const winRateClass = useWinRateClass();
+  // Gewähltes erstes Item; gilt nur für den Champion und die Rolle, bei denen es gewählt wurde.
+  const owner = `${champion.key}|${role || ''}`;
+  const [pick, setPick] = useState(null);
   const clears = html`<${JungleClears} champion=${champion} role=${role} report=${report} />`;
   let body = reportPlaceholder(report);
   // Ohne Report stehen die Jungle-Clears allein unter dem Hinweis.
@@ -542,6 +599,19 @@ function MatchReport({ champion, role, report, data }) {
     const coreItems = (ids) => html`<${ItemIcons} data=${data} ids=${ids} size=${28} />`;
     // Zwei Spalten: etwas kleiner, damit Startitem und Trank nebeneinander passen.
     const starterItems = (ids) => html`<${ItemIcons} data=${data} ids=${ids} size=${24} />`;
+    // Ein Klick auf ein erstes Item filtert Core-Build, zweites Item und Boots; alle übrigen Boxen bleiben.
+    const first = pick && pick.owner === owner && r.combos && r.combos[pick.item] ? pick.item : null;
+    const combo = first === null ? null : r.combos[first];
+    const firstName = first === null ? '' : data.itemById.get(first)?.name ?? `Item ${first}`;
+    const togglePick = ([item]) => setPick(item === first ? null : { owner, item });
+    const shiftOf = (average) => (average === null || average === undefined ? 0 : average - r.winRate);
+    const comboProps = combo ? { tip: COMBO_TIP, average: combo.average, shift: shiftOf(combo.average), filtered: true } : null;
+    // In der anklickbaren Zeile ohne eigenen Link: Der Klick wählt das Item, statt in den Items-Tab zu springen.
+    const firstItem = (ids, canPick) => {
+      const item = canPick ? data.itemById.get(ids[0]) : null;
+      return item ? html`<span class="icon-row"><${Img} src=${item.icon} size=${30} alt=${item.name} tip=${`${item.name} · passende Builds zeigen`} /></span>` : items(ids);
+    };
+    const clearPick = combo ? html`<button type="button" class="filter-clear" aria-label=${`Filter ${firstName} aufheben`} onClick=${() => setPick(null)}><${Icon} name="x" size=${12} /> Filter</button>` : null;
     body = html`
       <div class="report-head">
         <div class="kpi"><strong>${number(r.games)}</strong><span>Spiele</span></div>
@@ -550,11 +620,17 @@ function MatchReport({ champion, role, report, data }) {
         <div class="kpi"><strong>${percent(r.banRate)}</strong><span>Banrate</span></div>
       </div>
       <div class="rankings">
-        <${Ranking} title="Core-Build" tip=${CORE_TIP} ranking=${r.coreBuilds} render=${coreItems} withMostPlayed />
-        <${LateItems} lines=${r.lateItems} data=${data} minute=${r.lateItemsMinute} />
-        ${r.firstItems ? html`<${Ranking} title="Erstes Item" tip=${earlyItemTip(1, r.firstItems)} ranking=${r.firstItems} render=${items} columns>${derivedNote(r.firstItems, advancedTips)}<//>` : null}
-        ${r.secondItems ? html`<${Ranking} title="Zweites Item" tip=${earlyItemTip(2, r.secondItems)} ranking=${r.secondItems} render=${items} columns>${derivedNote(r.secondItems, advancedTips)}<//>` : null}
-        <${Ranking} title="Boots" ranking=${r.boots} render=${items} columns />
+        ${combo
+          ? html`<${Ranking} key="core" title=${`Core-Build mit ${firstName}`} ranking=${combo.builds} render=${coreItems} withMostPlayed ...${comboProps} />`
+          : html`<${Ranking} key="core" title="Core-Build" tip=${CORE_TIP} ranking=${r.coreBuilds} render=${coreItems} withMostPlayed shift=${shiftOf(r.coreBuilds.average)} />`}
+        <${LateItems} lines=${combo ? combo.lateItems : r.lateItems} rare=${combo ? combo.rareLateItems : r.rareLateItems} data=${data} minute=${r.lateItemsMinute} filtered=${Boolean(combo)} />
+        ${r.firstItems ? html`<${Ranking} title="Erstes Item" tip=${earlyItemTip(1, r.firstItems)} ranking=${r.firstItems} render=${firstItem} columns shift=${shiftOf(r.firstItems.average)}
+          onPick=${togglePick} picked=${first === null ? null : [first]} pickable=${(line) => Boolean(r.combos && r.combos[line.key[0]])} aside=${clearPick}>${derivedNote(r.firstItems, advancedTips)}<//>` : null}
+        ${combo ? html`<${Ranking} key="second" title=${`Zweites Item nach ${firstName}`} ranking=${combo.second} render=${items} columns ...${comboProps} tip=${COMBO_SECOND_TIP} />`
+          : r.secondItems ? html`<${Ranking} key="second" title="Zweites Item" tip=${earlyItemTip(2, r.secondItems)} ranking=${r.secondItems} render=${items} columns shift=${shiftOf(r.secondItems.average)}>${derivedNote(r.secondItems, advancedTips)}<//>` : null}
+        ${combo
+          ? html`<${Ranking} key="boots" title=${`Boots mit ${firstName}`} ranking=${combo.boots} render=${items} columns ...${comboProps} />`
+          : html`<${Ranking} key="boots" title="Boots" ranking=${r.boots} render=${items} columns />`}
         <${Ranking} title="Startitems" ranking=${r.starters} render=${starterItems} columns />
         <${Ranking} title="Runenseite" tip=${RUNE_PAGE_TIP} ranking=${r.runePages} render=${(page) => html`<${RunePageView} page=${page} data=${data} champion=${champion} />`}>
           ${r.runePages && r.runePages.recommended && r.runePages.lines.length > 0 ? html`<${RecommendedRunePage} page=${r.runePages.recommended} data=${data} champion=${champion} />` : null}

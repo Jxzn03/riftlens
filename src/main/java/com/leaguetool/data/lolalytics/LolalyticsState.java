@@ -36,13 +36,21 @@ final class LolalyticsState {
     private static final int MAX_DEPTH = 12;
     /** Mehr Einträge pro Liste braucht keine Rangliste; hält den Cache klein. */
     private static final int MAX_ENTRIES = 60;
+    /**
+     * Core-Builds der Champion-Seite: mehr Zeilen, weil der Report sie nach dem ersten Item filtert. Mit 60 Zeilen fehlten
+     * seltene erste Items ganz (z. B. Darius mit Black Cleaver), mit 300 zwei Drittel der Spiele seltener zweiter Items
+     * (Aatrox mit Endless Hunger). Eine Seite liefert rund 1200 Zeilen, zusammen etwa 35 KB.
+     */
+    static final int MAX_CORE_BUILDS = 1500;
+    private static final String CORE_BUILDS = "builtBootSet3";
     /** Optional, damit eine geänderte Seite nur die Delta-Anzeige kostet und nicht Build und Draft. */
     private static final List<String> DELTA_COLUMNS = List.of("d1", "d2");
     /** Tier-Nummer des Seitenzustands → Anzeige; 0 = ohne Tier. */
     private static final List<String> TIERS = List.of("", "S+", "S", "S-", "A+", "A", "A-", "B+", "B", "B-", "C+", "C",
             "C-", "D+", "D", "D-");
-    /** Listen der Champion-Seite, die in den Cache übernommen werden (je höchstens {@link #MAX_ENTRIES} Einträge). */
-    private static final List<String> BUILD_LISTS = List.of("startSet", "builtBootSet3", "boots", "skillOrder", "skill6",
+    /** Listen der Champion-Seite, die in den Cache übernommen werden (je höchstens {@link #MAX_ENTRIES} Einträge,
+     * Core-Builds siehe {@link #MAX_CORE_BUILDS}). */
+    private static final List<String> BUILD_LISTS = List.of("startSet", CORE_BUILDS, "boots", "skillOrder", "skill6",
             "skill15", "spells");
     /**
      * Itemplätze (Boots zählen nicht mit): 1–2 für „Erstes/Zweites Item“, 3–5 für „Items nach dem Core-Build“. Optional,
@@ -103,7 +111,7 @@ final class LolalyticsState {
 
     static String extractBuild(String html) throws IOException {
         JsonNode objects = objects(html);
-        return compactBuild(objects, find(objects, "skillOrder", "itemSets", "header"));
+        return compactBuild(objects, find(objects, "skillOrder", "itemSets", "header"), MAX_CORE_BUILDS);
     }
 
     /**
@@ -116,10 +124,10 @@ final class LolalyticsState {
         if (!resolve(objects, build.get("header"), 0).path("vs").isNumber()) {
             throw new IOException("Lolalytics: Matchup-Seite ohne Gegner (Seite geändert?)");
         }
-        return compactBuild(objects, build);
+        return compactBuild(objects, build, MAX_ENTRIES);
     }
 
-    private static String compactBuild(JsonNode objects, JsonNode build) throws IOException {
+    private static String compactBuild(JsonNode objects, JsonNode build, int maxCoreBuilds) throws IOException {
         ObjectNode out = JsonNodeFactory.instance.objectNode();
         JsonNode header = resolve(objects, build.get("header"), 0);
         for (String field : List.of("n", "wr", "pr", "br")) {
@@ -127,9 +135,10 @@ final class LolalyticsState {
         }
         for (String name : BUILD_LISTS) {
             ArrayNode limited = out.putArray(name);
+            int limit = CORE_BUILDS.equals(name) ? maxCoreBuilds : MAX_ENTRIES;
             int count = 0;
             for (JsonNode entry : resolve(objects, build.get(name), 0)) {
-                if (count++ == MAX_ENTRIES) {
+                if (count++ == limit) {
                     break;
                 }
                 limited.add(entry);
@@ -277,7 +286,7 @@ final class LolalyticsState {
         }
         return new LolalyticsBuild(root.path("n").asInt(), root.path("wr").asDouble() / 100.0,
                 root.path("pr").asDouble() / 100.0, root.path("br").asDouble() / 100.0,
-                entries(root.path("startSet")), entries(root.path("builtBootSet3")), entries(root.path("boots")),
+                entries(root.path("startSet")), entries(root.path(CORE_BUILDS)), entries(root.path("boots")),
                 new LolalyticsBuild.Runes(runes, subRunes, shards, pages),
                 new LolalyticsBuild.Skills(entries(root.path("skillOrder")), entries(root.path("skill6")),
                         entries(root.path("skill15"))),

@@ -1,6 +1,5 @@
 package com.leaguetool.draft;
 
-import com.leaguetool.draft.DraftArchive.Draft;
 import com.leaguetool.draft.RolePredictor.Slot;
 import com.leaguetool.model.Role;
 

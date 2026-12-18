@@ -105,17 +105,21 @@ class MatchRatingTest {
     }
 
     @Test
-    void theFavoriteAccountAlwaysScoresBetweenEightAndTen() {
+    void theFavoriteAccountGetsTwoToThreeAndAHalfPointsMore() {
         for (int slot = 0; slot < 10; slot++) {
+            ObjectNode plain = info(LOPSIDED, true);
+            MatchRating.Rating normal = view(plain).ratings().get(slot);
             ObjectNode info = info(LOPSIDED, true);
             ((ObjectNode) info.path("participants").get(slot)).put("riotIdGameName", "visran").put("riotIdTagline", "VSRN");
 
             MatchRating.Rating r = view(info).ratings().get(slot);
             double points = r.steps().points().values().stream().mapToDouble(Double::doubleValue).sum();
 
-            assertTrue(r.score() >= 8 && r.score() <= 10, r.toString());
-            assertEquals(0, r.shift(), "sonst läge er in der Kachel unter 8");
+            double gain = r.score() - normal.score();
+            assertTrue(r.score() == 10 ? gain >= 0 : gain >= 1.9 && gain <= 3.6, "Zuschlag " + gain + ": " + r);
+            assertEquals(0, r.shift(), "sonst läge er in der Kachel zu hoch");
             assertEquals(r.steps().total(), r.steps().base() + points + r.steps().length(), 0.05);
+            assertEquals(r.score(), view(info).ratings().get(slot).score(), "je Spiel fest");
         }
     }
 
@@ -157,6 +161,50 @@ class MatchRatingTest {
             assertEquals(before.get(slot).parts(), after.get(slot).parts(), ROLES[slot]);
             assertEquals(before.get(slot).score(), after.get(slot).score(), ROLES[slot]);
         }
+    }
+
+    private static MatchParticipants.View viewWithGold(ObjectNode info, int slot, int gold, int opponentGold) {
+        ObjectNode stored = MatchParticipants.compact(info);
+        for (int i = 0; i < 10; i++) {
+            ((ObjectNode) stored.path("players").get(i)).put("gold15", i == slot ? gold : i == slot + 5 ? opponentGold : 5_000);
+        }
+        return MatchParticipants.view("EUW1_1", stored, Set.of(), Set.of());
+    }
+
+    /** Gold nach 15 Minuten: 0,2 Punkte je 1000 Abstand zum Lane-Gegner, für beide gegengleich; der Rest zählt mal 0,9. */
+    @Test
+    void goldLeadOverTheLaneOpponentCounts() {
+        ObjectNode info = detailed(DETAILED, 420, "CLASSIC", true).put("gameMode", "CLASSIC");
+        Map<Integer, MatchRating.Rating> before = view(info).ratings();
+        Map<Integer, MatchRating.Rating> after = viewWithGold(info, 1, 6_500, 4_000).ratings();
+
+        for (int slot = 0; slot < 10; slot++) {
+            double expected = slot == 1 ? 0.5 : slot == 6 ? -0.5 : 0; // 2500 Gold
+            double base = 5 + before.get(slot).shift();
+            MatchRating.Steps steps = after.get(slot).steps();
+            assertEquals(base + 0.9 * (before.get(slot).steps().total() - base) + expected, steps.total(), 0.016, "Platz " + slot);
+            assertEquals(expected, steps.lane(), 0.011);
+            assertEquals(slot == 1 ? 2_500 : slot == 6 ? -2_500 : 0, steps.laneGold());
+            assertEquals(0.9 * before.get(slot).scale(), after.get(slot).scale(), 0.011, "gleicher Faktor bei jedem Abstand");
+            double points = steps.points().values().stream().mapToDouble(Double::doubleValue).sum();
+            assertEquals(steps.total(), steps.base() + points + steps.length() + steps.lane(), 0.05);
+            assertEquals(null, before.get(slot).steps().laneGold());
+        }
+    }
+
+    /** In Swiftplay und ohne Positionen zählt der Goldabstand nicht und wird auch nicht geladen. */
+    @Test
+    void goldLeadDoesNotCountWithoutMeasuredLanes() {
+        ObjectNode swiftplay = detailed(DETAILED, 480, "SWIFTPLAY", true);
+        ObjectNode aram = detailed(DETAILED, 450, "ARAM", false);
+        for (ObjectNode info : List.of(swiftplay, aram)) {
+            String mode = info.path("gameMode").asText();
+            assertEquals(null, viewWithGold(info, 1, 9_000, 4_000).ratings().get(1).steps().laneGold(), mode);
+            assertTrue(!MatchRating.lacksLaneGold(view(info), mode), mode);
+        }
+        ObjectNode rift = detailed(DETAILED, 420, "CLASSIC", true);
+        assertTrue(MatchRating.lacksLaneGold(view(rift), "CLASSIC"));
+        assertTrue(!MatchRating.lacksLaneGold(viewWithGold(rift, 1, 9_000, 4_000), "CLASSIC"));
     }
 
     /** In jeder Rolle wiegt die KDA am meisten. */
@@ -323,7 +371,7 @@ class MatchRatingTest {
     void riftScoresMatchTheSecondCalculation() {
         ObjectNode info = detailed(DETAILED, 420, "CLASSIC", true);
 
-        assertScores(info, 4.9, 3.0, 2.8, 3.3, 2.2, 5.0, 5.1, 6.8, 10.0, 7.5);
+        assertScores(info, 5.2, 3.0, 2.8, 3.3, 2.2, 5.3, 5.1, 6.8, 10.0, 7.5);
         // Viel erlittener Schaden, aber auch die meisten Tode: „frontline“ zählt gekürzt (ohne Kürzung 6,8).
         assertParts(info, 1, 1.9, 3.7, 2.4, 3.9, 6.5, 3.0, 6.0);
         assertParts(info, 5, 4.5, 4.3, 5.7, 5.8, 6.1, 4.5, 9.3);
@@ -334,7 +382,7 @@ class MatchRatingTest {
     /** In Swiftplay verdient der Support viel Gold, das ist dort nichts Besonderes. */
     @Test
     void swiftplayHasItsOwnGoldExpectation() {
-        assertScores(detailed(DETAILED, 480, "SWIFTPLAY", true), 4.7, 3.1, 2.6, 3.3, 1.8, 4.8, 5.2, 6.5, 10.0, 7.1);
+        assertScores(detailed(DETAILED, 480, "SWIFTPLAY", true), 5.0, 3.1, 2.6, 3.3, 1.8, 5.1, 5.2, 6.5, 10.0, 7.1);
     }
 
     /**
@@ -345,10 +393,10 @@ class MatchRatingTest {
     void theUsualLevelDependsOnTheGameLength() {
         ObjectNode longGame = detailed(DETAILED, 420, "CLASSIC", true).put("gameDuration", 2400);
 
-        assertScores(longGame, 4.5, 2.8, 2.4, 2.9, 2.2, 4.6, 4.9, 6.2, 10.0, 7.5);
+        assertScores(longGame, 4.8, 2.8, 2.4, 2.9, 2.2, 4.9, 4.9, 6.2, 10.0, 7.5);
         assertEquals(5.13, view(longGame).ratings().get(0).typical(), 0.001);
         assertScores(detailed(DETAILED, 480, "SWIFTPLAY", true).put("gameDuration", 2400),
-                4.7, 3.1, 2.6, 3.3, 1.8, 4.8, 5.2, 6.5, 10.0, 7.1);
+                5.0, 3.1, 2.6, 3.3, 1.8, 5.1, 5.2, 6.5, 10.0, 7.1);
     }
 
     @Test
@@ -398,7 +446,7 @@ class MatchRatingTest {
             view(info).ratings().forEach((slot, r) -> {
                 MatchRating.Steps steps = r.steps();
                 double points = steps.points().values().stream().mapToDouble(Double::doubleValue).sum();
-                assertEquals(steps.total(), steps.base() + points + steps.length(), 0.05, "Platz " + slot + ": " + r);
+                assertEquals(steps.total(), steps.base() + points + steps.length() + steps.lane(), 0.05, "Platz " + slot + ": " + r);
                 assertEquals(r.score(), Math.max(0, Math.min(10, steps.total())), 0.051);
                 r.parts().forEach((part, value) -> {
                     List<MatchRating.Check> checks = steps.checks().stream().filter(c -> c.part().equals(part)).toList();
@@ -489,7 +537,7 @@ class MatchRatingTest {
         ObjectNode info = detailed(STOMP, 420, "CLASSIC", true);
         Map<Integer, MatchRating.Rating> ratings = view(info).ratings();
 
-        assertScores(info, 0.0, 0.9, 0.1, 0.9, 0.0, 7.8, 10.0, 10.0, 10.0, 9.2);
+        assertScores(info, 0.3, 0.9, 0.1, 0.9, 0.0, 8.1, 10.0, 10.0, 10.0, 9.2);
         assertEquals(List.of(2, 3, 1, 4), List.of(ratings.get(6).rank(), ratings.get(7).rank(), ratings.get(8).rank(),
                 ratings.get(9).rank()));
     }
@@ -512,7 +560,7 @@ class MatchRatingTest {
         Map<Integer, List<Double>> curve = MatchRating.curve(match, "CLASSIC",
                 new MatchTimeline.View("EUW1_1", List.of(480, 1136), players, List.of()));
 
-        double[] expected = {3.7, 2.2, 2.3, 2.3, 2.4, 5.1, 4.7, 7.1, 9.0, 8.2};
+        double[] expected = {4.0, 2.2, 2.3, 2.3, 2.4, 5.3, 4.7, 7.1, 9.0, 8.2};
         for (int slot = 0; slot < 10; slot++) {
             assertEquals(expected[slot], curve.get(slot).get(0), 0.001, "Platz " + slot);
         }

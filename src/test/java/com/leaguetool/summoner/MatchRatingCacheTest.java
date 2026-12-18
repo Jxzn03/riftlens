@@ -63,6 +63,9 @@ class MatchRatingCacheTest {
                 games++;
                 for (MatchParticipants.Player p : players) {
                     MatchRating.Rating r = ratings.get(p.slot());
+                    if (r == null) {
+                        continue; // AFK: keine Wertung
+                    }
                     boolean win = view.teams().stream().filter(t -> t.players().contains(p)).findFirst().orElseThrow().win();
                     // Mid und ADC: „frontline“ ist ein Bonus und zählt nur über 5.
                     boolean bonus = r.weights().values().stream().mapToInt(Integer::intValue).sum() > 100;

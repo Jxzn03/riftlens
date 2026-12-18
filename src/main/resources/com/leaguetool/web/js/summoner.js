@@ -1,6 +1,6 @@
 // Ansicht "Summoner": Abfrage eines Spielers über die Riot-API mit Rängen, Champions, Spielmodi und Match-Verlauf.
 import { html, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from '/vendor/htm-preact.js';
-import { store, useStore, useViewState, api, go, percent, number, toast, cancelSummonerLoad, useRiotWait, waitText, MAX_SUMMONER_FAVORITES, useAdvancedTips, winRateTone } from './core.js';
+import { store, useStore, useViewState, api, go, percent, number, toast, cancelSummonerLoad, forgetResponses, useRiotWait, waitText, MAX_SUMMONER_FAVORITES, useAdvancedTips, winRateTone } from './core.js';
 import { Icon, Img, Button, Select, Segmented, Card, Spinner, Empty, Tag, SortGrid, ItemIcons, SpellIcons, MoreToggle, StepToggle, ChampionLink } from './ui.js';
 import { ChampionsSection, StyleSection, MasterySection, statGroup, addStat, byGames } from './summoner-stats.js';
 import { RecordsCard } from './summoner-records.js';
@@ -45,6 +45,8 @@ const COUNTS = [20, 50, 100, 200, 300, 500, 1000].map((n) => ({ value: String(n)
 // Virtueller Modus-Filter: alle Spiele mit direktem Lane-Gegner (Summoner's Rift, feste Positionen).
 const RIFT = '__rift';
 const MAX_RECENT = 8;
+/** Antworten, in denen die Wertung eines Matches steckt: Teilnehmer und Timeline. */
+const MATCH_DETAIL_URL = /^\/api\/summoner\/match\/[^/]+(\/timeline)?$/;
 // Wiederherstellen des zuletzt gesuchten Summoners nur einmal je App-Start.
 let restoreTried = false;
 /**
@@ -350,6 +352,10 @@ export function SummonerView() {
       }
       const name = riotIdOf(result);
       result.requestedCount = count;
+      if (result.own) {
+        // Die Abfrage kann das Gold nach 15 Minuten nachgeladen haben: aufgeklappte Matches beim nächsten Öffnen neu lesen.
+        forgetResponses(MATCH_DETAIL_URL);
+      }
       forgetOpen(result);
       setView({ result, query: name, loading: false, back: nextBack(result, nav) });
       if (result.cancelled) {

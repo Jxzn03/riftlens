@@ -21,6 +21,18 @@ public final class LolalyticsMinGames {
      */
     static final double MATCHUP_SHARE = 0.005;
 
+    /**
+     * Kombinationen nach einem ersten Item: Mindestanteil an den Spielen mit diesem Item. Darunter streuen die Winrates
+     * um mehr als 4 Punkte (ab 2 % etwa 3, ab 10 % unter 2), gemessen an 211 gespeicherten Seiten.
+     */
+    static final double COMBO_SHARE = 0.02;
+
+    /**
+     * Zweite Items, die ihre Grenze nur hochgerechnet erreichen: so viele Spiele müssen gemessen sein. Mit 100 stand ein
+     * Item mit 120 Spielen (Winrate auf 9 Punkte genau) auf dem ersten Platz.
+     */
+    static final int PROJECTED = 300;
+
     private LolalyticsMinGames() {
     }
 
@@ -32,6 +44,11 @@ public final class LolalyticsMinGames {
     /** Matchups (Counters) und Pairings: {@code max(100, 0,5 %)}. */
     public static int matchups(int championGames) {
         return of(championGames, MATCHUP_SHARE);
+    }
+
+    /** Kombinationen nach einem ersten Item: {@code max(100, 2 %)} der Spiele mit diesem Item. */
+    public static int combos(int firstItemGames) {
+        return of(firstItemGames, COMBO_SHARE);
     }
 
     private static int of(int championGames, double share) {

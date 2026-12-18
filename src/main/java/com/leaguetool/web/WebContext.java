@@ -461,7 +461,7 @@ public final class WebContext implements AutoCloseable {
     static final List<FileCache.Limit> GLOBAL_LIMITS = List.of(
             // Teilnehmer je Match (wenige KB): reicht für alle Matches einiger großer Profile.
             new FileCache.Limit(MatchParticipants.DIR, 5000, 15L << 20),
-            // Timeline je Match, nur für geöffnete Verläufe.
+            // Timeline je Match, für aufgeklappte Matches und die neuesten eigenen.
             new FileCache.Limit(MatchTimeline.DIR, 500, 10L << 20),
             // Historie je abgefragtem Spieler (bis 1200 Matches, ~0,3 MB); eigene Konten und Summoner-Favoriten bleiben immer.
             new FileCache.Limit("riot/history", 40, 40L << 20),

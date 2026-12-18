@@ -19,7 +19,18 @@ public final class SnowballItems {
     /** Mejai's Soulstealer. Erweiterung nur nach Rückfrage beim Nutzer. */
     private static final Set<Integer> IDS = Set.of(3041);
 
+    /**
+     * Nur als zweites Item: Rabadon's Deathcap (Nutzerentscheidung 18.12.2026). So früh wird es vor allem mit Vorsprung
+     * gekauft (im Mittel 6,4 Punkte über den übrigen zweiten Items), als spätes Item ist es ein normaler Kauf.
+     */
+    private static final Set<Integer> SECOND_ITEM_IDS = Set.of(3089);
+
     private SnowballItems() {
+    }
+
+    /** Snowballing-Item, wenn es als zweites Item (ohne Boots) gekauft wird. */
+    public static boolean isAsSecond(int itemId) {
+        return is(itemId) || SECOND_ITEM_IDS.contains(itemId);
     }
 
     public static boolean is(int itemId) {

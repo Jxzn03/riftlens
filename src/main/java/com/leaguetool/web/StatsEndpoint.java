@@ -8,6 +8,7 @@ import com.leaguetool.data.lolalytics.LolalyticsFullTierList;
 import com.leaguetool.data.lolalytics.LolalyticsPairs;
 import com.leaguetool.data.lolalytics.LolalyticsPeriod;
 import com.leaguetool.data.lolalytics.LolalyticsSegment;
+import com.leaguetool.stats.lolalytics.ChampionPages;
 import com.leaguetool.stats.lolalytics.LaneAdvice;
 import com.leaguetool.stats.lolalytics.LaneItems;
 import com.leaguetool.stats.lolalytics.LolalyticsRoleStrength;
@@ -130,18 +131,19 @@ final class StatsEndpoint {
     private Object lolalyticsReport(LolalyticsClient client, LolalyticsFullTierList list, String key, LolalyticsSegment segment, Role role,
                                     LolalyticsPeriod period, Read read) throws IOException {
         int championKey = Input.intValue(key, 400, "Ungültiger Champion-Key: " + key);
-        String slug = slug(list, championKey);
+        ChampionPages.Page page = page(list, championKey, role);
         GameData data = ctx.awaitData();
-        LolalyticsFullTierList.Row row = list.rows().get(championKey);
-        // Ohne Rolle die Hauptlane aus der Liste (ohne Rolle ist das die Gesamtliste): Die Seite ohne Lane enthält
-        // dieselben Daten, wäre aber ein eigener Cache-Eintrag und ein zweiter Abruf neben Draft und Rollenwahl.
-        String lane = lane(role, row);
-        LolalyticsBuild build = client.build(slug, segment, lane, period, read);
+        boolean outdated = read == Read.STALE_THEN_REFRESH && client.buildOutdated(page.slug(), segment, page.lane(), period);
+        LolalyticsBuild build = client.build(page.slug(), segment, page.lane(), period, read);
         if (build == null) {
             return null;
         }
-        String opponentLane = lane != null ? lane : row == null ? "" : row.lane();
-        return StatsDto.lolalyticsReport(build, data, opponentLane);
+        Map<String, Object> report = StatsDto.lolalyticsReport(build, data, page.opponentLane());
+        if (outdated) {
+            // Die Oberfläche fragt danach mit cachedOnly=1 nach, bis die Erneuerung im Hintergrund fertig ist.
+            report.put("outdated", true);
+        }
+        return report;
     }
 
     /**
@@ -153,14 +155,12 @@ final class StatsEndpoint {
         int championKey = Input.intValue(key, 400, "Ungültiger Champion-Key: " + key);
         LolalyticsPeriod period = LolalyticsPeriod.LAST_30_DAYS;
         LolalyticsFullTierList list = client.fullTierList(segment, role == null ? "all" : LolalyticsClient.lane(role), period, readFor(period));
-        String slug = slug(list, championKey);
-        LolalyticsFullTierList.Row row = list.rows().get(championKey);
-        String lane = lane(role, row);
-        if (lane == null) {
+        ChampionPages.Page page = page(list, championKey, role);
+        if (page.lane() == null) {
             throw new ApiException(404, "Keine Lane für diesen Champion bei Lolalytics, bitte eine Rolle wählen.");
         }
-        LolalyticsPairs teammates = client.teammates(slug, segment, lane, readFor(period));
-        return StatsDto.pairings(teammates, lane, row == null ? 0 : row.games());
+        LolalyticsPairs teammates = client.teammates(page.slug(), segment, page.lane(), readFor(period));
+        return StatsDto.pairings(teammates, page.lane(), page.games());
     }
 
     /**
@@ -177,8 +177,9 @@ final class StatsEndpoint {
         String lane = LolalyticsClient.lane(role);
         GameData data = ctx.awaitData();
         LolalyticsFullTierList list = client.fullTierList(segment, lane, period, readFor(period));
-        String slug = slug(list, ally);
-        String opponent = slug(list, enemy);
+        ChampionPages pages = new ChampionPages(list);
+        String slug = page(pages, ally, role).slug();
+        String opponent = page(pages, enemy, role).slug();
         LolalyticsBuild general = client.build(slug, segment, lane, period, readFor(period));
         LolalyticsBuild matchup = client.matchup(slug, opponent, segment, lane, lane, readFor(period));
         return LaneDto.advice(LaneAdvice.of(general, matchup, data::rune), LaneItems.of(general, matchup));
@@ -199,19 +200,11 @@ final class StatsEndpoint {
                 region);
     }
 
-    private static String slug(LolalyticsFullTierList list, int championKey) {
-        String slug = list.slugs().get(championKey);
-        if (slug == null) {
-            throw new ApiException(404, "Champion bei Lolalytics nicht gefunden");
-        }
-        return slug;
+    private static ChampionPages.Page page(LolalyticsFullTierList list, int championKey, Role role) {
+        return page(new ChampionPages(list), championKey, role);
     }
 
-    /** Lane der gewählten Rolle; ohne Rolle die Hauptlane laut Liste oder {@code null}. */
-    private static String lane(Role role, LolalyticsFullTierList.Row row) {
-        if (role != null) {
-            return LolalyticsClient.lane(role);
-        }
-        return row != null && LolalyticsClient.isLane(row.lane()) ? row.lane() : null;
+    private static ChampionPages.Page page(ChampionPages pages, int championKey, Role role) {
+        return pages.of(championKey, role).orElseThrow(() -> new ApiException(404, "Champion bei Lolalytics nicht gefunden"));
     }
 }

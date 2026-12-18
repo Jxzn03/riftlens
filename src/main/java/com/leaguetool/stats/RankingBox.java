@@ -35,6 +35,19 @@ public record RankingBox<K>(boolean best, List<Row<K>> rows, Optional<Row<K>> mo
     }
 
     /**
+     * Graut alle Zeilen aus, wenn keine die Mindest-Stichprobe erreicht. Für Boxen mit oft nur einer Handvoll Spiele
+     * (Kombinationen nach einem ersten Item), deren Winrates sonst wie belastbare Werte aussähen.
+     */
+    public RankingBox<K> dimmedWithoutBest() {
+        return best ? this : new RankingBox<>(false, rows.stream().map(RankingBox::dimmed).toList(),
+                mostPlayed.map(RankingBox::dimmed), minGames);
+    }
+
+    private static <K> Row<K> dimmed(Row<K> row) {
+        return new Row<>(row.line(), true, row.snowball());
+    }
+
+    /**
      * @param order    die Zeilen aus {@link StatRanking#best} in Anzeige-Reihenfolge
      * @param limit    höchstens so viele Zeilen
      * @param fill     füllt freie Plätze hinter den besten mit den häufigsten Einträgen unter der Mindest-Stichprobe auf

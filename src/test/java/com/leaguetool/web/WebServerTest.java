@@ -2,6 +2,7 @@ package com.leaguetool.web;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.leaguetool.config.AppSettings;
 import com.leaguetool.data.http.HttpResult;
@@ -496,7 +497,10 @@ class WebServerTest {
         try {
             HttpResponse<String> report = assertTimeoutPreemptively(Duration.ofSeconds(5), () -> get("/api/stats/report/103", true));
             assertEquals(200, report.statusCode(), report.body());
-            assertEquals(json.readTree(fresh), json.readTree(report.body()), "alte Werte sofort");
+            ObjectNode shown = (ObjectNode) json.readTree(report.body());
+            assertTrue(shown.remove("outdated").asBoolean(), "Hinweis, dass neue Werte folgen");
+            assertFalse(json.readTree(fresh).has("outdated"));
+            assertEquals(json.readTree(fresh), shown, "alte Werte sofort");
         } finally {
             releaseList.countDown();
             releaseBuild.countDown();

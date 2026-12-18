@@ -1,6 +1,5 @@
 package com.leaguetool.draft;
 
-import com.leaguetool.draft.DraftArchive.Draft;
 import com.leaguetool.draft.FearlessSeries.Format;
 import com.leaguetool.draft.FearlessSeries.Result;
 import com.leaguetool.draft.RolePredictor.Slot;

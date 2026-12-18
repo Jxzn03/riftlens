@@ -14,8 +14,10 @@ Teil der Nutzer-Doku zum Summoner-Tab ([`nutzung-summoner.md`](nutzung-summoner.
   mit einer Anfrage nach. Ohne API-Key lassen sich nur schon gespeicherte Matches aufklappen. Beide Ordner sind
   begrenzt (Teilnehmer 5000 Matches, Historien 40 Spieler, eigene Konten bleiben immer):
   [`nutzung-speicher.md`](nutzung-speicher.md).
-- Die Timeline eines Matches (Reiter „Timeline“, „Build“ oder „CS“) kostet beim ersten Öffnen eine Anfrage und liegt dann in
-  `cache/_global/riot/timeline/<matchId>.json.gz` (höchstens 500 Matches).
+- Die Timeline eines Matches kostet einmal eine Anfrage: beim ersten Aufklappen (Goldabstand nach 15 Minuten für die
+  Wertung), bei eigenen Konten für die neuesten 20 Spiele nach der Abfrage, sonst beim Öffnen von „Timeline“, „Build“ oder
+  „CS“. Für die Wertung wird nie auf das Rate-Limit gewartet. Sie liegt dann in
+  `cache/_global/riot/timeline/<matchId>.json.gz` (höchstens 500 Matches), das Gold dauerhaft bei den Teilnehmern.
 - Mit einem Dev- oder Personal-Key gelten 100 Anfragen in 2 Minuten. Der erste Abruf dauert dadurch bei 500 Matches
   etwa 10, bei 1000 etwa 20 Minuten; für 1000 erscheint ein eigener Warnhinweis. Die Anzeige schätzt die Restzeit.
   Zwischendurch wird gespeichert, ein Abbruch verliert nichts. Riot hält Matches nur etwa zwei Jahre vor.

@@ -407,7 +407,7 @@ class FearlessStoreTest {
         // Der Archiv-Draft hat die Seiten vertauscht: dort ist 6..10 das eigene Team.
         java.util.List<com.leaguetool.draft.RolePredictor.Slot> archivedAlly = new java.util.ArrayList<>(draft(0).enemy());
         archivedAlly.set(0, new com.leaguetool.draft.RolePredictor.Slot(6, com.leaguetool.model.Role.TOP));
-        DraftArchive.Draft archived = new DraftArchive.Draft(archivedAlly, draft(0).ally(), java.util.List.of());
+        Draft archived = new Draft(archivedAlly, draft(0).ally(), java.util.List.of());
         assertEquals(1, store.updateRolesMatching(archived));
         Game game = store().active().orElseThrow().games().get(0);
         assertEquals(com.leaguetool.model.Role.TOP, game.draft().enemy().get(0).forcedRole(), "Rolle auf der richtigen Seite");

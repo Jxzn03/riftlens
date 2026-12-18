@@ -177,6 +177,23 @@ class RiotApiClientTest {
     }
 
     @Test
+    void withoutRetryEveryErrorFailsAtOnceButTheRateLimitIsRemembered() {
+        String match = EUROPE + "/lol/match/v5/matches/EUW1_5";
+        http.respond(match, ScriptedFetcher.status(503));
+        assertEquals(503, assertThrows(RiotApiException.class, () -> client().match("EUW1_5", false)).status());
+        String broken = EUROPE + "/lol/match/v5/matches/EUW1_6";
+        http.fail(broken, new SocketTimeoutException("timeout"));
+        assertThrows(SocketTimeoutException.class, () -> client().match("EUW1_6", false));
+        String timeline = match + "/timeline";
+        http.respond(timeline, ScriptedFetcher.status(429, "Retry-After", "100"));
+        assertEquals(429, assertThrows(RiotApiException.class, () -> client().matchTimeline("EUW1_5", false)).status());
+
+        assertEquals(List.of(match, broken, timeline), http.urls());
+        assertTrue(time.sleeps().isEmpty());
+        assertEquals(100 * SECOND, client().nanosUntilAvailable(1));
+    }
+
+    @Test
     void retriesTransientNetworkErrorsWithBackoff() throws Exception {
         String url = EUW + "/lol/status/v4/platform-data";
         http.fail(url, new SocketTimeoutException("timeout"), new ConnectException("reset")).respond(url, okStatus());

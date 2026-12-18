@@ -9,6 +9,8 @@ import java.util.Set;
 import java.util.function.IntPredicate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class LolalyticsCoreBuildsTest {
 
@@ -87,5 +89,58 @@ class LolalyticsCoreBuildsTest {
         List<StatLine<Integer>> second = LolalyticsCoreBuilds.itemAt(builds, BOOTS, 1, 10_000);
         assertEquals(List.of(3742, 3053), second.stream().map(StatLine::key).toList());
         assertEquals(600, second.get(1).games(), "Sterak's als zweites Item nach Ghostblade und nach Stridebreaker");
+    }
+
+    @Test
+    void threeItemsWithoutBootsCountForTheirFirstTwoItems() {
+        // Bel'Veth-Fall: Das dritte fertige Item gibt es nur in weit fortgeschrittenen Spielen, die Winrate ist überhöht.
+        List<StatLine<List<Integer>>> merged = LolalyticsCoreBuilds.merge(List.of(
+                build("3142_3742_3053", 0.65, 0.05, 500),
+                build("3142_3047_3742", 0.55, 0.07, 700),
+                build("6631_3053_3742", 0.60, 0.01, 100)), BOOTS);
+
+        assertEquals(List.of(List.of(3142, 3047, 3742), List.of(6631, 3053)), merged.stream().map(StatLine::key).toList(),
+                "angezeigt wird der Build mit Boots, ohne einen solchen nur der Pfad");
+        assertEquals(1200, merged.get(0).games());
+        assertEquals((0.65 * 500 + 0.55 * 700) / 1200, merged.get(0).winRate(), 1e-3);
+    }
+
+    @Test
+    void championsWithoutBootsKeepPathsOfThreeItems() {
+        List<StatLine<List<Integer>>> merged = LolalyticsCoreBuilds.merge(List.of(
+                build("3142_3742_3053", 0.55, 0.05, 500),
+                build("3142_3742_6631", 0.54, 0.04, 400),
+                build("3142_3047_3742", 0.50, 0.01, 100)), BOOTS);
+
+        assertEquals(List.of(List.of(3142, 3742, 3053), List.of(3142, 3742, 6631), List.of(3142, 3047, 3742)),
+                merged.stream().map(StatLine::key).toList());
+    }
+
+    @Test
+    void rabadonsMarksAPathOnlyAsSecondItemWithoutBoots() {
+        assertTrue(LolalyticsCoreBuilds.isSnowball(List.of(3142, 3047, 3089), BOOTS));
+        assertTrue(LolalyticsCoreBuilds.isSnowball(List.of(3142, 3089, 3742), BOOTS));
+        assertFalse(LolalyticsCoreBuilds.isSnowball(List.of(3142, 3742, 3089), BOOTS), "drittes Item");
+        assertFalse(LolalyticsCoreBuilds.isSnowball(List.of(3047, 3089, 3742), BOOTS), "erstes Item, Boots zählen nicht");
+    }
+
+    @Test
+    void followingBuildsOnlyContainTheChosenFirstItem() {
+        LolalyticsCoreBuilds.Following after = LolalyticsCoreBuilds.after(3142, List.of(
+                build("3047_3142_3742", 0.50, 0.06, 600),
+                build("3142_3111_3742", 0.60, 0.03, 300),
+                build("3142_3742_3053", 0.70, 0.01, 100),
+                build("3142_3047_3041", 0.80, 0.01, 200),
+                build("6631_3047_3142", 0.54, 0.07, 700)), BOOTS, 2000).orElseThrow();
+
+        assertEquals(List.of(3742, 3041), after.second().stream().map(StatLine::key).toList());
+        assertEquals(1000, after.second().get(0).games());
+        assertEquals(0.5, after.second().get(0).pickRate(), 1e-12, "Anteil an den Spielen mit dem ersten Item");
+        assertEquals(0.55, after.winRate(), 1e-12, "Vergleichswert ohne Mejai's");
+        assertEquals(List.of(List.of(3047, 3142, 3742), List.of(3142, 3111, 3742), List.of(3142, 3047, 3041)),
+                after.builds().stream().map(StatLine::key).toList(), "konkrete Builds ohne die Variante ohne Boots");
+        assertEquals(List.of(3047, 3111), after.boots().stream().map(StatLine::key).toList());
+        assertEquals(800, after.boots().get(0).games());
+        assertTrue(LolalyticsCoreBuilds.after(3053, List.of(build("3047_3142_3742", 0.5, 0.1, 600)), BOOTS, 100).isEmpty());
     }
 }

@@ -66,7 +66,9 @@ function RatingHelp({ match }) {
     <table class="rating-weights"><thead><tr><th>Teilwert</th>${columns.map(([name]) => html`<th key=${name}>${name}</th>`)}</tr></thead>
       <tbody>${RATING_PARTS.filter(([key]) => columns.some(([, r]) => r.weights[key] > 0)).map(([key, name]) => html`<tr key=${key}>
         <td>${name}</td>${columns.map(([role, r]) => html`<td key=${role}>${weightText(r.weights, key)}</td>`)}</tr>`)}
-        <tr><td>Üblich bei dieser Dauer</td>${columns.map(([role, r]) => html`<td key=${role}>${decimal(r.typical, 2)}</td>`)}</tr></tbody></table>
+        <tr><td>Üblich bei dieser Dauer</td>${columns.map(([role, r]) => html`<td key=${role}>${decimal(r.typical, 2)}</td>`)}</tr>
+        ${players.some((p) => match.ratings[p.slot]?.steps.laneGold != null) ? html`<tr><td>Gold zum Lane-Gegner nach 15 min</td>
+          <td colspan=${columns.length}>±0,2 Punkte je 1000</td></tr>` : null}</tbody></table>
   </div></div></span>`;
 }
 
@@ -225,6 +227,7 @@ const CHECK_NAMES = {
 const checkValue = (check, value) => (check.metric === 'PARTICIPATION' ? number(Math.round(value * 100))
   : value >= 100 ? number(Math.round(value)) : decimal(value, Number.isInteger(value) ? 0 : 2));
 const signedDecimal = (value) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${decimal(Math.abs(value), 2)}`;
+const signedNumber = (value) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${number(Math.abs(value))}`;
 /** Grün für Gewinn, rot für Verlust; was auf 0,00 gerundet wird, bleibt neutral. */
 const gainTone = (value) => (value >= 0.005 ? 'gain' : value <= -0.005 ? 'loss' : '');
 
@@ -251,6 +254,8 @@ function RatingSteps({ rating }) {
           <td class=${gainTone(c.deviation)}>${signedDecimal(c.deviation)}</td><td>${c.share ? `${Math.round(c.share * 100)} %` : 'zählt nicht'}</td><td></td></tr>`)}
         ${steps.checks.length && note(key) ? html`<tr class="rating-check"><td colspan="8">${note(key)}</td></tr>` : null}`)}
       <tr class="rating-part"><td colspan="7">Spieldauer (üblich ${decimal(typical, 2)} statt 5)</td><td class=${gainTone(steps.length)}>${signedDecimal(steps.length)}</td></tr>
+      ${steps.laneGold == null ? null : html`<tr class="rating-part"><td colspan="7">Gold zum Lane-Gegner nach 15 min: ${signedNumber(steps.laneGold)} (0,2 je 1000)</td><td
+        class=${gainTone(steps.lane)}>${signedDecimal(steps.lane)}</td></tr>`}
       <tr class="rating-part"><td colspan="7">Wertung${steps.total < 0 || steps.total > 10 ? ', begrenzt auf 0 bis 10' : ''}</td><td>${decimal(steps.total, 2)} → ${decimal(score)}</td></tr>
     </tbody></table>
     <p>Abstand = ln((Wert + ¼ Schnitt) / (Erwartet + ¼ Schnitt)) ÷ Streuung, bei Toden umgekehrt. Teilwert = 5 + 2 × Abstand (nach Anteil gemittelt).<br />Punkte = (Teilwert − 5) × Gewicht × ${decimal(scale, 2)}. Kleine Abweichungen kommen vom Runden.</p>

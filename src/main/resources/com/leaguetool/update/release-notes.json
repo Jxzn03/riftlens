@@ -1,5 +1,35 @@
 [
   {
+    "version": "3.1.0",
+    "date": "2026-12-18",
+    "title": "Champions: Builds nach erstem Item",
+    "sections": [
+      {
+        "kind": "new",
+        "items": [
+          "Champions: Ein Klick auf ein erstes Item zeigt passende Core-Builds, zweite Items und Boots",
+          "Champions: „Selten, aber stark“ zeigt seltene späte Items mit hoher Winrate",
+          "Summoner: Der Goldabstand zum Lane-Gegner nach 15 Minuten zählt in der Wertung"
+        ]
+      },
+      {
+        "kind": "improved",
+        "items": [
+          "Champions: Core-Builds sind besser vergleichbar, Builds mit drei Items ohne Boots stehen nicht mehr zu weit oben",
+          "Champions: Zweite Items stehen auch bei den Items nach dem Core-Build",
+          "Champions: Rabadon's als zweites Item ist als Snowballing markiert",
+          "Summoner: Top wird in der Wertung nicht mehr so stark abgewertet"
+        ]
+      },
+      {
+        "kind": "fixed",
+        "items": [
+          "Champions: Erneuerte Statistiken erscheinen ohne Neustart"
+        ]
+      }
+    ]
+  },
+  {
     "version": "3.0.1",
     "date": "2026-12-17",
     "title": "Summoner: Wertung je Rolle",

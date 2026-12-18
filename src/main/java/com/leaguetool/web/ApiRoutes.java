@@ -38,11 +38,11 @@ final class ApiRoutes {
         this.stats = new StatsEndpoint(ctx);
         this.draft = new DraftEndpoint(ctx);
         this.lane = new LaneEndpoint(ctx);
-        // Eine Archiv-Instanz für beide Endpunkte, sonst veraltet ihr Speicherstand.
-        DraftArchive drafts = new DraftArchive(ctx.settings().draftArchiveFile());
-        FearlessArchive series = new FearlessArchive(new FearlessStore(ctx.settings().fearlessFile()), drafts);
-        this.archive = new DraftArchiveEndpoint(ctx, drafts, series);
-        this.fearless = new FearlessEndpoint(ctx, series, drafts);
+        // Eine Instanz für beide Endpunkte, sonst veraltet ihr Speicherstand.
+        FearlessArchive drafts = new FearlessArchive(new FearlessStore(ctx.settings().fearlessFile()),
+                new DraftArchive(ctx.settings().draftArchiveFile()));
+        this.archive = new DraftArchiveEndpoint(ctx, drafts);
+        this.fearless = new FearlessEndpoint(ctx, drafts);
         this.summoner = new SummonerEndpoint(ctx);
         this.pool = new PoolEndpoint(ctx);
         this.settings = new SettingsEndpoint(ctx);
@@ -73,7 +73,7 @@ final class ApiRoutes {
             case "POST draft" -> draft(body);
             case "GET lane" -> lane.handle(path, params);
             case "POST pool" -> pool(body);
-            case "GET draft-archive" -> local(archive::get);
+            case "GET draft-archive" -> local(archive::list);
             case "POST draft-archive" -> local(() -> path.size() == 1 ? archive.record(Input.jsonObject(body)) : archive.restore(path));
             case "DELETE draft-archive" -> local(() -> archive.delete(path));
             case "PUT draft-archive" -> local(() -> archive.updateRoles(path, Input.jsonObject(body)));

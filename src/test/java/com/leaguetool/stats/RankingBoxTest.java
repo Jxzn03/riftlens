@@ -35,6 +35,8 @@ class RankingBoxTest {
         assertFalse(box.best());
         assertEquals(List.of(2, 1), box.rows().stream().map(r -> r.line().key()).toList());
         assertTrue(box.rows().stream().noneMatch(RankingBox.Row::belowMin));
+        assertTrue(box.dimmedWithoutBest().rows().stream().allMatch(RankingBox.Row::belowMin));
+        assertEquals(RankingBox.of(BOOTS, 6, true), RankingBox.of(BOOTS, 6, true).dimmedWithoutBest(), "nur ohne beste Zeilen");
     }
 
     @Test
@@ -45,6 +47,15 @@ class RankingBoxTest {
         assertEquals(3047, box.mostPlayed().orElseThrow().line().key());
         assertTrue(box.mostPlayed().orElseThrow().snowball());
         assertEquals(1, box.rows().stream().filter(RankingBox.Row::snowball).count());
+    }
+
+    @Test
+    void outliersRankBehindTheOthersWithoutChangingTheirOrder() {
+        List<StatLine<Integer>> lines = List.of(line(1, 10_000, 0.52), line(2, 300, 0.56), line(3041, 500, 0.81));
+        StatRanking<Integer> ranking = StatRanking.of(lines, 100, key -> key == 3041);
+        assertEquals(3041, ranking.best().get(2).key());
+        assertEquals(StatRanking.of(lines.subList(0, 2), 100).best(), ranking.best().subList(0, 2));
+        assertEquals(1, ranking.top().orElseThrow().key());
     }
 
     private static StatLine<Integer> line(int id, int games, double winRate) {

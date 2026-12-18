@@ -18,21 +18,13 @@
       "pickRate" : 0.07,
       "key" : [ 6655, 3020, 4645 ]
     }, {
-      "games" : 20000,
-      "wins" : 10720,
-      "winRate" : 0.536,
-      "lower" : 0.5290820852170676,
-      "upper" : 0.5429040876788427,
-      "pickRate" : 0.2,
+      "games" : 25000,
+      "wins" : 13320,
+      "winRate" : 0.5328,
+      "lower" : 0.5266107200865853,
+      "upper" : 0.5389792011037651,
+      "pickRate" : 0.25,
       "key" : [ 3118, 3020, 4645 ]
-    }, {
-      "games" : 5000,
-      "wins" : 2600,
-      "winRate" : 0.52,
-      "lower" : 0.5061417527044632,
-      "upper" : 0.5338275380900336,
-      "pickRate" : 0.05,
-      "key" : [ 3118, 4645, 3089 ]
     }, {
       "games" : 9000,
       "wins" : 5940,
@@ -42,16 +34,27 @@
       "pickRate" : 0.09,
       "key" : [ 3041, 3020, 3118 ],
       "snowball" : true
+    }, {
+      "games" : 300,
+      "wins" : 150,
+      "winRate" : 0.5,
+      "lower" : 0.44377849611195097,
+      "upper" : 0.556221503888049,
+      "pickRate" : 0.003,
+      "key" : [ 3102, 3020, 3089 ],
+      "snowball" : true,
+      "belowMin" : true
     } ],
     "mostPlayed" : {
-      "games" : 20000,
-      "wins" : 10720,
-      "winRate" : 0.536,
-      "lower" : 0.5290820852170676,
-      "upper" : 0.5429040876788427,
-      "pickRate" : 0.2,
+      "games" : 25000,
+      "wins" : 13320,
+      "winRate" : 0.5328,
+      "lower" : 0.5266107200865853,
+      "upper" : 0.5389792011037651,
+      "pickRate" : 0.25,
       "key" : [ 3118, 3020, 4645 ]
-    }
+    },
+    "average" : 0.5365625
   },
   "boots" : {
     "best" : true,
@@ -105,7 +108,7 @@
       "pickRate" : 0.9,
       "key" : [ 1056, 2003, 2003 ]
     }
-  },
+  },
   "runePages" : {
     "best" : true,
     "minGames" : 1000,
@@ -355,7 +358,7 @@
       "pickRate" : 0.8,
       "key" : [ "Q", "W", "E" ]
     }
-  },
+  },
   "spellCombos" : {
     "best" : true,
     "minGames" : 1000,
@@ -583,6 +586,7 @@
     "pickRate" : 0.2,
     "games" : 20000,
     "snowball" : false,
+    "lift" : 0.0,
     "slots" : [ {
       "slot" : 3,
       "games" : 20000
@@ -593,6 +597,7 @@
     "pickRate" : 0.079,
     "games" : 7900,
     "snowball" : false,
+    "lift" : 0.0,
     "slots" : [ {
       "slot" : 4,
       "games" : 7000
@@ -606,11 +611,13 @@
     "pickRate" : 0.02,
     "games" : 2000,
     "snowball" : true,
+    "lift" : 0.1,
     "slots" : [ {
       "slot" : 4,
       "games" : 2000
     } ]
   } ],
+  "rareLateItems" : [ ],
   "firstItems" : {
     "best" : true,
     "minGames" : 1000,
@@ -658,7 +665,8 @@
       "pickRate" : 0.6,
       "key" : [ 3118 ]
     },
-    "derived" : false
+    "derived" : false,
+    "average" : 0.5329268292682927
   },
   "secondItems" : {
     "best" : true,
@@ -687,6 +695,7 @@
       "upper" : 0.556221503888049,
       "pickRate" : 0.003,
       "key" : [ 3089 ],
+      "snowball" : true,
       "belowMin" : true
     } ],
     "mostPlayed" : {
@@ -698,7 +707,322 @@
       "pickRate" : 0.32,
       "key" : [ 4645 ]
     },
-    "derived" : true
+    "derived" : true,
+    "average" : 0.5636585365853658
+  },
+  "combos" : {
+    "3118" : {
+      "average" : 0.5328,
+      "builds" : {
+        "best" : true,
+        "minGames" : 1200,
+        "lines" : [ {
+          "games" : 20000,
+          "wins" : 10720,
+          "winRate" : 0.536,
+          "lower" : 0.5290820852170676,
+          "upper" : 0.5429040876788427,
+          "pickRate" : 0.3333333333333333,
+          "key" : [ 3118, 3020, 4645 ]
+        } ],
+        "mostPlayed" : {
+          "games" : 20000,
+          "wins" : 10720,
+          "winRate" : 0.536,
+          "lower" : 0.5290820852170676,
+          "upper" : 0.5429040876788427,
+          "pickRate" : 0.3333333333333333,
+          "key" : [ 3118, 3020, 4645 ]
+        }
+      },
+      "second" : {
+        "best" : true,
+        "minGames" : 1200,
+        "lines" : [ {
+          "games" : 25000,
+          "wins" : 13320,
+          "winRate" : 0.5328,
+          "lower" : 0.5266107200865853,
+          "upper" : 0.5389792011037651,
+          "pickRate" : 0.4166666666666667,
+          "key" : [ 4645 ]
+        } ],
+        "mostPlayed" : {
+          "games" : 25000,
+          "wins" : 13320,
+          "winRate" : 0.5328,
+          "lower" : 0.5266107200865853,
+          "upper" : 0.5389792011037651,
+          "pickRate" : 0.4166666666666667,
+          "key" : [ 4645 ]
+        }
+      },
+      "boots" : {
+        "best" : true,
+        "minGames" : 1200,
+        "lines" : [ {
+          "games" : 20000,
+          "wins" : 10720,
+          "winRate" : 0.536,
+          "lower" : 0.5290820852170676,
+          "upper" : 0.5429040876788427,
+          "pickRate" : 0.3333333333333333,
+          "key" : [ 3020 ]
+        } ],
+        "mostPlayed" : {
+          "games" : 20000,
+          "wins" : 10720,
+          "winRate" : 0.536,
+          "lower" : 0.5290820852170676,
+          "upper" : 0.5429040876788427,
+          "pickRate" : 0.3333333333333333,
+          "key" : [ 3020 ]
+        }
+      },
+      "lateItems" : [ {
+        "item" : 3157,
+        "winRate" : 0.566,
+        "pickRate" : 0.2,
+        "games" : 20000,
+        "snowball" : false,
+        "lift" : 0.0,
+        "slots" : [ {
+          "slot" : 3,
+          "games" : 20000
+        } ]
+      }, {
+        "item" : 3089,
+        "winRate" : 0.6022784810126582,
+        "pickRate" : 0.079,
+        "games" : 7900,
+        "snowball" : false,
+        "lift" : 0.0,
+        "slots" : [ {
+          "slot" : 4,
+          "games" : 7000
+        }, {
+          "slot" : 5,
+          "games" : 900
+        } ]
+      }, {
+        "item" : 3041,
+        "winRate" : 0.7,
+        "pickRate" : 0.02,
+        "games" : 2000,
+        "snowball" : true,
+        "lift" : 0.1,
+        "slots" : [ {
+          "slot" : 4,
+          "games" : 2000
+        } ]
+      } ],
+      "rareLateItems" : [ ]
+    },
+    "6655" : {
+      "average" : 0.55,
+      "builds" : {
+        "best" : true,
+        "minGames" : 600,
+        "lines" : [ {
+          "games" : 7000,
+          "wins" : 3850,
+          "winRate" : 0.55,
+          "lower" : 0.5383212124434658,
+          "upper" : 0.5616239376581587,
+          "pickRate" : 0.23333333333333334,
+          "key" : [ 6655, 3020, 4645 ]
+        } ],
+        "mostPlayed" : {
+          "games" : 7000,
+          "wins" : 3850,
+          "winRate" : 0.55,
+          "lower" : 0.5383212124434658,
+          "upper" : 0.5616239376581587,
+          "pickRate" : 0.23333333333333334,
+          "key" : [ 6655, 3020, 4645 ]
+        }
+      },
+      "second" : {
+        "best" : true,
+        "minGames" : 600,
+        "lines" : [ {
+          "games" : 7000,
+          "wins" : 3850,
+          "winRate" : 0.55,
+          "lower" : 0.5383212124434658,
+          "upper" : 0.5616239376581587,
+          "pickRate" : 0.23333333333333334,
+          "key" : [ 4645 ]
+        } ],
+        "mostPlayed" : {
+          "games" : 7000,
+          "wins" : 3850,
+          "winRate" : 0.55,
+          "lower" : 0.5383212124434658,
+          "upper" : 0.5616239376581587,
+          "pickRate" : 0.23333333333333334,
+          "key" : [ 4645 ]
+        }
+      },
+      "boots" : {
+        "best" : true,
+        "minGames" : 600,
+        "lines" : [ {
+          "games" : 7000,
+          "wins" : 3850,
+          "winRate" : 0.55,
+          "lower" : 0.5383212124434658,
+          "upper" : 0.5616239376581587,
+          "pickRate" : 0.23333333333333334,
+          "key" : [ 3020 ]
+        } ],
+        "mostPlayed" : {
+          "games" : 7000,
+          "wins" : 3850,
+          "winRate" : 0.55,
+          "lower" : 0.5383212124434658,
+          "upper" : 0.5616239376581587,
+          "pickRate" : 0.23333333333333334,
+          "key" : [ 3020 ]
+        }
+      },
+      "lateItems" : [ {
+        "item" : 3157,
+        "winRate" : 0.566,
+        "pickRate" : 0.2,
+        "games" : 20000,
+        "snowball" : false,
+        "lift" : 0.0,
+        "slots" : [ {
+          "slot" : 3,
+          "games" : 20000
+        } ]
+      }, {
+        "item" : 3089,
+        "winRate" : 0.6022784810126582,
+        "pickRate" : 0.079,
+        "games" : 7900,
+        "snowball" : false,
+        "lift" : 0.0,
+        "slots" : [ {
+          "slot" : 4,
+          "games" : 7000
+        }, {
+          "slot" : 5,
+          "games" : 900
+        } ]
+      }, {
+        "item" : 3041,
+        "winRate" : 0.7,
+        "pickRate" : 0.02,
+        "games" : 2000,
+        "snowball" : true,
+        "lift" : 0.1,
+        "slots" : [ {
+          "slot" : 4,
+          "games" : 2000
+        } ]
+      } ],
+      "rareLateItems" : [ ]
+    },
+    "3041" : {
+      "average" : 0.66,
+      "builds" : {
+        "best" : true,
+        "minGames" : 200,
+        "lines" : [ {
+          "games" : 9000,
+          "wins" : 5940,
+          "winRate" : 0.66,
+          "lower" : 0.6501466593629451,
+          "upper" : 0.6697168086927346,
+          "pickRate" : 0.9,
+          "key" : [ 3041, 3020, 3118 ],
+          "snowball" : true
+        } ],
+        "mostPlayed" : {
+          "games" : 9000,
+          "wins" : 5940,
+          "winRate" : 0.66,
+          "lower" : 0.6501466593629451,
+          "upper" : 0.6697168086927346,
+          "pickRate" : 0.9,
+          "key" : [ 3041, 3020, 3118 ],
+          "snowball" : true
+        }
+      },
+      "second" : {
+        "best" : true,
+        "minGames" : 200,
+        "lines" : [ {
+          "games" : 9000,
+          "wins" : 5940,
+          "winRate" : 0.66,
+          "lower" : 0.6501466593629451,
+          "upper" : 0.6697168086927346,
+          "pickRate" : 0.9,
+          "key" : [ 3118 ]
+        } ],
+        "mostPlayed" : {
+          "games" : 9000,
+          "wins" : 5940,
+          "winRate" : 0.66,
+          "lower" : 0.6501466593629451,
+          "upper" : 0.6697168086927346,
+          "pickRate" : 0.9,
+          "key" : [ 3118 ]
+        }
+      },
+      "boots" : {
+        "best" : true,
+        "minGames" : 200,
+        "lines" : [ {
+          "games" : 9000,
+          "wins" : 5940,
+          "winRate" : 0.66,
+          "lower" : 0.6501466593629451,
+          "upper" : 0.6697168086927346,
+          "pickRate" : 0.9,
+          "key" : [ 3020 ]
+        } ],
+        "mostPlayed" : {
+          "games" : 9000,
+          "wins" : 5940,
+          "winRate" : 0.66,
+          "lower" : 0.6501466593629451,
+          "upper" : 0.6697168086927346,
+          "pickRate" : 0.9,
+          "key" : [ 3020 ]
+        }
+      },
+      "lateItems" : [ {
+        "item" : 3157,
+        "winRate" : 0.566,
+        "pickRate" : 0.2,
+        "games" : 20000,
+        "snowball" : false,
+        "lift" : 0.0,
+        "slots" : [ {
+          "slot" : 3,
+          "games" : 20000
+        } ]
+      }, {
+        "item" : 3089,
+        "winRate" : 0.6022784810126582,
+        "pickRate" : 0.079,
+        "games" : 7900,
+        "snowball" : false,
+        "lift" : 0.0,
+        "slots" : [ {
+          "slot" : 4,
+          "games" : 7000
+        }, {
+          "slot" : 5,
+          "games" : 900
+        } ]
+      } ],
+      "rareLateItems" : [ ]
+    }
   },
   "lateItemsMinute" : 28,
   "minGames" : 1000

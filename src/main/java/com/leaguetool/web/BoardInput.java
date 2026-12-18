@@ -2,8 +2,7 @@ package com.leaguetool.web;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.leaguetool.data.GameData;
-import com.leaguetool.draft.DraftArchive;
-import com.leaguetool.draft.DraftArchive.Draft;
+import com.leaguetool.draft.Draft;
 import com.leaguetool.draft.RolePredictor.Slot;
 import com.leaguetool.model.Role;
 import com.leaguetool.util.Json;
@@ -33,7 +32,7 @@ final class BoardInput {
     static Draft board(JsonNode body, GameData data, String incompleteMessage) {
         List<Slot> ally = slots(body.path("ally"), data);
         List<Slot> enemy = slots(body.path("enemy"), data);
-        if (ally.size() != DraftArchive.TEAM_SIZE || enemy.size() != DraftArchive.TEAM_SIZE) {
+        if (ally.size() != Draft.TEAM_SIZE || enemy.size() != Draft.TEAM_SIZE) {
             throw new ApiException(400, incompleteMessage);
         }
         requireDistinct(ally, enemy);
@@ -42,7 +41,7 @@ final class BoardInput {
 
     /** Die Bans in der Reihenfolge der Anfrage. */
     static Set<Integer> bans(JsonNode list, GameData data) {
-        return championKeys(list, data, DraftArchive.MAX_BANS, "Höchstens " + DraftArchive.MAX_BANS + " Bans.");
+        return championKeys(list, data, Draft.MAX_BANS, "Höchstens " + Draft.MAX_BANS + " Bans.");
     }
 
     static List<Slot> slots(JsonNode team, GameData data) {
@@ -57,7 +56,7 @@ final class BoardInput {
 
     /**
      * Plätze zum Überschreiben der Rollen eines gespeicherten Drafts. Ohne Abgleich mit den Spieldaten: Erlaubt sind
-     * ohnehin nur die Champions, die schon im gespeicherten Draft stehen ({@code DraftArchive.withRoles}).
+     * ohnehin nur die Champions, die schon im gespeicherten Draft stehen ({@code Draft.withRoles}).
      */
     static List<Slot> storedSlots(JsonNode team) {
         requireTeamSize(team.isArray() ? team.size() : Integer.MAX_VALUE);
@@ -72,8 +71,8 @@ final class BoardInput {
     }
 
     private static void requireTeamSize(int size) {
-        if (size > DraftArchive.TEAM_SIZE) {
-            throw new ApiException(400, "Ein Team hat höchstens " + DraftArchive.TEAM_SIZE + " Champions.");
+        if (size > Draft.TEAM_SIZE) {
+            throw new ApiException(400, "Ein Team hat höchstens " + Draft.TEAM_SIZE + " Champions.");
         }
     }
 

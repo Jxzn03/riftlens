@@ -114,4 +114,44 @@ class LolalyticsLateItemsTest {
     void noChampionGamesDoNotDivideByZero() {
         assertEquals(0, LolalyticsLateItems.of(List.of(slot(3, entry(1, 0.5, 200))), List.of(), 100, 10, 0).get(0).pickRate());
     }
+
+    private static List<Integer> items(List<LolalyticsLateItems.Line> lines) {
+        return lines.stream().map(LolalyticsLateItems.Line::item).toList();
+    }
+
+    @Test
+    void liftComparesWithTheAverageOfTheSameSlots() {
+        List<LolalyticsLateItems.Line> lines = merge(List.of(
+                slot(3, entry(1, 0.50, 1000), entry(2, 0.60, 1000)),
+                slot(4, entry(1, 0.70, 1000), entry(3, 0.70, 1000))));
+
+        assertEquals(List.of(1, 2, 3), items(lines));
+        assertEquals(-0.025, lines.get(0).lift(), 1e-9, "Platz 3: 5 Punkte unter 55 %, Platz 4: genau im Schnitt");
+        assertEquals(0.05, lines.get(1).lift(), 1e-9);
+        assertEquals(0, lines.get(2).lift(), 1e-9, "70 % sind auf Platz 4 normal");
+    }
+
+    @Test
+    void snowballingItemsDoNotRaiseTheAverage() {
+        List<LolalyticsLateItems.Line> lines = merge(List.of(
+                slot(3, entry(1, 0.50, 3000), entry(2, 0.54, 1000), entry(3041, 0.80, 2000))));
+
+        assertEquals(List.of(1, 3041, 2), items(lines));
+        assertEquals(0.03, lines.get(2).lift(), 1e-9, "Schnitt ohne Mejai's 51 %, mit Mejai's wären es 60,7 %");
+    }
+
+    @Test
+    void rareStrongItemsNeedGamesAndAClearLeadAndAreNotSnowballing() {
+        LolalyticsLateItems.Selection s = LolalyticsLateItems.select(List.of(slot(3,
+                entry(1, 0.56, 50_000), entry(2, 0.55, 40_000),
+                entry(3, 0.60, 5000), entry(4, 0.57, 4000), entry(5, 0.62, 3000), entry(3041, 0.80, 1000),
+                entry(6, 0.60, 400), entry(7, 0.80, 299))), List.of(), 100, 2, 4, CHAMPION_GAMES);
+
+        assertEquals(List.of(1, 2), items(s.frequent()));
+        assertEquals(List.of(5, 3), items(s.rareStrong()),
+                "4: Vorsprung zu klein; 3041: Snowballing; 6: zu unsicher; 7: unter 300 Spielen");
+        assertEquals(List.of(5), items(LolalyticsLateItems.select(List.of(slot(3,
+                entry(1, 0.56, 50_000), entry(2, 0.55, 40_000), entry(3, 0.60, 5000), entry(5, 0.62, 3000))),
+                List.of(), 100, 2, 1, CHAMPION_GAMES).rareStrong()), "höchstens so viele wie verlangt, stärkste zuerst");
+    }
 }

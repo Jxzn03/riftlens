@@ -203,6 +203,16 @@ public final class LolalyticsClient {
         return read(buildSource(slug, segment, lane, period), read, LolalyticsState::parseBuild);
     }
 
+    /**
+     * Liegt für diese Seite nur ein veralteter Eintrag vor? {@link Read#STALE_THEN_REFRESH} liefert dann die alten Werte
+     * und erneuert sie. Prüft nur das Alter der Datei, ohne Abruf; {@code false} ohne Eintrag.
+     */
+    public boolean buildOutdated(String slug, LolalyticsSegment segment, String lane, LolalyticsPeriod period) throws IOException {
+        Source source = buildSource(slug, segment, lane, period);
+        return cache.lastModified(FileCache.GLOBAL, source.key()).isPresent()
+                && !cache.isFresh(FileCache.GLOBAL, source.key(), MAX_AGE, source.notBefore());
+    }
+
     private Source buildSource(String slug, LolalyticsSegment segment, String lane, LolalyticsPeriod period) {
         requireSlug(slug);
         String t = safe(segment.tier(), DEFAULT_TIER);

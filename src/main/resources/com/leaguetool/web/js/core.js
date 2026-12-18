@@ -185,6 +185,11 @@ function remember(url, value) {
   cacheListeners.forEach((l) => l(url));
 }
 
+/** Vergisst die Antworten, deren URL auf {@code pattern} passt; gerade angezeigte bleiben bis zum nächsten Öffnen stehen. */
+export function forgetResponses(pattern) {
+  [...responseCache.keys()].filter((url) => pattern.test(url)).forEach((url) => responseCache.delete(url));
+}
+
 /** Antwort aus dem Speicher, als zuletzt gebraucht markiert; {@code undefined}, wenn sie fehlt. */
 export function cached(url) {
   if (!responseCache.has(url)) {
@@ -475,6 +480,51 @@ export function useDeferredUrl(url, delay, cachedUrl) {
     };
   }, [url, delay]);
   return value;
+}
+
+/** Wartezeiten (ms) zwischen den Nachfragen von {@link useRenewed}; danach gibt es bis zum nächsten Öffnen Ruhe. */
+const RENEW_DELAYS = [3000, 3000, 5000, 10_000, 20_000, 40_000, 60_000];
+
+/**
+ * Ersetzt eine veraltete Antwort ({@code outdated}) durch die neue, sobald das Backend sie im Hintergrund erneuert hat.
+ * Ohne das bliebe der alte Stand bis zum Programmende im Antwort-Speicher.
+ *
+ * @param fetched   Stand von {@link useFetch} zu {@code url}
+ * @param cachedUrl Anfrage, die nur aus dem frischen Cache des Backends antwortet (löst keinen Abruf aus)
+ */
+export function useRenewed(fetched, url, cachedUrl) {
+  const [renewed, setRenewed] = useState(null);
+  const outdated = Boolean(url && fetched.data && fetched.data.outdated) && !(renewed && renewed.url === url);
+  useEffect(() => {
+    if (!outdated) {
+      return undefined;
+    }
+    const controller = new AbortController();
+    let timer = 0;
+    const ask = (attempt) => {
+      if (attempt >= RENEW_DELAYS.length) {
+        return;
+      }
+      timer = setTimeout(async () => {
+        const data = await api.get(cachedUrl, controller.signal).catch(() => null);
+        if (controller.signal.aborted) {
+          return;
+        }
+        if (data && data.cached !== false) {
+          remember(url, data);
+          setRenewed({ url, data });
+        } else {
+          ask(attempt + 1);
+        }
+      }, RENEW_DELAYS[attempt]);
+    };
+    ask(0);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [outdated, url]);
+  return renewed && renewed.url === url ? { ...fetched, data: renewed.data } : fetched;
 }
 
 /**

@@ -1,6 +1,7 @@
 package com.leaguetool.stats.lolalytics;
 
 import com.leaguetool.data.lolalytics.LolalyticsBuild;
+import com.leaguetool.stats.SnowballItems;
 import com.leaguetool.stats.StatLine;
 
 import java.util.ArrayList;
@@ -18,6 +19,10 @@ import java.util.function.IntPredicate;
  * Eintrag zusammengefasst, egal welche Boots wann gekauft wurden. Spiele und Pickrate werden addiert, die Winrate nach
  * Spielen gewichtet; angezeigt wird die häufigste konkrete Reihenfolge samt Boots.
  *
+ * <p>Builds mit drei Items ohne Boots zählen zum Pfad ihrer ersten beiden Items. Als eigener Pfad stünden sie zu weit
+ * oben: Wer das dritte große Item fertig hat, ist weiter im Spiel (im Mittel 2,2 Punkte mehr Winrate als Builds mit
+ * Boots, Bel'Veth 65 % statt 57 %). Nur Champions, die praktisch immer ohne Boots spielen, behalten Pfade mit drei Items.
+ *
  * <p>Warum: Lolalytics trennt die Builds nach Boots und Kaufreihenfolge. Die Boots-Wahl hängt vor allem vom Gegner ab
  * (eigene Box) und zerlegt denselben Pfad in viele kleine Varianten, die dann die Rangliste füllen (z. B. Darius:
  * dreimal Ghostblade › Dead Man's Plate mit anderen Boots). Auf disjunkten Testspielen (lokaler Cache, Emerald+ gegen
@@ -25,6 +30,8 @@ import java.util.function.IntPredicate;
  * Spiele ab. Details: {@code docs/statistik-ranglisten.md}.
  */
 public final class LolalyticsCoreBuilds {
+
+    private static final double BOOTLESS_SHARE = 0.8;
 
     private LolalyticsCoreBuilds() {
     }
@@ -35,8 +42,12 @@ public final class LolalyticsCoreBuilds {
      */
     public static List<StatLine<List<Integer>>> merge(List<LolalyticsBuild.Entry> builds, IntPredicate isBoots) {
         Map<List<Integer>, Totals> byPath = new LinkedHashMap<>();
-        for (Build b : parse(builds)) {
-            byPath.computeIfAbsent(legendaries(b.ids(), isBoots), k -> new Totals()).add(b);
+        List<Build> parsed = parse(builds);
+        int length = bootless(parsed, isBoots) ? 3 : 2;
+        for (Build b : parsed) {
+            List<Integer> items = legendaries(b.ids(), isBoots);
+            List<Integer> path = items.subList(0, Math.min(length, items.size()));
+            byPath.computeIfAbsent(path, Totals::new).add(b, items.size() <= length);
         }
         return byPath.values().stream().flatMap(t -> t.line().stream())
                 .sorted(Comparator.<StatLine<List<Integer>>>comparingInt(StatLine::games).reversed())
@@ -96,20 +107,106 @@ public final class LolalyticsCoreBuilds {
      */
     public static List<StatLine<Integer>> itemAt(List<LolalyticsBuild.Entry> builds, IntPredicate isBoots, int index,
                                                  int championGames) {
-        Map<Integer, double[]> byItem = new LinkedHashMap<>();   // Spiele, Siege
+        Map<Integer, double[]> byItem = new LinkedHashMap<>();
         for (Build b : parse(builds)) {
             List<Integer> path = legendaries(b.ids(), isBoots);
             if (path.size() > index) {
-                double[] t = byItem.computeIfAbsent(path.get(index), k -> new double[2]);
-                t[0] += b.entry().games();
-                t[1] += b.entry().games() * b.entry().winRate();
+                add(byItem, path.get(index), b);
             }
         }
-        return byItem.entrySet().stream()
+        return lines(byItem, championGames);
+    }
+
+    /**
+     * Was nach einem ersten Item gebaut wird.
+     *
+     * @param builds   konkrete Builds samt Boots in Kaufreihenfolge
+     * @param second   zweites Item ohne Boots, unabhängig von den Boots
+     * @param boots    Boots dieser Builds
+     * @param winRate  Winrate aller dieser Builds (ohne Snowballing-Items), Vergleichswert für die Zeilen
+     */
+    public record Following(List<StatLine<List<Integer>>> builds, List<StatLine<Integer>> second,
+                            List<StatLine<Integer>> boots, double winRate) {
+    }
+
+    /**
+     * Builds, die mit {@code firstItem} beginnen (Boots zählen nicht als erstes Item); leer ohne solche Builds.
+     *
+     * @param firstItemGames Spiele mit diesem ersten Item, Basis der Pickraten
+     */
+    public static Optional<Following> after(int firstItem, List<LolalyticsBuild.Entry> builds, IntPredicate isBoots,
+                                            int firstItemGames) {
+        List<Build> parsed = parse(builds);
+        boolean bootless = bootless(parsed, isBoots);
+        Map<List<Integer>, double[]> concrete = new LinkedHashMap<>();   // je Schlüssel: Spiele, Siege
+        Map<Integer, double[]> second = new LinkedHashMap<>();
+        Map<Integer, double[]> boots = new LinkedHashMap<>();
+        double[] all = new double[2];
+        for (Build b : parsed) {
+            List<Integer> items = legendaries(b.ids(), isBoots);
+            if (items.size() < 2 || items.get(0) != firstItem || b.entry().games() <= 0) {
+                continue;
+            }
+            add(second, items.get(1), b);
+            if (!isSnowball(items, isBoots)) {
+                count(all, b);
+            }
+            // Drei Items ohne Boots: weiter fortgeschrittenes Spiel, als konkreter Build nicht vergleichbar.
+            if (bootless || items.size() < 3) {
+                add(concrete, b.ids(), b);
+            }
+            b.ids().stream().filter(isBoots::test).forEach(id -> add(boots, id, b));
+        }
+        if (second.isEmpty()) {
+            return Optional.empty();
+        }
+        if (all[0] == 0) {
+            second.values().forEach(t -> {
+                all[0] += t[0];
+                all[1] += t[1];
+            });
+        }
+        return Optional.of(new Following(lines(concrete, firstItemGames), lines(second, firstItemGames),
+                lines(boots, firstItemGames), all[1] / all[0]));
+    }
+
+    private static <K> void add(Map<K, double[]> totals, K key, Build b) {
+        count(totals.computeIfAbsent(key, k -> new double[2]), b);
+    }
+
+    private static void count(double[] totals, Build b) {
+        totals[0] += b.entry().games();
+        totals[1] += b.entry().games() * b.entry().winRate();
+    }
+
+    /** Zeilen aus Spielen und Siegen, häufigste zuerst. */
+    private static <K> List<StatLine<K>> lines(Map<K, double[]> totals, int baseGames) {
+        return totals.entrySet().stream()
+                .filter(en -> en.getValue()[0] > 0)
                 .flatMap(en -> LolalyticsRows.line(en.getKey(), en.getValue()[1] / en.getValue()[0], (int) en.getValue()[0],
-                        championGames == 0 ? 0 : en.getValue()[0] / championGames).stream())
-                .sorted(Comparator.<StatLine<Integer>>comparingInt(StatLine::games).reversed())
+                        baseGames == 0 ? 0 : en.getValue()[0] / baseGames).stream())
+                .sorted(Comparator.<StatLine<K>>comparingInt(StatLine::games).reversed())
                 .toList();
+    }
+
+    /**
+     * Spielt der Champion praktisch immer ohne Boots (Yuumi 99 %)? Bei gemischten Champions (Rengar 53 %, Graves 41 %)
+     * stünden sonst Pfade mit zwei und drei fertigen Items nebeneinander, die nicht vergleichbar sind.
+     */
+    private static boolean bootless(List<Build> builds, IntPredicate isBoots) {
+        long without = 0;
+        long games = 0;
+        for (Build b : builds) {
+            games += b.entry().games();
+            without += b.ids().stream().anyMatch(isBoots::test) ? 0 : b.entry().games();
+        }
+        return without > BOOTLESS_SHARE * games;
+    }
+
+    /** Enthält der Build ein Snowballing-Item oder eines, das als zweites Item (ohne Boots) als solches gilt? */
+    static boolean isSnowball(List<Integer> ids, IntPredicate isBoots) {
+        List<Integer> items = legendaries(ids, isBoots);
+        return SnowballItems.anyIn(items) || items.size() > 1 && SnowballItems.isAsSecond(items.get(1));
     }
 
     /** Items ohne Boots in Kaufreihenfolge. */
@@ -135,13 +232,19 @@ public final class LolalyticsCoreBuilds {
     }
 
     private static final class Totals {
+        private final List<Integer> path;
         private Build mostPlayed;
         private int games;
         private double wins;
         private double pickRate;
 
-        void add(Build b) {
-            if (mostPlayed == null || b.entry().games() > mostPlayed.entry().games()) {
+        Totals(List<Integer> path) {
+            this.path = path;
+        }
+
+        /** @param shown darf den Pfad in der Anzeige vertreten (enthält kein weiteres Item) */
+        void add(Build b, boolean shown) {
+            if (shown && (mostPlayed == null || b.entry().games() > mostPlayed.entry().games())) {
                 mostPlayed = b;
             }
             games += b.entry().games();
@@ -150,8 +253,8 @@ public final class LolalyticsCoreBuilds {
         }
 
         Optional<StatLine<List<Integer>>> line() {
-            double winRate = games == 0 ? mostPlayed.entry().winRate() : wins / games;
-            return LolalyticsRows.line(mostPlayed.ids(), winRate, games, pickRate);
+            return games == 0 ? Optional.empty()
+                    : LolalyticsRows.line(mostPlayed == null ? path : mostPlayed.ids(), wins / games, games, pickRate);
         }
     }
 }

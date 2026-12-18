@@ -20,7 +20,7 @@ function ShowMore({ shown, total, onMore }) {
 }
 const patchLabel = (patch) => (patch ? `Patch ${gamePatch(patch)}` : ''); // Spiel-Patch wie im Client (16.23.1 → 26.23)
 
-/** Ausgetauschte Champions zwischen zwei Drafts, wie `DraftArchive.changes` im Backend (vertauschte Seiten zählen nicht). */
+/** Ausgetauschte Champions zwischen zwei Drafts, wie `Draft.changes` im Backend (vertauschte Seiten zählen nicht). */
 export function draftChanges(a, b) {
   const missing = (from, to) => {
     const champions = new Set(from.map((s) => s.champion));

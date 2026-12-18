@@ -16,11 +16,9 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
@@ -44,23 +42,7 @@ public final class DraftArchive {
 
     /** Ab so vielen ausgetauschten Champions gilt ein Draft als neu. Zwei echte Spiele teilen praktisch nie 8 von 10. */
     public static final int MIN_CHANGES = 3;
-    public static final int TEAM_SIZE = 5;
-    public static final int MAX_BANS = 10;
     private static final int FORMAT_VERSION = 1;
-
-    /** Ein Draft vom Brett. */
-    public record Draft(List<Slot> ally, List<Slot> enemy, List<Integer> bans) {
-
-        public Draft {
-            ally = List.copyOf(ally);
-            enemy = List.copyOf(enemy);
-            bans = List.copyOf(bans);
-        }
-
-        public boolean complete() {
-            return ally.size() == TEAM_SIZE && enemy.size() == TEAM_SIZE;
-        }
-    }
 
     /**
      * @param shownRoles Champion → Rolle, die das Brett beim Speichern automatisch zeigte (keine feste Rolle; nur zum
@@ -148,7 +130,7 @@ public final class DraftArchive {
         Entry closest = null;
         int fewest = Integer.MAX_VALUE;
         for (Entry entry : visible) {
-            int changes = changes(entry.draft(), draft);
+            int changes = entry.draft().changes(draft);
             if (changes < fewest) {
                 fewest = changes;
                 closest = entry;
@@ -174,12 +156,12 @@ public final class DraftArchive {
      * @throws IllegalArgumentException wenn sich Champions unterscheiden oder eine Rolle doppelt vergeben ist
      */
     public synchronized Entry updateRoles(String id, List<Slot> ally, List<Slot> enemy, Map<Integer, Role> shownRoles) throws IOException {
-        return update(id, entry -> entry.withDraft(withRoles(entry.draft(), ally, enemy), shownRoles));
+        return update(id, entry -> entry.withDraft(entry.draft().withRoles(ally, enemy), shownRoles));
     }
 
     /**
      * Übernimmt die festen Rollen eines geänderten Drafts (z. B. Fearless-Spiel) in alle gleichen Einträge
-     * ({@link #changes} = 0), auch mit vertauschten Seiten. Einträge mit schon gleichen Rollen und gleicher Reihenfolge bleiben
+     * ({@link Draft#changes} = 0), auch mit vertauschten Seiten. Einträge mit schon gleichen Rollen und gleicher Reihenfolge bleiben
      * unberührt (die Reihenfolge vom Brett wird mit übernommen).
      *
      * @param shownRoles angezeigte Auto-Rollen des geänderten Drafts, siehe {@link Entry}
@@ -190,11 +172,11 @@ public final class DraftArchive {
         int count = 0;
         for (int i = 0; i < all.size(); i++) {
             Entry entry = all.get(i);
-            if (changes(entry.draft(), changed) != 0) {
+            if (entry.draft().changes(changed) != 0) {
                 continue;
             }
-            Draft aligned = aligned(entry.draft(), changed);
-            Draft updated = withRoles(entry.draft(), aligned.ally(), aligned.enemy());
+            Draft aligned = changed.alignedTo(entry.draft());
+            Draft updated = entry.draft().withRoles(aligned.ally(), aligned.enemy());
             if (!updated.equals(entry.draft())) {
                 all.set(i, entry.withDraft(updated, shownRoles));
                 count++;
@@ -207,7 +189,7 @@ public final class DraftArchive {
     }
 
     /**
-     * Ersetzt alle Einträge, die {@code before} gleichen ({@link #changes} = 0, z. B. der Archiv-Draft eines Fearless-Spiels),
+     * Ersetzt alle Einträge, die {@code before} gleichen ({@link Draft#changes} = 0, z. B. der Archiv-Draft eines Fearless-Spiels),
      * durch {@code after}; ID, Speicherdatum und Patch bleiben. Der Papierkorb bleibt unberührt.
      *
      * @return Anzahl der ersetzten Einträge
@@ -217,10 +199,10 @@ public final class DraftArchive {
         int count = 0;
         for (int i = 0; i < all.size(); i++) {
             Entry entry = all.get(i);
-            if (changes(entry.draft(), before) == 0 && !(entry.draft().equals(after) && entry.shownRoles().equals(shownRoles))) {
+            if (entry.draft().changes(before) == 0 && !(entry.draft().equals(after) && entry.shownRoles().equals(shownRoles))) {
                 // Liegt der Eintrag mit vertauschten Seiten vor, gilt sein Ergebnis für das andere Team: mit umdrehen.
                 // Die eigene Rolle gehört dann ebenso zum anderen Team: unbekannt.
-                boolean sameSides = sameChampions(entry.draft().ally(), before.ally());
+                boolean sameSides = entry.draft().sameSides(before);
                 Result result = sameSides ? entry.result() : flip(entry.result());
                 all.set(i, new Entry(entry.id(), entry.savedAt(), entry.patch(), after, shownRoles, result, sameSides ? entry.ownRole() : null));
                 count++;
@@ -234,7 +216,7 @@ public final class DraftArchive {
 
     /**
      * Legt einen Draft (z. B. ein Fearless-Spiel) wieder an, wenn es weder unter den Einträgen noch im Papierkorb einen
-     * gleichen gibt ({@link #changes} = 0), etwa nach endgültigem Löschen. Ohne Varianten-Regel und ohne Kürzung auf das
+     * gleichen gibt ({@link Draft#changes} = 0), etwa nach endgültigem Löschen. Ohne Varianten-Regel und ohne Kürzung auf das
      * Limit; einsortiert nach {@code savedAt} wie beim Wiederherstellen.
      *
      * @param shownRoles angezeigte Auto-Rollen des Drafts, siehe {@link Entry}
@@ -246,8 +228,8 @@ public final class DraftArchive {
             throw new IllegalArgumentException("Nur vollständige Drafts werden archiviert.");
         }
         List<Entry> all = new ArrayList<>(load());
-        boolean exists = all.stream().anyMatch(e -> changes(e.draft(), draft) == 0)
-                || trash.find(e -> changes(e.draft(), draft) == 0).isPresent();
+        boolean exists = all.stream().anyMatch(e -> e.draft().changes(draft) == 0)
+                || trash.find(e -> e.draft().changes(draft) == 0).isPresent();
         if (exists) {
             return null;
         }
@@ -298,46 +280,6 @@ public final class DraftArchive {
         return result == null ? null : result == Result.WIN ? Result.LOSS : Result.WIN;
     }
 
-    /** {@code other} (dieselben zehn Champions wie {@code stored}) mit den Seiten in der Ausrichtung von {@code stored}. */
-    static Draft aligned(Draft stored, Draft other) {
-        return sameChampions(stored.ally(), other.ally()) ? other : new Draft(other.enemy(), other.ally(), other.bans());
-    }
-
-    private static boolean sameChampions(List<Slot> a, List<Slot> b) {
-        Set<Integer> champions = new HashSet<>();
-        a.forEach(s -> champions.add(s.champion()));
-        return a.size() == b.size() && b.stream().allMatch(s -> champions.contains(s.champion()));
-    }
-
-    /**
-     * Der gespeicherte Draft mit den festen Rollen von {@code ally}/{@code enemy}. Erlaubt ist nur ein Wechsel der Rollen:
-     * Jede Seite muss genau dieselben Champions haben (keine vertauschten Seiten); die Reihenfolge kommt aus {@code ally}/{@code enemy}.
-     *
-     * @throws IllegalArgumentException wenn sich Champions unterscheiden oder eine Rolle in einem Team doppelt vorkommt
-     */
-    public static Draft withRoles(Draft stored, List<Slot> ally, List<Slot> enemy) {
-        return new Draft(teamWithRoles(stored.ally(), ally), teamWithRoles(stored.enemy(), enemy), stored.bans());
-    }
-
-    private static List<Slot> teamWithRoles(List<Slot> stored, List<Slot> changed) {
-        Map<Integer, Role> roles = new HashMap<>();
-        Set<Role> used = new HashSet<>();
-        for (Slot slot : changed) {
-            if (roles.containsKey(slot.champion())) {
-                throw new IllegalArgumentException("Ein Champion kann nur einmal gewählt werden.");
-            }
-            if (slot.forcedRole() != null && !used.add(slot.forcedRole())) {
-                throw new IllegalArgumentException("Jede Rolle kann je Team nur einmal fest vergeben werden.");
-            }
-            roles.put(slot.champion(), slot.forcedRole());
-        }
-        if (roles.size() != stored.size() || !stored.stream().allMatch(s -> roles.containsKey(s.champion()))) {
-            throw new IllegalArgumentException("Nur Rollen lassen sich überschreiben; bei anderen Champions entsteht ein neuer Draft.");
-        }
-        // Reihenfolge wie auf dem Brett: So zeigen die Listen das Team so, wie es beim Speichern zu sehen war.
-        return List.copyOf(changed);
-    }
-
     /**
      * Legt einen Eintrag in den Papierkorb. Dort bleibt er {@link Trash#RETENTION} wiederherstellbar.
      *
@@ -355,14 +297,14 @@ public final class DraftArchive {
     }
 
     /**
-     * Legt alle Einträge in den Papierkorb, die einem der Drafts entsprechen (dieselben zehn Champions, {@link #changes}
+     * Legt alle Einträge in den Papierkorb, die einem der Drafts entsprechen (dieselben zehn Champions, {@link Draft#changes}
      * = 0). Für gelöschte Fearless-Serien, deren Spiele auch im Archiv stehen.
      *
      * @return Anzahl der verschobenen Einträge
      */
     public synchronized int deleteMatching(List<Draft> drafts) throws IOException {
         List<Entry> all = new ArrayList<>(load());
-        List<Entry> matching = all.stream().filter(e -> drafts.stream().anyMatch(d -> changes(e.draft(), d) == 0)).toList();
+        List<Entry> matching = all.stream().filter(e -> drafts.stream().anyMatch(d -> e.draft().changes(d) == 0)).toList();
         if (matching.isEmpty()) {
             return 0;
         }
@@ -374,7 +316,7 @@ public final class DraftArchive {
     /** Holt alle Einträge aus dem Papierkorb zurück, die einem der Drafts entsprechen. @return Anzahl */
     public synchronized int restoreMatching(List<Draft> drafts) throws IOException {
         load();
-        Predicate<Entry> isMatch = e -> drafts.stream().anyMatch(d -> changes(e.draft(), d) == 0);
+        Predicate<Entry> isMatch = e -> drafts.stream().anyMatch(d -> e.draft().changes(d) == 0);
         List<Entry> matching = trash.findAll(isMatch);
         if (matching.isEmpty()) {
             return 0;
@@ -429,22 +371,6 @@ public final class DraftArchive {
             write(entries, Trash.empty());
         }
         return count;
-    }
-
-    /**
-     * Wie viele Champions ausgetauscht werden müssen, um aus {@code a} den Draft {@code b} zu machen. Rollen,
-     * Reihenfolge und Bans zählen nicht; ein Draft mit vertauschten Seiten gilt als derselbe.
-     */
-    public static int changes(Draft a, Draft b) {
-        int direct = missing(a.ally(), b.ally()) + missing(a.enemy(), b.enemy());
-        int swapped = missing(a.ally(), b.enemy()) + missing(a.enemy(), b.ally());
-        return Math.min(direct, swapped);
-    }
-
-    private static int missing(List<Slot> from, List<Slot> to) {
-        Set<Integer> champions = new HashSet<>();
-        from.forEach(slot -> champions.add(slot.champion()));
-        return (int) to.stream().filter(slot -> !champions.contains(slot.champion())).count();
     }
 
     // ------------------------------------------------------------------ Datei

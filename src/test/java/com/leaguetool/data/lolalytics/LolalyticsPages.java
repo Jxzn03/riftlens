@@ -3,6 +3,7 @@ package com.leaguetool.data.lolalytics;
 import com.leaguetool.testutil.Json;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,15 +46,20 @@ public final class LolalyticsPages {
     }
 
     public static String build() {
-        return build(null);
+        return build(null, 1);
+    }
+
+    /** Seite mit {@code count} Core-Builds; nennt auch einen Gegner, gilt also ebenso als Matchup-Seite. */
+    static String buildWithCoreBuilds(int count) {
+        return build(1, count);
     }
 
     /** Seite „X gegen Y“: wie die Champion-Seite, der Kopf nennt den Gegner. */
     public static String matchup(int opponent) {
-        return build(opponent);
+        return build(opponent, 1);
     }
 
-    private static String build(Integer opponent) {
+    private static String build(Integer opponent, int coreBuilds) {
         Page p = new Page();
         Map<String, Object> header = new LinkedHashMap<>();
         if (opponent != null) {
@@ -84,7 +90,7 @@ public final class LolalyticsPages {
                 "5005", p.ref(List.of(p.list(7.1, 52.0, 41_000))),
                 "5013", p.ref(List.of(p.list(3.8, 53.5, 22_000))))))));
         build.put("startSet", p.ref(List.of(p.list("1056_2003_2003", 53.12, 99.19, 574_940), p.list("", 48.48, 0.01, 66))));
-        build.put("builtBootSet3", p.ref(List.of(p.list("3118_3020_4645", 53.66, 17.68, 102_489))));
+        build.put("builtBootSet3", p.ref(Collections.nCopies(coreBuilds, p.list("3118_3020_4645", 53.66, 17.68, 102_489))));
         build.put("boots", p.ref(List.of(p.list(3020, 53.86, 57.72, 334_594, 13))));
         // Itemplatz 1 liefert die Seite, Itemplatz 2 fehlt (wird aus den Core-Builds abgeleitet).
         build.put("item1", p.ref(List.of(p.list(3118, 53.9, 60.0, 347_798, 11), p.list(6655, 52.1, 30.0, 173_899, 11),

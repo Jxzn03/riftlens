@@ -2,8 +2,8 @@ package com.leaguetool.web;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.leaguetool.data.GameData;
+import com.leaguetool.draft.Draft;
 import com.leaguetool.draft.DraftArchive;
-import com.leaguetool.draft.DraftArchive.Draft;
 import com.leaguetool.draft.DraftArchive.Entry;
 import com.leaguetool.draft.FearlessArchive;
 import com.leaguetool.draft.FearlessSeries.Result;
@@ -28,28 +28,20 @@ import java.util.Map;
 final class DraftArchiveEndpoint {
 
     private final WebContext ctx;
-    private final DraftArchive archive;
-    private final FearlessArchive series;
+    private final FearlessArchive archive;
 
-    DraftArchiveEndpoint(WebContext ctx, DraftArchive archive, FearlessArchive series) {
+    DraftArchiveEndpoint(WebContext ctx, FearlessArchive archive) {
         this.ctx = ctx;
         this.archive = archive;
-        this.series = series;
     }
 
     /** {@code GET /api/draft-archive} */
-    Object get() throws IOException {
-        // Serienspiele aus älteren Dateien zuerst nachtragen, sonst fehlen sie in der Liste.
-        series.backfill();
-        return list();
-    }
-
     Map<String, Object> list() throws IOException {
         int limit = ctx.settings().draftArchiveLimit();
         return Json.obj("limit", limit, "minChanges", DraftArchive.MIN_CHANGES,
-                "entries", archive.entries(limit).stream().map(DraftArchiveEndpoint::entry).toList(),
+                "entries", archive.drafts().entries(limit).stream().map(DraftArchiveEndpoint::entry).toList(),
                 "trashDays", Trash.RETENTION.toDays(),
-                "trash", archive.trash().stream().map(t -> Dto.trashed(entry(t.value()), t.deletedAt(), t.expiresAt())).toList());
+                "trash", archive.drafts().trash().stream().map(t -> Dto.trashed(entry(t.value()), t.deletedAt(), t.expiresAt())).toList());
     }
 
     /** {@code POST /api/draft-archive/<id>/restore}: holt einen Eintrag aus dem Papierkorb zurück. */
@@ -57,7 +49,7 @@ final class DraftArchiveEndpoint {
         if (path.size() != 3 || !path.get(1).matches(Input.ID_PATTERN) || !"restore".equals(path.get(2))) {
             throw new ApiException(404, "Unbekannter Endpunkt");
         }
-        if (!archive.restore(path.get(1))) {
+        if (!archive.drafts().restore(path.get(1))) {
             throw new ApiException(404, "Draft nicht im Papierkorb");
         }
         return list();
@@ -68,7 +60,7 @@ final class DraftArchiveEndpoint {
         Draft board = BoardInput.board(body, data, "Nur vollständige Drafts werden archiviert.");
         // Eigene Rolle in „Dein Team“ (optional): nur eine Rolle, kein Name und keine ID aus dem Client.
         Role ownRole = Input.optionalEnum(Role.class, body.path("ownRole"), "Ungültige Rolle");
-        DraftArchive.Outcome outcome = archive.record(board, data.patch(),
+        DraftArchive.Outcome outcome = archive.drafts().record(board, data.patch(),
                 BoardInput.shownRoles(body.path("shownRoles"), board.ally(), board.enemy()),
                 ownRole, ctx.settings().draftArchiveLimit());
         return Json.obj("saved", outcome.saved(), "changes", outcome.changes(), "minChanges", DraftArchive.MIN_CHANGES,
@@ -93,7 +85,7 @@ final class DraftArchiveEndpoint {
         try {
             List<Slot> ally = BoardInput.storedSlots(body.path("ally"));
             List<Slot> enemy = BoardInput.storedSlots(body.path("enemy"));
-            update = series.updateDraftRoles(path.get(1), ally, enemy,
+            update = archive.updateDraftRoles(path.get(1), ally, enemy,
                     BoardInput.shownRoles(body.path("shownRoles"), ally, enemy));
         } catch (IllegalArgumentException e) {
             throw new ApiException(400, e.getMessage());
@@ -114,7 +106,7 @@ final class DraftArchiveEndpoint {
      */
     private Object updateResult(String id, JsonNode value) throws IOException {
         Result result = Input.optionalEnum(Result.class, value, "Ungültiges Ergebnis");
-        Entry updated = archive.updateResult(id, result);
+        Entry updated = archive.drafts().updateResult(id, result);
         if (updated == null) {
             throw new ApiException(404, "Draft nicht im Archiv");
         }
@@ -129,7 +121,7 @@ final class DraftArchiveEndpoint {
      */
     private Object updateOwnRole(String id, JsonNode value) throws IOException {
         Role role = Input.optionalEnum(Role.class, value, "Ungültige Rolle");
-        Entry updated = archive.updateOwnRole(id, role);
+        Entry updated = archive.drafts().updateOwnRole(id, role);
         if (updated == null) {
             throw new ApiException(404, "Draft nicht im Archiv");
         }
@@ -144,11 +136,11 @@ final class DraftArchiveEndpoint {
      */
     Object delete(List<String> path) throws IOException {
         if (path.size() == 2 && "trash".equals(path.get(1))) {
-            archive.emptyTrash();
+            archive.drafts().emptyTrash();
             return list();
         }
         if (path.size() == 3 && "trash".equals(path.get(1)) && path.get(2).matches(Input.ID_PATTERN)) {
-            if (!archive.purge(path.get(2))) {
+            if (!archive.drafts().purge(path.get(2))) {
                 throw new ApiException(404, "Draft nicht im Papierkorb");
             }
             return list();
@@ -156,7 +148,7 @@ final class DraftArchiveEndpoint {
         if (path.size() != 2 || !path.get(1).matches(Input.ID_PATTERN)) {
             throw new ApiException(404, "Unbekannter Endpunkt");
         }
-        if (!archive.delete(path.get(1))) {
+        if (!archive.drafts().delete(path.get(1))) {
             throw new ApiException(404, "Draft nicht im Archiv");
         }
         return list();

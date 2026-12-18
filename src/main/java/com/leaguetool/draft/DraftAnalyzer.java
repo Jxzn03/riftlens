@@ -94,7 +94,7 @@ public final class DraftAnalyzer {
 
     // Zwischenspeicher für diese Instanz: In den Vorschlägen kommen dieselben Champions, Duos und Matchups in fast jedem
     // Kandidaten-Draft vor. Die Terme sind reine Funktionen von Datensatz, Priors und Config, also bitgenau gleich.
-    // Nicht threadsicher: ein DraftAnalyzer je Anfrage und Thread (DraftEndpoint).
+    // Nicht threadsicher: ein DraftAnalyzer je Anfrage und Thread (DraftEvaluator).
     private final Map<Pick, Double> baseRatings = new HashMap<>();
     private final Map<Pick, ChampionResult> championCache = new HashMap<>();
     private final Map<PairKey, PairResult> duoCache = new HashMap<>();

@@ -1,6 +1,5 @@
 package com.leaguetool.draft;
 
-import com.leaguetool.draft.DraftArchive.Draft;
 import com.leaguetool.draft.DraftArchive.Outcome;
 import com.leaguetool.draft.RolePredictor.Slot;
 import com.leaguetool.model.Role;
@@ -115,9 +114,9 @@ class DraftArchiveTest {
                 original.enemy(), List.of(42));
         Draft swapped = new Draft(original.enemy(), original.ally(), List.of());
 
-        assertEquals(0, DraftArchive.changes(original, reordered));
-        assertEquals(0, DraftArchive.changes(original, swapped));
-        assertEquals(2, DraftArchive.changes(original, draft(6, 2, 3, 4, 5, 1, 7, 8, 9, 10)),
+        assertEquals(0, original.changes(reordered));
+        assertEquals(0, original.changes(swapped));
+        assertEquals(2, original.changes(draft(6, 2, 3, 4, 5, 1, 7, 8, 9, 10)),
                 "Ein Champion von Seite zu Seite getauscht sind zwei Änderungen");
     }
 

@@ -31,6 +31,14 @@ class SnowballItemsTest {
     }
 
     @Test
+    void rabadonsOnlyCountsAsSecondItem() {
+        assertFalse(SnowballItems.is(3089));
+        assertTrue(SnowballItems.isAsSecond(3089));
+        assertTrue(SnowballItems.isAsSecond(3041));
+        assertFalse(SnowballItems.isAsSecond(3118));
+    }
+
+    @Test
     void pathsWithASnowballItemAreRecognised() {
         assertTrue(SnowballItems.anyIn(List.of(3020, 3041, 6655)));
         assertFalse(SnowballItems.anyIn(List.of(3020, 6655)));

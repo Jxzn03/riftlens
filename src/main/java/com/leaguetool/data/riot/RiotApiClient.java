@@ -120,12 +120,17 @@ public final class RiotApiClient {
 
     /** match-v5 {@code /lol/match/v5/matches/{matchId}} (rohes MatchDto). */
     public JsonNode match(String matchId) throws IOException {
-        return getJson(platform.matchBaseUrl() + "/lol/match/v5/matches/" + segment(matchId));
+        return match(matchId, true);
     }
 
-    /** match-v5 {@code /lol/match/v5/matches/{matchId}/timeline} (rohes TimelineDto). */
-    public JsonNode matchTimeline(String matchId) throws IOException {
-        return getJson(platform.matchBaseUrl() + "/lol/match/v5/matches/" + segment(matchId) + "/timeline");
+    /** @param retry {@code false}: bei Rate-Limit, Server- oder Netzfehler sofort scheitern statt warten und wiederholen */
+    public JsonNode match(String matchId, boolean retry) throws IOException {
+        return getJson(platform.matchBaseUrl() + "/lol/match/v5/matches/" + segment(matchId), retry);
+    }
+
+    /** match-v5 {@code /lol/match/v5/matches/{matchId}/timeline} (rohes TimelineDto); {@code retry} wie in {@link #match(String, boolean)}. */
+    public JsonNode matchTimeline(String matchId, boolean retry) throws IOException {
+        return getJson(platform.matchBaseUrl() + "/lol/match/v5/matches/" + segment(matchId) + "/timeline", retry);
     }
 
     /** lol-status-v4 {@code /lol/status/v4/platform-data}: günstiger Aufruf zur Key-Prüfung. */
@@ -209,6 +214,12 @@ public final class RiotApiClient {
 
     /** GET mit Key, Rate-Limit und Wiederholungen; liefert den JSON-Body. */
     JsonNode getJson(String url) throws IOException {
+        return getJson(url, true);
+    }
+
+    private JsonNode getJson(String url, boolean retry) throws IOException {
+        int maxRateLimitRetries = retry ? MAX_RATE_LIMIT_RETRIES : 0;
+        int maxServerRetries = retry ? MAX_SERVER_RETRIES : 0;
         String key = apiKey.get().map(String::trim).filter(k -> !k.isEmpty()).orElseThrow(() ->
                 new RiotApiException(401, "Kein Riot-API-Key konfiguriert (Einstellungen oder Umgebungsvariable "
                         + "RIOT_API_KEY). Einen Dev-Key gibt es unter developer.riotgames.com."));
@@ -227,7 +238,7 @@ public final class RiotApiClient {
                 // Eine Unterbrechung (InterruptedIOException, außer dem Socket-Timeout) bricht dagegen sofort ab.
                 boolean interrupted = e instanceof InterruptedIOException && !(e instanceof SocketTimeoutException)
                         || Thread.currentThread().isInterrupted();
-                if (interrupted || serverRetries >= MAX_SERVER_RETRIES) {
+                if (interrupted || serverRetries >= maxServerRetries) {
                     throw e;
                 }
                 sleep((1L << serverRetries) * NANOS_PER_SECOND, url);
@@ -243,19 +254,22 @@ public final class RiotApiClient {
             }
             int status = r.status();
             if (status == 429) {
-                if (rateLimitRetries >= MAX_RATE_LIMIT_RETRIES) {
+                boolean giveUp = rateLimitRetries >= maxRateLimitRetries;
+                if (!giveUp || !retry) {
+                    // Auch ohne Wiederholung: Die nächsten Anfragen müssen die Sperre kennen.
+                    limiter.pauseUntil(time.nanoTime() + retryAfterSeconds(r) * NANOS_PER_SECOND);
+                }
+                if (giveUp) {
                     throw new RiotApiException(429, "Rate-Limit überschritten (HTTP 429), auch nach "
-                            + MAX_RATE_LIMIT_RETRIES + " Wiederholungen: " + path(url));
+                            + maxRateLimitRetries + " Wiederholungen: " + path(url));
                 }
                 rateLimitRetries++;
-                long seconds = retryAfterSeconds(r);
-                limiter.pauseUntil(time.nanoTime() + seconds * NANOS_PER_SECOND);
                 continue;
             }
             if (RETRYABLE_SERVER_STATUS.contains(status)) {
-                if (serverRetries >= MAX_SERVER_RETRIES) {
+                if (serverRetries >= maxServerRetries) {
                     throw new RiotApiException(status, "Riot-Server-Fehler (HTTP " + status + "), auch nach "
-                            + MAX_SERVER_RETRIES + " Wiederholungen: " + path(url));
+                            + maxServerRetries + " Wiederholungen: " + path(url));
                 }
                 sleep((1L << serverRetries) * NANOS_PER_SECOND, url);
                 serverRetries++;
