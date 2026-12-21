@@ -6,6 +6,7 @@ import { Button, Card, Empty, Icon, Img, Segmented, SortColumnTh, Tag } from './
 import { LaneView } from './draft-lanes.js';
 import { laneExtremes } from './lane-math.js';
 import { guideUrl, opggConflict } from './lane-sources.js';
+import { TeamScaling } from './scaling.js';
 
 function verdict(winRate) {
   if (winRate >= 0.58) {
@@ -223,6 +224,7 @@ export function Analysis({ result, data, picks, ownRole, ready }) {
             <${DamagePie} label="Gegner" team="enemy" profile=${profiles.enemy} />
           </div>
           ${trend ? html`<${LengthChart} values=${trend} starts=${lengthStarts(profiles, trend.length)} />` : null}
+          <${TeamScaling} edge=${result.scaling} />
         <//>
       </div>
     <//>

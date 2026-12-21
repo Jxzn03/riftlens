@@ -34,8 +34,4 @@ public record StatShard(int id, String name, String icon) {
     public static Optional<StatShard> byId(int id) {
         return Optional.ofNullable(BY_ID.get(id));
     }
-
-    public static String nameOf(int id) {
-        return byId(id).map(StatShard::name).orElse("Shard " + id);
-    }
 }

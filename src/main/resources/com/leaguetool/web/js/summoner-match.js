@@ -1,18 +1,27 @@
 // Aufgeklapptes Match im Summoner-Tab: Reiter, Teilnehmer-Tabellen je Team und der Klick auf einen Spielernamen.
 // Team-Analyse, Timeline und Build liegen in eigenen Dateien.
 import { html, useEffect, useState } from '/vendor/htm-preact.js';
-import { useFetch, useViewState, useAdvancedTips, api, number, percent } from './core.js';
+import { useFetch, useViewState, useAdvancedTips, api, store, number, percent } from './core.js';
 import { Icon, Img, Segmented, Spinner, Tag, ItemIcons, RuneIcons, SpellIcons } from './ui.js';
 import { kda, shortNumber, duration, decimal, known, playersOf, teamTitle, ChampionIcon } from './summoner-match-base.js';
 import { TeamAnalysis } from './summoner-analysis.js';
-import { TimelineTab, timelineUrl } from './summoner-timeline.js';
+import { ChanceTab, CurveTab, LaneCompare, TimelineTab, timelineUrl } from './summoner-timeline.js';
 import { BuildTab } from './summoner-build.js';
 
 // Klick auf einen anderen Spieler (Match-Teilnehmer, Mitspieler) lädt nur so viele Matches, unabhängig von der Auswahl (Nutzerwunsch).
 export const OTHER_PLAYER_COUNT = '20';
 
 /** Gewählter Reiter und Unterauswahl; gelten für jedes Match (wie die übrigen Ansichts-Wahlen in `views`). */
-export const MATCH_VIEW = { chart: 'score', teamAverage: true, eventTypes: ['kill', 'monster', 'building'] };
+const MATCH_VIEW = { chart: 'score', analysisTab: 'analysis', curveTab: 'lanes', laneMinute: 15, curves: null, chance: null, mark: null, focusSlots: null, eventTypes: ['kill', 'monster', 'building'] };
+
+/**
+ * Klick auf eine Wertung: Der Reiter „Wertung“ zeigt die Kurve, mit `slot` zuerst dessen Champion (`null` = der eigene).
+ * Danach muss der Aufrufer noch den Reiter „Wertung“ (`score`) öffnen.
+ */
+export function showRatingTimeline(slot = null) {
+  const views = store.get().views;
+  store.set({ views: { ...views, 'summoner-match': { ...MATCH_VIEW, ...views['summoner-match'], chart: 'score', focus: slot } } });
+}
 
 const TABS = [
   { value: 'overview', label: 'Übersicht' },
@@ -23,13 +32,29 @@ const TABS = [
   { value: 'lane', label: 'CS' },
   { value: 'vision', label: 'Vision' },
   { value: 'casts', label: 'Casts & Pings' },
+  { value: 'lanes', label: 'LANE' },
+  { value: 'gold', label: 'GOLD' },
+  { value: 'xp', label: 'XP' },
+  { value: 'cs', label: 'CS' },
+  { value: 'score', label: 'Wertung' },
+  { value: 'chance', label: 'Siegchance' },
   { value: 'timeline', label: 'Timeline' },
 ];
+/**
+ * Hauptreiter mit Unterreitern (Leiste darunter wie in der Timeline); der erste vorhandene Unterreiter steht im Hauptreiter.
+ * `key` merkt in der Ansicht den zuletzt offenen Unterreiter.
+ */
+const GROUPS = [
+  { key: 'analysisTab', label: 'Team-Analyse', sub: 'Analyse', members: ['analysis', 'damage', 'defense', 'lane', 'vision', 'casts'] },
+  { key: 'curveTab', label: 'Verlauf', sub: 'Verlauf', members: ['lanes', 'gold', 'xp', 'cs'] },
+];
+/** Reiter mit einer Verlaufskurve (Timeline vom Backend). */
+const CURVES = new Set(['score', 'gold', 'xp', 'cs']);
 /** Reiter, die nur mit den erweiterten Werten etwas zeigen. */
 const NEEDS_ADV = new Set(['damage', 'defense', 'lane', 'vision', 'casts']);
 
 const OBJECTIVES = [
-  ['tower', 'Türme'], ['inhibitor', 'Inhibitoren'], ['horde', 'Grubs'], ['riftHerald', 'Herold'], ['dragon', 'Drachen'],
+  ['tower', 'Türme'], ['inhibitor', 'Inhibitoren'], ['horde', 'Grubs'], ['riftHerald', 'Herald'], ['dragon', 'Drachen'],
   ['baron', 'Baron'], ['atakhan', 'Atakhan'],
 ];
 
@@ -66,9 +91,7 @@ function RatingHelp({ match }) {
     <table class="rating-weights"><thead><tr><th>Teilwert</th>${columns.map(([name]) => html`<th key=${name}>${name}</th>`)}</tr></thead>
       <tbody>${RATING_PARTS.filter(([key]) => columns.some(([, r]) => r.weights[key] > 0)).map(([key, name]) => html`<tr key=${key}>
         <td>${name}</td>${columns.map(([role, r]) => html`<td key=${role}>${weightText(r.weights, key)}</td>`)}</tr>`)}
-        <tr><td>Üblich bei dieser Dauer</td>${columns.map(([role, r]) => html`<td key=${role}>${decimal(r.typical, 2)}</td>`)}</tr>
-        ${players.some((p) => match.ratings[p.slot]?.steps.laneGold != null) ? html`<tr><td>Gold zum Lane-Gegner nach 15 min</td>
-          <td colspan=${columns.length}>±0,2 Punkte je 1000</td></tr>` : null}</tbody></table>
+        <tr><td>Üblich bei dieser Dauer</td>${columns.map(([role, r]) => html`<td key=${role}>${decimal(r.typical, 2)}</td>`)}</tr></tbody></table>
   </div></div></span>`;
 }
 
@@ -121,12 +144,37 @@ export function MatchDetail({ id, data, onSearch, tab: chosenTab, onTab, onLoade
     }
   };
   // Team-Analyse vergleicht genau zwei Seiten; in der Arena fehlt der Reiter.
-  const tabs = match.arena || match.teams.length > 2 ? TABS.filter((t) => t.value !== 'analysis') : TABS;
+  const tabs = match.arena || match.teams.length > 2 ? TABS.filter((t) => t.value !== 'analysis' && t.value !== 'lanes') : TABS;
   const tab = tabs.some((t) => t.value === chosenTab) ? chosenTab : 'overview';
+  // Oben stehen die Hauptreiter, darunter die Unterreiter der Gruppe; wer eine Gruppe verlässt und zurückkehrt, landet wieder im zuletzt offenen Unterreiter.
+  const groups = GROUPS.map((g) => {
+    const subs = tabs.filter((t) => g.members.includes(t.value)).map((t) => (t.value === 'analysis' ? { ...t, label: 'Überblick' } : t));
+    return { ...g, subs, head: subs[0]?.value };
+  }).filter((g) => g.subs.length > 0);
+  const groupOf = (value) => groups.find((g) => g.members.includes(value));
+  const current = groupOf(tab);
+  const mainTabs = tabs.filter((t) => !groupOf(t.value) || groupOf(t.value).head === t.value)
+    .map((t) => (groupOf(t.value) ? { value: t.value, label: t.value === 'analysis' || groupOf(t.value).key !== 'analysisTab' ? groupOf(t.value).label : 'Werte' } : t));
+  const mainValue = current ? current.head : tab;
+  const openMain = (value) => {
+    const g = groups.find((group) => group.head === value);
+    onTab(g && g.subs.some((t) => t.value === view[g.key]) ? view[g.key] : value);
+  };
+  const pickSub = (value) => {
+    setView({ [current.key]: value, mark: null });
+    onTab(value);
+  };
 
   let content;
   if (tab === 'analysis') {
     content = html`<${TeamAnalysis} match=${match} data=${data} />`;
+  } else if (CURVES.has(tab)) {
+    content = html`<${CurveTab} id=${id} match=${match} data=${data} view=${view} setView=${setView} kind=${tab} />`;
+  } else if (tab === 'lanes') {
+    content = html`<${LaneCompare} id=${id} match=${match} data=${data} view=${view} setView=${setView}
+      onJump=${(kind, slots, seconds) => { setView({ curveTab: kind, mark: seconds, focusSlots: slots }); onTab(kind); }} />`;
+  } else if (tab === 'chance') {
+    content = html`<${ChanceTab} id=${id} match=${match} data=${data} view=${view} setView=${setView} />`;
   } else if (tab === 'timeline') {
     content = html`<${TimelineTab} id=${id} match=${match} data=${data} view=${view} setView=${setView} />`;
   } else if (tab === 'build') {
@@ -134,7 +182,7 @@ export function MatchDetail({ id, data, onSearch, tab: chosenTab, onTab, onLoade
   } else if (NEEDS_ADV.has(tab) && !advanced) {
     content = html`<p class="muted match-unavailable">Erweiterte Werte nicht verfügbar</p>`;
   } else {
-    let columns = columnsFor(tab, match, data, advancedTips, laneTimeline);
+    let columns = columnsFor(tab, match, data, advancedTips, laneTimeline, onTab);
     // Außer in der Übersicht stehen die Werte mittig unter ihren Überschriften; Balkenspalten bleiben links (Nutzerwunsch).
     if (tab !== 'overview') {
       columns = columns.map((c) => (c.bar ? c : { ...c, cls: `${c.cls || ''} mc-center` }));
@@ -144,7 +192,8 @@ export function MatchDetail({ id, data, onSearch, tab: chosenTab, onTab, onLoade
   }
 
   return html`<div class="match-detail">
-    <div class="match-tabs"><${Segmented} label="Match-Ansicht" value=${tab} options=${tabs} onChange=${onTab} /></div>
+    <div class="match-tabs"><${Segmented} label="Match-Ansicht" value=${mainValue} options=${mainTabs} onChange=${openMain} /></div>
+    ${current ? html`<div class="match-subtabs"><${Segmented} label=${current.sub} value=${tab} options=${current.subs} onChange=${pickSub} /></div>` : null}
     ${openError ? html`<p class="bad small">${openError}</p>` : null}
     ${content}
     ${tab === 'lane' && laneTimeline.error ? html`<p class="muted small">CS-Differenzen: ${laneTimeline.error.message || 'Timeline nicht verfügbar.'}</p>` : null}
@@ -227,7 +276,6 @@ const CHECK_NAMES = {
 const checkValue = (check, value) => (check.metric === 'PARTICIPATION' ? number(Math.round(value * 100))
   : value >= 100 ? number(Math.round(value)) : decimal(value, Number.isInteger(value) ? 0 : 2));
 const signedDecimal = (value) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${decimal(Math.abs(value), 2)}`;
-const signedNumber = (value) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${number(Math.abs(value))}`;
 /** Grün für Gewinn, rot für Verlust; was auf 0,00 gerundet wird, bleibt neutral. */
 const gainTone = (value) => (value >= 0.005 ? 'gain' : value <= -0.005 ? 'loss' : '');
 
@@ -254,16 +302,14 @@ function RatingSteps({ rating }) {
           <td class=${gainTone(c.deviation)}>${signedDecimal(c.deviation)}</td><td>${c.share ? `${Math.round(c.share * 100)} %` : 'zählt nicht'}</td><td></td></tr>`)}
         ${steps.checks.length && note(key) ? html`<tr class="rating-check"><td colspan="8">${note(key)}</td></tr>` : null}`)}
       <tr class="rating-part"><td colspan="7">Spieldauer (üblich ${decimal(typical, 2)} statt 5)</td><td class=${gainTone(steps.length)}>${signedDecimal(steps.length)}</td></tr>
-      ${steps.laneGold == null ? null : html`<tr class="rating-part"><td colspan="7">Gold zum Lane-Gegner nach 15 min: ${signedNumber(steps.laneGold)} (0,2 je 1000)</td><td
-        class=${gainTone(steps.lane)}>${signedDecimal(steps.lane)}</td></tr>`}
       <tr class="rating-part"><td colspan="7">Wertung${steps.total < 0 || steps.total > 10 ? ', begrenzt auf 0 bis 10' : ''}</td><td>${decimal(steps.total, 2)} → ${decimal(score)}</td></tr>
     </tbody></table>
     <p>Abstand = ln((Wert + ¼ Schnitt) / (Erwartet + ¼ Schnitt)) ÷ Streuung, bei Toden umgekehrt. Teilwert = 5 + 2 × Abstand (nach Anteil gemittelt).<br />Punkte = (Teilwert − 5) × Gewicht × ${decimal(scale, 2)}. Kleine Abweichungen kommen vom Runden.</p>
     ${steps.checks.length ? null : html`<p>Die einzelnen Kennzahlen stehen im aufgeklappten Match.</p>`}`;
 }
 
-/** Wertung eines Spielers: Zahl in Farbstufe, darunter Platz oder MVP/ACE, am Tooltip der Rechenweg (nicht bei `quiet`). */
-export function Rating({ rating, quiet = false }) {
+/** Wertung eines Spielers: Zahl in Farbstufe, darunter Platz oder MVP/ACE, am Tooltip der Rechenweg (nicht bei `quiet`). Mit `onOpen` öffnet ein Klick die Wertungskurve. */
+export function Rating({ rating, quiet = false, onOpen = null }) {
   if (!rating) {
     return '–';
   }
@@ -272,7 +318,12 @@ export function Rating({ rating, quiet = false }) {
   }
   const { score, rank, badge } = rating;
   const label = `Wertung ${decimal(score)}, ${badge || `Platz ${rank}`}`;
-  return html`<span class=${`match-rating ${scoreTier(score)}`} data-tip=${quiet ? undefined : label} aria-label=${label}>
+  const open = onOpen && {
+    role: 'button', tabindex: 0,
+    onClick: (e) => { e.stopPropagation(); onOpen(); },
+    onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onOpen(); } },
+  };
+  return html`<span class=${`match-rating ${scoreTier(score)}${open ? ' clickable' : ''}`} data-tip=${quiet ? undefined : label} aria-label=${label} ...${open}>
     <strong>${decimal(score)}</strong>
     ${badge ? html`<small class=${`match-badge ${badge.toLowerCase()}`}>${badge}</small>` : html`<small class="muted">${rank}.</small>`}
     <div class="tip-content" hidden><div class="tip-wide"><${RatingSteps} rating=${rating} /></div></div>
@@ -328,7 +379,7 @@ function csDiff(match, timeline, player, seconds) {
 }
 
 /** Spalten eines Reiters hinter Champion und Name. `minor` blendet eine Spalte im schmalen Fenster aus. */
-function columnsFor(tab, match, data, advancedTips, laneTimeline) {
+function columnsFor(tab, match, data, advancedTips, laneTimeline, onTab) {
   const players = playersOf(match);
   const minutes = Math.max(1, match.durationSec / 60);
   const maxOf = (value) => Math.max(1, ...players.map((p) => value(p) || 0));
@@ -428,7 +479,8 @@ function columnsFor(tab, match, data, advancedTips, laneTimeline) {
   const maxDamage = maxOf((p) => p.damage);
   const rated = Object.keys(match.ratings || {}).length > 0;
   return [
-    ...(rated ? [column('rating', html`<${RatingHelp} match=${match} />`, (p) => html`<${Rating} rating=${ratingOf(match, p)} />`, { cls: 'mc-rating' })] : []),
+    ...(rated ? [column('rating', html`<${RatingHelp} match=${match} />`, (p) => html`<${Rating} rating=${ratingOf(match, p)}
+      onOpen=${() => { showRatingTimeline(p.slot); onTab('score'); }} />`, { cls: 'mc-rating' })] : []),
     column('kda', 'KDA', (p) => html`<strong>${p.kills} / ${p.deaths} / ${p.assists}</strong>
       <small class="muted">${kda(p.kills, p.deaths, p.assists)}${p.kp !== null ? ` · ${percent(p.kp, 0)} KP` : ''}</small>`, { cls: 'mc-kda' }),
     column('damage', 'Schaden', (p) => html`<${BarValue} value=${p.damage} max=${maxDamage}

@@ -6,14 +6,14 @@ import { roundGold } from './lane-math.js';
 
 /**
  * Beschriftete Säulen um eine Nulllinie: oben dein Team, unten der Gegner; eine leere Hälfte entfällt. `bars`: { key,
- * size (−1 bis 1), text, tip, cells }; `heads` beschriftet die Zeilen unter den Säulen, `cells` sind ihre Werte.
+ * size (−1 bis 1), text, tip, cells }; `heads` beschriftet die Zeilen unter den Säulen, `cells` sind ihre Werte. `legend` benennt beide Farben.
  */
-function Bars({ bars, heads, title, legend = false }) {
+export function Bars({ bars, heads, title, legend = null }) {
   const half = (up) => (bars.some((b) => (b.size >= 0) === up) ? html`<span></span>${bars.map((b) => html`<div key=${b.key}
     class=${`lane-bar ${up ? 'up' : 'down'}`} data-tip=${b.tip}>${(b.size >= 0) === up ? html`<em>${b.text}</em>
       <i class=${up ? 'ally' : 'enemy'} style=${{ height: `${Math.min(1, Math.abs(b.size)) * BAR_PIXELS}px` }}></i>` : null}</div>`)}` : null);
   return html`<figure class="lane-chart">
-    <figcaption><h4>${title}</h4>${legend ? html`<span class="lane-legend"><span><i class="ally"></i>Du vorne</span><span><i class="enemy"></i>Gegner vorne</span></span>` : null}</figcaption>
+    <figcaption><h4>${title}</h4>${legend ? html`<span class="lane-legend"><span><i class="ally"></i>${legend[0]}</span><span><i class="enemy"></i>${legend[1]}</span></span>` : null}</figcaption>
     <div class="lane-bars" role="img" aria-label=${`${title}: ${bars.map((b) => b.tip).join('; ')}`}
       style=${{ gridTemplateColumns: `auto repeat(${bars.length}, minmax(0, 1fr))` }}>
       ${half(true)}<span class="lane-zero"></span>${half(false)}
@@ -28,7 +28,7 @@ const BAR_PIXELS = 36;
 const FULL_CHANCE = 0.15;
 
 export function LevelChart({ points }) {
-  return html`<${Bars} title="Vorne je Level (Gold und XP)" legend heads=${['Level', 'Minute', 'Ø Gold']}
+  return html`<${Bars} title="Vorne je Level (Gold und XP)" legend=${['Du vorne', 'Gegner vorne']} heads=${['Level', 'Minute', 'Ø Gold']}
     bars=${points.map((p) => ({ key: p.level, size: (p.chance - 0.5) / FULL_CHANCE, text: percent(Math.max(p.chance, 1 - p.chance), 0),
       cells: [p.level, p.minute.toFixed(1), roundGold(p.gold)],
       tip: `Level ${p.level} (etwa Minute ${Math.round(p.minute)}): in ${percent(p.chance, 0)} der Spiele vorne, im Schnitt ${roundGold(p.gold)} Gold` }))} />`;

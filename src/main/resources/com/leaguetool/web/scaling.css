@@ -1,0 +1,13 @@
+/* Scaling-Kurven (scaling.js): Champions-Tab, Lane-Verlauf. Farben und Grundbausteine: app.css. */
+.scaling-chart { min-width: 0; overflow: hidden; }
+.scaling-chart svg { display: block; }
+.scaling-chart text { fill: var(--text-3); font-size: 11px; font-variant-numeric: tabular-nums; }
+.scaling-chart .grid { stroke: var(--line); }
+.scaling-chart .zero { stroke: var(--line-2); }
+.scaling-chart .line { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.scaling-chart .area { opacity: .16; }
+.scaling-chart .hit { fill: transparent; }
+.scaling-chart .hit:hover { fill: var(--row-hover); }
+.scaling-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text-2); }
+.scaling-legend i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; }
+.scaling-box p { margin: 0; }

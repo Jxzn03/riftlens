@@ -36,6 +36,8 @@ final class LaneDto {
         LaneModel.Lane lane = duel.lane();
         return Json.obj("role", lane.role().name(), "ally", lane.ally().champion(), "enemy", lane.enemy().champion(),
                 "curve", curve(lane.curve()), "duel", lane.duel(), "plan", plan(duel.plan()),
+                "scaling", Json.obj("ally", ScalingDto.curve(lane.ally().champion(), lane.role()),
+                        "enemy", ScalingDto.curve(lane.enemy().champion(), lane.role())),
                 "openPlan", plan(duel.openPlan()),
                 "tips", duel.tips().stream().map(t -> Json.obj("good", t.good(), "text", t.text())).toList());
     }

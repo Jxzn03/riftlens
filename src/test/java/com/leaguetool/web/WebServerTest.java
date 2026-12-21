@@ -30,7 +30,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -82,11 +84,22 @@ class WebServerTest {
     }
 
     private HttpResponse<String> get(String path, boolean session) throws Exception {
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(server.baseUrl() + path)).GET();
+        HttpRequest.Builder request = request(URI.create(server.baseUrl() + path)).GET();
         if (session) {
             request.header("Cookie", server.sessionCookie());
         }
         return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
+    void scalingListsTheCurvesOfAChampion() throws Exception {
+        HttpResponse<String> response = get("/api/champions/Ahri/scaling", true);
+        assertEquals(200, response.statusCode());
+        JsonNode curve = json.readTree(response.body()).path("curves").path(0);
+        assertEquals("MIDDLE", curve.path("role").asText());
+        assertEquals(18, curve.path("values").size());
+        assertTrue(curve.path("peak").isTextual());
+        assertFalse(curve.path("own").asBoolean());
     }
 
     @Test
@@ -99,7 +112,7 @@ class WebServerTest {
 
     @Test
     void entryUrlSetsStrictHttpOnlyCookieAndRedirects() throws Exception {
-        HttpResponse<String> response = http.send(HttpRequest.newBuilder(URI.create(server.entryUrl())).GET().build(),
+        HttpResponse<String> response = http.send(request(URI.create(server.entryUrl())).GET().build(),
                 HttpResponse.BodyHandlers.ofString());
         assertEquals(302, response.statusCode());
         String cookie = response.headers().firstValue("Set-Cookie").orElseThrow();
@@ -123,7 +136,7 @@ class WebServerTest {
 
     @Test
     void writesFromForeignOriginAreRejected() throws Exception {
-        HttpRequest request = HttpRequest.newBuilder(URI.create(server.baseUrl() + "/api/reload"))
+        HttpRequest request = request(URI.create(server.baseUrl() + "/api/reload"))
                 .header("Cookie", server.sessionCookie()).header("Origin", "https://evil.example")
                 .POST(HttpRequest.BodyPublishers.noBody()).build();
         assertEquals(403, http.send(request, HttpResponse.BodyHandlers.ofString()).statusCode());
@@ -139,7 +152,7 @@ class WebServerTest {
 
     @Test
     void savingSettingsWithoutKeyFieldKeepsStoredKey() throws Exception {
-        HttpRequest request = HttpRequest.newBuilder(URI.create(server.baseUrl() + "/api/settings"))
+        HttpRequest request = request(URI.create(server.baseUrl() + "/api/settings"))
                 .header("Cookie", server.sessionCookie()).header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString("{\"locale\":\"en_US\",\"riotEnabled\":true}")).build();
         assertEquals(200, http.send(request, HttpResponse.BodyHandlers.ofString()).statusCode());
@@ -248,7 +261,8 @@ class WebServerTest {
         try {
             second.reload().join();
             Instant deadline = Instant.now().plusSeconds(10);
-            while (java.nio.file.Files.exists(root.resolve("16.19.1")) && Instant.now().isBefore(deadline)) {
+            // Das Aufräumen löscht die Patches nacheinander: auf beide warten, sonst ist 16.20.1 manchmal noch da.
+            while ((java.nio.file.Files.exists(root.resolve("16.19.1")) || java.nio.file.Files.exists(root.resolve("16.20.1"))) && Instant.now().isBefore(deadline)) {
                 Thread.sleep(20);
             }
             assertFalse(java.nio.file.Files.exists(root.resolve("16.19.1")));
@@ -627,6 +641,52 @@ class WebServerTest {
         assertFalse(rec.has("bans"), "ohne Tierliste keine Bans, auch nicht als null");
     }
 
+    /** Die Zeitpunkte für die Rekorde kommen erst nach der Antwort: Die Timeline hängt hier, das Profil ist trotzdem da. */
+    @Test
+    void ownProfileDoesNotWaitForTheTimelines() throws Exception {
+        respondSummoner();
+        String[] roles = {"TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY"};
+        StringBuilder players = new StringBuilder();
+        StringBuilder gold = new StringBuilder();
+        for (int i = 0; i < 10; i++) {
+            players.append(i == 0 ? "" : ",").append("{\"puuid\":\"p").append(i).append("\",\"championId\":103,\"teamId\":")
+                    .append(i < 5 ? 100 : 200).append(",\"win\":").append(i < 5).append(",\"teamPosition\":\"").append(roles[i % 5])
+                    .append("\",\"kills\":3,\"deaths\":3,\"assists\":3,\"goldEarned\":10000}");
+            gold.append(i == 0 ? "" : ",").append("\"").append(i + 1).append("\":{\"totalGold\":").append(5000 + 100 * i).append("}");
+        }
+        fake.respond(MATCHES + "EUW1_1", "{\"info\":{\"queueId\":420,\"gameMode\":\"CLASSIC\",\"gameDuration\":1800,"
+                + "\"gameEndTimestamp\":1700000000000,\"gameCreation\":1699999000000,\"participants\":[" + players + "]}}");
+        String timeline = MATCHES + "EUW1_1/timeline";
+        fake.respond(timeline, "{\"info\":{\"frames\":[{\"timestamp\":900000,\"participantFrames\":{" + gold + "},\"events\":[]}]}}");
+        CountDownLatch hold = fake.hold(timeline);
+        assertEquals(200, send("POST", "/api/summoner/own", "{\"riotId\":\"Test Name#EUW\",\"platform\":\"euw1\"}").statusCode());
+        String ratings = "{\"riotId\":\"Test Name#EUW\",\"platform\":\"euw1\",\"matches\":[{\"id\":\"EUW1_1\",\"champion\":103}]}";
+        try {
+            HttpResponse<String> profile = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return get(SUMMONER_URL, true);
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            }).get(20, TimeUnit.SECONDS);
+            assertEquals(200, profile.statusCode(), profile.body());
+            assertTrue(json.readTree(profile.body()).path("own").asBoolean());
+            JsonNode before = json.readTree(send("POST", "/api/summoner/ratings", ratings).body());
+            assertEquals(1, before.path("ratings").size(), before.toString());
+            assertEquals(0, json.readTree(send("POST", "/api/summoner/moments", ratings).body()).path("moments").size());
+        } finally {
+            hold.countDown();
+        }
+        long end = System.nanoTime() + 20_000_000_000L;
+        JsonNode moments;
+        do {
+            Thread.sleep(20);
+            moments = json.readTree(send("POST", "/api/summoner/moments", ratings).body()).path("moments");
+        } while (moments.isEmpty() && System.nanoTime() < end);
+        assertEquals(1, moments.size(), moments.toString());
+        assertTrue(moments.elements().next().path("kills10").isNumber());
+    }
+
     @Test
     void repeatedSummonerLookupTakesMatchesFromCache() throws Exception {
         respondSummoner();
@@ -769,14 +829,19 @@ class WebServerTest {
     }
 
     private HttpResponse<String> postDraft(String body) throws Exception {
-        HttpRequest request = HttpRequest.newBuilder(URI.create(server.baseUrl() + "/api/draft"))
+        HttpRequest request = request(URI.create(server.baseUrl() + "/api/draft"))
                 .header("Cookie", server.sessionCookie()).header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build();
         return http.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
+    /** Anfrage mit Frist: Bleibt eine Antwort aus, scheitert der Test, statt den Lauf ewig zu blockieren. */
+    private static HttpRequest.Builder request(URI uri) {
+        return HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(60));
+    }
+
     private HttpResponse<String> send(String method, String path, String body) throws Exception {
-        HttpRequest request = HttpRequest.newBuilder(URI.create(server.baseUrl() + path))
+        HttpRequest request = request(URI.create(server.baseUrl() + path))
                 .header("Cookie", server.sessionCookie()).header("Content-Type", "application/json")
                 .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body))
                 .build();
@@ -1286,7 +1351,7 @@ class WebServerTest {
         assertEquals(200, state.statusCode());
         assertTrue(state.body().contains("\"status\":\"OFF\""), state.body());
 
-        HttpRequest invalid = HttpRequest.newBuilder(URI.create(server.baseUrl() + "/api/lcu"))
+        HttpRequest invalid = request(URI.create(server.baseUrl() + "/api/lcu"))
                 .header("Cookie", server.sessionCookie()).header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString("{\"enabled\":\"ja\"}")).build();
         assertEquals(400, http.send(invalid, HttpResponse.BodyHandlers.ofString()).statusCode());
@@ -1296,7 +1361,7 @@ class WebServerTest {
 
     @Test
     void clientSyncSwitchIsSaved() throws Exception {
-        HttpRequest.Builder post = HttpRequest.newBuilder(URI.create(server.baseUrl() + "/api/lcu"))
+        HttpRequest.Builder post = request(URI.create(server.baseUrl() + "/api/lcu"))
                 .header("Cookie", server.sessionCookie()).header("Content-Type", "application/json");
         HttpResponse<String> on = http.send(post.POST(HttpRequest.BodyPublishers.ofString("{\"enabled\":true}")).build(),
                 HttpResponse.BodyHandlers.ofString());
@@ -1311,7 +1376,7 @@ class WebServerTest {
 
     @Test
     void leagueFolderMustContainTheClient() throws Exception {
-        HttpRequest save = HttpRequest.newBuilder(URI.create(server.baseUrl() + "/api/settings"))
+        HttpRequest save = request(URI.create(server.baseUrl() + "/api/settings"))
                 .header("Cookie", server.sessionCookie()).header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString("{\"lcuFolder\":\"C:/gibt/es/nicht\"}")).build();
         HttpResponse<String> response = http.send(save, HttpResponse.BodyHandlers.ofString());
@@ -1342,7 +1407,7 @@ class WebServerTest {
     @Test
     void uiStateRoundTrip() throws Exception {
         assertEquals("{}", get("/api/ui-state", true).body());
-        HttpRequest put = HttpRequest.newBuilder(URI.create(server.baseUrl() + "/api/ui-state"))
+        HttpRequest put = request(URI.create(server.baseUrl() + "/api/ui-state"))
                 .header("Cookie", server.sessionCookie()).header("Content-Type", "application/json")
                 .PUT(HttpRequest.BodyPublishers.ofString("{\"theme\":\"light\"}")).build();
         assertEquals(200, http.send(put, HttpResponse.BodyHandlers.ofString()).statusCode());
@@ -1399,21 +1464,21 @@ class WebServerTest {
             String etag = first.headers().firstValue("ETag").orElse("");
             assertTrue(etag.matches("\"[0-9a-f]{32}\""), path + ": " + etag);
 
-            HttpRequest again = HttpRequest.newBuilder(URI.create(server.baseUrl() + path))
+            HttpRequest again = request(URI.create(server.baseUrl() + path))
                     .header("Cookie", server.sessionCookie()).header("If-None-Match", etag).GET().build();
             HttpResponse<String> second = http.send(again, HttpResponse.BodyHandlers.ofString());
             assertEquals(304, second.statusCode(), path);
             assertEquals("", second.body(), path);
             assertEquals(etag, second.headers().firstValue("ETag").orElse(""), path);
 
-            HttpRequest other = HttpRequest.newBuilder(URI.create(server.baseUrl() + path))
+            HttpRequest other = request(URI.create(server.baseUrl() + path))
                     .header("Cookie", server.sessionCookie()).header("If-None-Match", "\"veraltet\"").GET().build();
             HttpResponse<String> changed = http.send(other, HttpResponse.BodyHandlers.ofString());
             assertEquals(200, changed.statusCode(), path);
             assertEquals(first.body(), changed.body(), path);
         }
         // Ohne Sitzung gibt es auch mit passendem ETag nichts.
-        HttpRequest anonymous = HttpRequest.newBuilder(URI.create(server.baseUrl() + "/js/core.js"))
+        HttpRequest anonymous = request(URI.create(server.baseUrl() + "/js/core.js"))
                 .header("If-None-Match", get("/js/core.js", true).headers().firstValue("ETag").orElseThrow()).GET().build();
         assertEquals(401, http.send(anonymous, HttpResponse.BodyHandlers.ofString()).statusCode());
         assertEquals("no-store", get("/api/settings", true).headers().firstValue("Cache-Control").orElse(""));

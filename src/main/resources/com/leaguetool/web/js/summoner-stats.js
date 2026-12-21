@@ -3,6 +3,7 @@
 import { html, useMemo, useState } from '/vendor/htm-preact.js';
 import { go, percent, useAdvancedTips, winRateTone } from './core.js';
 import { Img, Card, DataGrid, Segmented, Select, Tag, MoreToggle, SortTh, useSort, ChampionLink } from './ui.js';
+import { RIFT_QUEUES, useMoments } from './summoner-records.js';
 
 const number = (value) => Math.round(value).toLocaleString('de-DE');
 const fixed = (value, digits = 1) => value.toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -284,7 +285,121 @@ function summary(list) {
   return g;
 }
 
-export function StyleSection({ matches, data, totalChampions }) {
+// Sessions, Situationen und Spieldauer wie auf LeagueOfGraphs; die Regeln sind an deren Zahlen nachgerechnet (docs/summoner-spielstil.md).
+const HOUR_MS = 3_600_000;
+/** Ab dieser Zeit zwischen zwei Spielstarts beginnt eine neue Session. */
+const SESSION_GAP_MS = 6 * HOUR_MS;
+/** „Nach einem Sieg/einer Niederlage“ zählt nur, wenn es höchstens so lange nach dem Spielende weitergeht. */
+const NEXT_GAP_MS = HOUR_MS;
+const STREAK = 3;
+/** Ab so vielen Kills mehr als Tode (oder umgekehrt) bis Minute 10. */
+const EARLY_LEAD = 3;
+const SESSION_COLUMNS = ['1.', '2.', '3.', '4.', 'ab 5.'];
+const DURATIONS = ['< 20', '20–25', '25–30', '30–35', '35–40', '40+'];
+/** Kennzeichen erst ab so vielen Spielen und nur, wenn der Abstand größer ist als der übliche Zufall (95 %). */
+const HABIT_GAMES = 20;
+
+const startOf = (m) => m.startedAt || m.endedAt;
+
+/** Sessions (Spiele in zeitlicher Folge) und Bilanz je Situation davor. */
+function sessionStats(valid) {
+  const sessions = [];
+  const after = { win: statGroup(), loss: statGroup(), hot: statGroup(), cold: statGroup() };
+  const nth = SESSION_COLUMNS.map(() => statGroup());
+  let previous = null;
+  let streak = 0; // in der Session: Siege in Folge positiv, Niederlagen negativ
+  [...valid].sort((a, b) => startOf(a) - startOf(b)).forEach((m) => {
+    if (previous && startOf(m) - startOf(previous) < SESSION_GAP_MS) {
+      sessions[sessions.length - 1] += 1;
+      if (startOf(m) - startOf(previous) - previous.durationSec * 1000 <= NEXT_GAP_MS) {
+        addStat(previous.win ? after.win : after.loss, m);
+      }
+      if (Math.abs(streak) >= STREAK) addStat(streak > 0 ? after.hot : after.cold, m);
+    } else {
+      sessions.push(1);
+      streak = 0;
+    }
+    addStat(nth[Math.min(sessions[sessions.length - 1], nth.length) - 1], m);
+    streak = m.win ? Math.max(0, streak) + 1 : Math.min(0, streak) - 1;
+    previous = m;
+  });
+  return { perSession: valid.length / sessions.length, after, nth };
+}
+
+/** Abstand der Winrate einer Situation zu allen Spielen, wenn er über dem Zufall liegt, sonst 0. */
+function habit(group, all) {
+  if (group.games < HABIT_GAMES) return 0;
+  const usual = all.wins / all.games;
+  const gap = group.wins / group.games - usual;
+  return Math.abs(gap) > 1.96 * Math.sqrt((usual * (1 - usual)) / group.games) ? gap : 0;
+}
+
+const rate = (g) => (g.games ? html`<span class=${winRateTone(g.wins / g.games)}>${percent(g.wins / g.games)}</span>` : html`<span class="muted">–</span>`);
+
+function SituationCard({ stats, all, valid, result }) {
+  const rift = useMemo(() => valid.filter((m) => RIFT_QUEUES.has(m.queueId)), [valid]);
+  const known = useMoments(rift, result).filter((m) => m.moments);
+  const lead = (m) => m.moments.kills10 - m.moments.deaths10;
+  const ahead = summary(known.filter((m) => lead(m) >= EARLY_LEAD));
+  const behind = summary(known.filter((m) => lead(m) <= -EARLY_LEAD));
+  const { win, loss, hot, cold } = stats.after;
+  const afterWin = habit(win, all);
+  const afterLoss = habit(loss, all);
+  const gap = (value) => `${value > 0 ? '+' : '−'}${fixed(Math.abs(value) * 100)} Pp.`;
+  const tags = [
+    afterLoss > 0 && ['good-tag', `Kommt nach Niederlagen zurück ${gap(afterLoss)}`],
+    afterLoss < 0 && ['bad-tag', `Verliert nach Niederlagen öfter ${gap(afterLoss)}`],
+    afterWin > 0 && ['good-tag', `Nutzt den Schwung nach Siegen ${gap(afterWin)}`],
+    afterWin < 0 && ['bad-tag', `Nach Siegen zu sicher ${gap(afterWin)}`],
+  ].filter(Boolean);
+  const row = (label, tip, g) => [html`<span data-tip=${tip}>${label}</span>`, g.games, rate(g)];
+  return html`<${Card} title="Winrate je Situation">
+    <${DataGrid} head=${['', 'Spiele', 'Winrate']} rows=${[
+      row('Nach einem Sieg', 'Nächstes Spiel höchstens eine Stunde danach', win),
+      row('Nach einer Niederlage', 'Nächstes Spiel höchstens eine Stunde danach', loss),
+      row(`Nach ${STREAK}+ Siegen in Folge`, 'Innerhalb einer Session', hot),
+      row(`Nach ${STREAK}+ Niederlagen in Folge`, 'Innerhalb einer Session', cold),
+      row(`${EARLY_LEAD}+ Kills vorn bis Minute 10`, `Mindestens ${EARLY_LEAD} Kills mehr als Tode`, ahead),
+      row(`${EARLY_LEAD}+ Kills hinten bis Minute 10`, `Mindestens ${EARLY_LEAD} Tode mehr als Kills`, behind),
+    ]} />
+    ${tags.length ? html`<div class="style-tags">${tags.map(([kind, text]) => html`<${Tag} key=${text} kind=${kind}>${text}<//>`)}</div>` : null}
+    ${known.length < rift.length ? html`<small class="muted style-note">Minute 10: aus ${known.length} von ${rift.length} Spielen mit geladener Timeline (neueste 20 eigener Konten und aufgeklappte).</small>` : null}
+  <//>`;
+}
+
+function SessionCard({ stats }) {
+  const line = (label, value) => [label, ...stats.nth.map((g) => (g.games ? value(g) : html`<span class="muted">–</span>`))];
+  const detail = (g, show) => (g.details ? show(g) : '–');
+  return html`<${Card} title="Verlauf einer Session" aside=${html`<span class="muted" data-tip="Eine neue Session beginnt, wenn zwischen zwei Spielstarts mindestens 6 Stunden liegen">Ø ${fixed(stats.perSession)} Spiele je Session</span>`}>
+    <${DataGrid} head=${['Spiel der Session', ...SESSION_COLUMNS]} rows=${[
+      line('Spiele', (g) => g.games),
+      line('Winrate', rate),
+      line('Gold / Min.', (g) => detail(g, () => number(perMinute(g, g.gold)))),
+      line('Killbeteiligung', (g) => (g.kpGames ? percent(g.kp / g.kpGames, 0) : '–')),
+      line('Vision / Min.', (g) => detail(g, () => fixed(perMinute(g, g.vision), 2))),
+    ]} />
+  <//>`;
+}
+
+function DurationCard({ valid }) {
+  const groups = DURATIONS.map((label) => statGroup({ label }));
+  valid.forEach((m) => addStat(groups[Math.max(0, Math.min(groups.length - 1, Math.floor(m.durationSec / 300) - 3))], m));
+  const max = Math.max(1, ...groups.map((g) => g.games));
+  const lost = valid.filter((m) => !m.win && typeof m.surrender === 'boolean');
+  const surrendered = lost.filter((m) => m.surrender).length;
+  return html`<${Card} title="Spieldauer" aside=${html`<span class="muted">Balken = Spiele · Farbe = Winrate</span>`}>
+    <div class="col-chart">${groups.map((g) => html`<div class="col" key=${g.label}
+      data-tip=${`${g.label} Minuten · ${gameCount(g.games)} · ${g.wins}S ${g.games - g.wins}N${g.games ? ` · ${percent(g.wins / g.games)} WR` : ''}`}>
+      <div class="col-track"><i class=${g.games ? winRateTone(g.wins / g.games) : ''} style=${{ height: `${(g.games / max) * 100}%` }}></i></div>
+      <small>${g.label}</small><small class=${g.games ? winRateTone(g.wins / g.games) : 'muted'}>${g.games ? percent(g.wins / g.games, 0) : '–'}</small>
+    </div>`)}</div>
+    <div class="time-head pool-head"><strong>Niederlagen durch Aufgabe</strong>
+      ${lost.length ? html`<span><strong>${percent(surrendered / lost.length)}</strong> <small class="muted">${surrendered} von ${lost.length}</small></span>`
+        : html`<small class="muted">erst nach einer neuen Abfrage</small>`}</div>
+  <//>`;
+}
+
+export function StyleSection({ matches, result, data, totalChampions }) {
   const valid = useMemo(() => matches.filter((m) => !m.remake), [matches]);
   const all = useMemo(() => summary(valid), [valid]);
   const recent = useMemo(() => summary(valid.slice(0, RECENT)), [valid]);
@@ -299,6 +414,7 @@ export function StyleSection({ matches, data, totalChampions }) {
     valid.forEach((m) => addStat(list[new Date(m.startedAt || m.endedAt).getHours()], m));
     return list;
   }, [valid]);
+  const sessions = useMemo(() => sessionStats(valid), [valid]);
   const champions = useMemo(() => {
     const map = new Map();
     valid.forEach((m) => {
@@ -368,6 +484,9 @@ export function StyleSection({ matches, data, totalChampions }) {
         <div class="kpi" data-tip=${`Anteil der Spiele mit den ${FOCUS_TOP} meistgespielten Champions; höher = engerer Pool`}><strong>${percent(focus, 0)}</strong><span>Champion-Fokus</span></div>
       </div>
     <//>
+    <${SituationCard} stats=${sessions} all=${all} valid=${valid} result=${result} />
+    <${SessionCard} stats=${sessions} />
+    <${DurationCard} valid=${valid} />
     <${Card} title="Wochentag und Uhrzeit" cls="style-wide">
       <div class="time-block">
       <section class="time-main">

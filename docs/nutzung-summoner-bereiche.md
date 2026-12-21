@@ -25,16 +25,24 @@ Auswertungsfenster gelten wie dort beschrieben.
 - **Spielstil:** Spiele, Winrate, KDA, Kill-Beteiligung, Gesamtspielzeit und Ø Spiellänge; Vergleich der letzten 20 Spiele
   mit der ganzen Auswahl; blaue und rote Seite; Spiele je Wochentag (Balkenhöhe, Farbe = Winrate); Spiele je Stunde (drei Stunden um die aktuelle
   Uhrzeit und alle 24 Stunden als Farbstreifen); Champion-Pool und -Fokus (Anteil der drei meistgespielten) und
-  Leistungsmetriken (Schaden, Gold, CS und Vision pro Minute, Control Wards, Solo-Kills, Mehrfachkills).
+  Leistungsmetriken (Schaden, Gold, CS und Vision pro Minute, Control Wards, Solo-Kills, Mehrfachkills). Dazu wie auf LeagueOfGraphs:
+  Winrate je Situation (direkt nach einem Sieg oder einer Niederlage, nach drei oder mehr in Folge, mit mindestens drei Kills mehr oder
+  weniger als Toden bis Minute 10), Verlauf einer Session (Winrate, Gold, Killbeteiligung und Vision je Spiel; eine neue Session beginnt nach
+  6 Stunden), Winrate nach Spieldauer und Anteil der Niederlagen durch Aufgabe. Ein Kennzeichen wie „Nach Siegen zu sicher“ erscheint erst ab
+  20 Spielen und nur, wenn der Abstand größer ist als der übliche Zufall. Die Aufgaben kennen nur neu abgefragte Spiele.
 - **Rekorde:** die fünf besten Einzelspiele je Liste, umschaltbar zwischen Kampf, Mehrfachkills (bei
-  Pentakills mit Gesamtzahl), Farm und Gold, Vision, Spiel (längstes Spiel, schnellster Sieg) und Fähigkeiten (meiste
-  Casts je Taste mit Champion und Name der Fähigkeit). Gewertet wird nur Summoner's Rift gegen Menschen; der
+  Pentakills mit Gesamtzahl), Farm und Gold, Vision, Objectives (getötete Drachen und Barons, frühester erster Drache,
+  Herald und Baron mit eigenem Kill oder Assist), Spielbeginn (frühester erster Kill und Tod, Kills bis Minute 10 und 20),
+  Spiel (längstes Spiel, schnellster Sieg, längste Zeit am Leben) und Fähigkeiten (meiste
+  Casts je Taste mit Champion und Name der Fähigkeit). Enthalten sind alle Rekorde von LeagueOfGraphs; dort zählen nur
+  Ranked-Spiele 5 gegen 5, hier geht das über den Modus-Filter. Gewertet wird nur Summoner's Rift gegen Menschen; der
   Modus-Filter grenzt das ein, das Auswertungsfenster („Letzte N“) gibt es hier nicht. Oben stehen die Zahl der
   gewerteten Spiele und das Datum des ältesten. Übertrifft ein Spiel aus ARAM, URF, Arena o. Ä. den ersten Platz einer
   Liste, steht das als Hinweis darunter (Coop vs. KI und Custom Games zählen nie). Ein Klick auf einen Eintrag klappt die
-  Match-Details in der Karte auf, ein zweiter schließt sie. Cast-Werte kennen nur Spiele, die seit ihrer Einführung
+  Match-Details in der Karte auf, ein zweiter schließt sie. Casts, Drachen, Barons, Killing Spree, größten kritischen Treffer, Heilung und Zeit am Leben kennen nur Spiele, die seit ihrer Einführung
   abgefragt wurden; fehlen sie, ein Konto einzeln neu abfragen (nachgeladen wird bis zur gewählten Matchanzahl; die
-  Gesamtansicht aller Konten lädt nichts nach).
+  Gesamtansicht aller Konten lädt nichts nach). Alle Zeitpunkte und die Kills bis Minute 10 und 20 brauchen die Timeline: Sie
+  ist für die neuesten 20 Spiele eigener Konten und für aufgeklappte Spiele da. Über den Listen steht, aus wie vielen Spielen sie stammen.
 - **Mastery Points:** die sieben höchsten Champions (aufklappen zeigt alle; bei Suche alle Treffer) des Kontos mit Stufe, Punkten, Fortschritt zur nächsten Stufe, Noten der laufenden
   Saison-Meilensteine und zuletzt gespielt; sortierbar nach Punkten (Standard, wie op.gg), Stufe, zuletzt gespielt oder
   Name, mit Suche.

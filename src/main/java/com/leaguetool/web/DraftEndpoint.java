@@ -109,6 +109,7 @@ final class DraftEndpoint {
                 "analysis", analysis(e.analysis()),
                 "profiles", Json.obj("ally", profile(e.allyProfile()), "enemy", profile(e.enemyProfile())),
                 "lanes", LaneDto.lanes(e.lanes()),
+                "scaling", e.scaling(),
                 "openRoles", e.openRoles().stream().map(Role::name).toList(),
                 "suggestions", e.suggestions().stream().map(DraftEndpoint::suggestion).toList(),
                 "warnings", e.warnings());

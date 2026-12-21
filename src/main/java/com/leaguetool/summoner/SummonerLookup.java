@@ -178,26 +178,14 @@ public final class SummonerLookup {
     }
 
     private RiotAccount account(String name, String tag) throws IOException {
-        try {
-            return api.accountByRiotId(name, tag);
-        } catch (RiotApiException e) {
-            if (e.isNotFound()) {
-                throw new SummonerNotFoundException("Riot-ID „" + name + "#" + tag + "“ wurde nicht gefunden.");
-            }
-            throw e;
-        }
+        return RiotApiException.orNotFound(() -> api.accountByRiotId(name, tag),
+                () -> new SummonerNotFoundException("Riot-ID „" + name + "#" + tag + "“ wurde nicht gefunden."));
     }
 
     private JsonNode summoner(RiotAccount account) throws IOException {
-        try {
-            return api.summonerByPuuid(account.puuid());
-        } catch (RiotApiException e) {
-            if (e.isNotFound()) {
-                throw new SummonerNotFoundException(account.gameName() + "#" + account.tagLine()
-                        + " hat auf " + api.platform().name() + " kein LoL-Konto. Bitte die Region prüfen.");
-            }
-            throw e;
-        }
+        return RiotApiException.orNotFound(() -> api.summonerByPuuid(account.puuid()),
+                () -> new SummonerNotFoundException(account.gameName() + "#" + account.tagLine()
+                        + " hat auf " + api.platform().name() + " kein LoL-Konto. Bitte die Region prüfen."));
     }
 
     // ------------------------------------------------------------------ Matches
@@ -211,17 +199,13 @@ public final class SummonerLookup {
             List<String> ids = new ArrayList<>();
             try {
                 loadNewest(history, puuid, ids, count);
-            } catch (IOException | RuntimeException e) {
-                if (!(e instanceof IOException) || !cancelled()) {
-                    // Bereits geladene Matches nicht verlieren, z. B. wenn der Key mitten im Abruf abläuft.
-                    try {
-                        HistoryStore.save(cache, history);
-                    } catch (IOException suppressed) {
-                        e.addSuppressed(suppressed);
-                    }
-                    throw e;
-                }
+            } catch (IOException e) {
                 // Abbruch, während eine Anfrage auf das Rate-Limit wartete: weiter mit dem bis dahin Geladenen.
+                if (!cancelled()) {
+                    throw saveBeforeFailing(history, e);
+                }
+            } catch (RuntimeException e) {
+                throw saveBeforeFailing(history, e);
             }
             if (cancelled()) {
                 // Die Unterbrechung des Abbruchs gilt nur dem Warten; Speichern und Auswerten laufen normal weiter.
@@ -235,6 +219,16 @@ public final class SummonerLookup {
             HistoryStore.trySave(cache, history);
             return overview;
         });
+    }
+
+    /** Bereits geladene Matches nicht verlieren, z. B. wenn der Key mitten im Abruf abläuft; gibt {@code e} zurück. */
+    private <E extends Exception> E saveBeforeFailing(SummonerHistory history, E e) {
+        try {
+            HistoryStore.save(cache, history);
+        } catch (IOException suppressed) {
+            e.addSuppressed(suppressed);
+        }
+        return e;
     }
 
     /** Die neuesten {@code count} gewerteten Matches laden; ihre IDs kommen in Riots Reihenfolge nach {@code ids}. */

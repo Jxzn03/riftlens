@@ -44,6 +44,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Endpunkte des Summoner-Tabs (Riot-API). Getrennt vom Draft und vom League-Client: keine Daten aus der
@@ -52,6 +53,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * <ul>
  *   <li>{@code GET summoner?riotId=&platform=&count=}: Profil, Matches, alle Meisterschaften, Empfehlungen</li>
  *   <li>{@code POST summoner/cancel}: bricht das Laden neuer Matches laufender Abfragen ab (Antwort mit dem Geladenen)</li>
+ *   <li>{@code POST summoner/moments}: Zeitpunkte je Match für die Rekorde, nur aus dem Cache ({@link SummonerMoments})</li>
  *   <li>{@code GET summoner/own}: eigene Konten und ihre gemeinsame Matchup-Bilanz aus dem Cache (kein Abruf, für den Draft)</li>
  *   <li>{@code POST summoner/own}: eigenes Konto hinzufügen ({@code riotId}, {@code platform}) oder mit {@code remove: true} entfernen</li>
  *   <li>{@code GET summoner/live?riotId=&platform=}: laufendes Spiel (Spectator-v5) mit Name und Rang aller Spieler;
@@ -60,7 +62,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *       {@value ChampionStats#RECENT_MATCHES} Ranked-Spielen, nur auf Knopfdruck (bis zu 21 Aufrufe)</li>
  *   <li>{@code GET summoner/match/<matchId>}: alle Teilnehmer eines Matches (beim Aufklappen); aus dem Cache, sonst ein
  *       match-v5-Aufruf. Ein Stand ohne erweiterte Werte wird dabei neu geladen, wenn das ohne Warten möglich ist,
- *       ebenso das Gold nach 15 Minuten für die Wertung (Timeline)
+ *       ebenso kommen die Zeitpunkte für die Rekorde dazu (Timeline)
  *       (Fachlogik der drei Match-Pfade: {@link MatchDetails}).</li>
  *   <li>{@code GET summoner/match/<matchId>/timeline}: Verlauf des Matches beim Öffnen des Reiters; aus dem Cache,
  *       sonst ein match-v5-Aufruf</li>
@@ -70,8 +72,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 final class SummonerEndpoint {
 
-    /** Für so viele der neuesten Spiele eines eigenen Kontos kommt das Gold nach 15 Minuten gleich mit (Wertung). */
-    private static final int LANE_GOLD_MATCHES = 20;
+    /** Für so viele der neuesten Spiele eines eigenen Kontos wird die Timeline nach der Antwort nachgeladen (Zeitpunkte für die Rekorde). */
+    private static final int TIMELINE_MATCHES = 20;
 
     private final WebContext ctx;
     /** Letztes abgefragtes Live-Spiel; PUUIDs bleiben im Backend, die Oberfläche kennt nur die Platznummer. */
@@ -80,6 +82,8 @@ final class SummonerEndpoint {
     private volatile Set<String> viewed = Set.of();
     /** Laufende Riot-Anfragen (Abfrage, Teilnehmer/Spieler-Klick, Live-Spiel) für {@code POST summoner/cancel}. */
     private final Cancellations cancellations = new Cancellations();
+    /** Abbruch-Signal des letzten Nachladens im Hintergrund; eine neue Abfrage beendet es und bekommt die Anfragen. */
+    private final AtomicReference<AtomicBoolean> momentsLoad = new AtomicReference<>(new AtomicBoolean());
 
     SummonerEndpoint(WebContext ctx) {
         this.ctx = ctx;
@@ -132,6 +136,11 @@ final class SummonerEndpoint {
             Set<String> own = book().puuids();
             return SummonerRatings.ratings(ctx.cache(), request,
                     SummonerRatings.profile(ctx.cache(), request, own, viewed), own);
+        }
+        // Gespeicherte Zeitpunkte für die Rekorde, ebenso nur aus dem Cache.
+        if (request != null && "moments".equals(sub)) {
+            return SummonerMoments.moments(ctx.cache(), request,
+                    SummonerRatings.profile(ctx.cache(), request, book().puuids(), viewed));
         }
         // Entfernen des eigenen Kontos geht auch ohne Key.
         if (request != null && "own".equals(sub) && request.path("remove").asBoolean(false)) {
@@ -191,6 +200,7 @@ final class SummonerEndpoint {
 
     private Object lookup(Map<String, String> params, int count, LolalyticsSegment segment, AtomicBoolean cancel) throws IOException {
         Platform platform = platform(params.get("platform"));
+        momentsLoad.get().set(true);
         // waitSeconds > 0: Riots Rate-Limit hält die Downloads gerade so lange auf (Anzeige in Gelb).
         SummonerLookup.Progress progress = (done, total, cached, waitSeconds) -> ctx.publish("summoner-progress",
                 Json.obj("done", done, "total", total, "cached", cached, "waitSeconds", waitSeconds));
@@ -208,13 +218,25 @@ final class SummonerEndpoint {
         // Weitere eigene Konten fließen nur bei einem eigenen Konto in die Empfehlungen ein (nur Cache), nie bei fremden.
         List<MatchRow> otherRows = book.otherRows(puuid);
         SummonerLookup.Data data = result.data();
-        ProfileResponse response = new ProfileResponse(data, recommendations(data.matches(), data.mastery(), otherRows, segment), own);
         if (own && !cancel.get()) {
-            // Zuletzt, denn ein Abbruch unterbricht den Thread.
-            MatchDetails.of(ctx.cache(), platform.id(), new MatchRiotPort(ctx.riotClient(platform))).loadLaneGold(
-                    data.matches().stream().limit(LANE_GOLD_MATCHES).map(MatchRow::id).toList(), cancel::get);
+            loadMomentsLater(platform, data.matches().stream().limit(TIMELINE_MATCHES).map(MatchRow::id).toList());
         }
-        return response;
+        return new ProfileResponse(data, recommendations(data.matches(), data.mastery(), otherRows, segment), own);
+    }
+
+    /**
+     * Zeitpunkte für die Rekorde im Hintergrund, damit das Profil sofort erscheint. Kam etwas dazu, fragt die Oberfläche
+     * sie nach dem Ereignis {@code summoner-moments} neu ab.
+     */
+    private void loadMomentsLater(Platform platform, List<String> ids) {
+        MatchDetails details = MatchDetails.of(ctx.cache(), platform.id(), new MatchRiotPort(ctx.riotClient(platform)));
+        AtomicBoolean cancel = new AtomicBoolean();
+        momentsLoad.getAndSet(cancel).set(true);
+        ctx.background().execute(() -> {
+            if (details.loadMoments(ids, cancel::get)) {
+                ctx.publish("summoner-moments", Map.of());
+            }
+        });
     }
 
     private Recommendations recommendations(List<MatchRow> rows, List<Mastery> masteries, List<MatchRow> otherRows,

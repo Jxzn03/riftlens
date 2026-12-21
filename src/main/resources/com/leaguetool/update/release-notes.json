@@ -1,5 +1,37 @@
 [
   {
+    "version": "3.2.0",
+    "date": "2026-12-21",
+    "title": "Summoner: Siegchance und Verlauf",
+    "sections": [
+      {
+        "kind": "new",
+        "items": [
+          "Summoner: Die Siegchance zeigt den Spielverlauf mit Gold, Kills und Objectives und rechnet das Scaling der Champions ein",
+          "Summoner: Der neue Reiter Verlauf zeigt Wertung, Lane, Gold, XP und CS als Kurven mit eigenen Punkten und Intervall-Differenz",
+          "Summoner: Die Timeline fasst Kills und Objectives zu Kämpfen zusammen (Solo-Kill, 2v2-Kill, Gank, Roam, Teamfight) und lässt sich filtern",
+          "Summoner: Spielstil mit Sessions, Situationen und Spieldauer, Rekorde um alle Kategorien von LeagueOfGraphs ergänzt",
+          "Champions: Die Stärke je Level steht im Champions-Tab und im Draft"
+        ]
+      },
+      {
+        "kind": "improved",
+        "items": [
+          "Scaling und Lane-Verlauf: mit 130.000 ganzen Ranked-Spielen neu geeicht, seltene Picks haben eigene Kurven",
+          "Summoner: Team-Analyse mit Unterreitern, die sich den zuletzt offenen Reiter merken",
+          "Summoner: Das eigene Profil erscheint, ohne auf die Timelines zu warten"
+        ]
+      },
+      {
+        "kind": "fixed",
+        "items": [
+          "Summoner: Die Wertung rechnet wieder wie in 3.0.1",
+          "Web: Schwere Fehler wie NoClassDefFoundError werden beantwortet"
+        ]
+      }
+    ]
+  },
+  {
     "version": "3.1.0",
     "date": "2026-12-18",
     "title": "Champions: Builds nach erstem Item",

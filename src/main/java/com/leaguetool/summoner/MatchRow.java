@@ -8,7 +8,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.leaguetool.model.Role;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -32,20 +31,32 @@ public record MatchRow(String id, int queueId, String mode, boolean remake, int 
 
     /**
      * Werte für Champions-Tabelle und Spielstil (wie op.gg): Seite, Kill-Beteiligung, Schaden und Anteil, Vision, Gold,
-     * Mehrfachkills, Lane-Vorsprung, der Champion des Lane-Gegners und die Casts je Taste. Fehlende Riot-Felder bleiben {@code null}.
+     * Mehrfachkills, Lane-Vorsprung, der Champion des Lane-Gegners, die Casts je Taste und ob das Spiel durch
+     * Aufgabe endete ({@code surrender}, gleich auf welcher Seite). Fehlende Riot-Felder bleiben {@code null}.
      */
     record Details(String side, Double kp, long damage, Double damageShare, long damageTaken, long gold, int vision,
                    int wardsPlaced, int wardsKilled, int controlWards, List<Integer> multi, Integer soloKills,
                    Boolean laneLead, Opponent opponent,
                    @JsonIgnore List<Integer> enemies,
-                   @JsonInclude(JsonInclude.Include.NON_NULL) List<Integer> casts) {
-        /** Ohne Gegner-Champions und Casts (Einträge, die vor deren Speicherung entstanden sind). */
+                   @JsonInclude(JsonInclude.Include.NON_NULL) List<Integer> casts,
+                   @JsonInclude(JsonInclude.Include.NON_NULL) Records records,
+                   @JsonInclude(JsonInclude.Include.NON_NULL) Boolean surrender) {
+        /** Ohne Gegner-Champions, Casts, Rekordwerte und Aufgabe (Einträge, die vor deren Speicherung entstanden sind). */
         Details(String side, Double kp, long damage, Double damageShare, long damageTaken, long gold, int vision,
                 int wardsPlaced, int wardsKilled, int controlWards, List<Integer> multi, Integer soloKills,
                 Boolean laneLead, Opponent opponent) {
             this(side, kp, damage, damageShare, damageTaken, gold, vision, wardsPlaced, wardsKilled, controlWards, multi,
-                    soloKills, laneLead, opponent, null, null);
+                    soloKills, laneLead, opponent, null, null, null, null);
         }
+    }
+
+    /**
+     * Werte nur für die Rekorde.
+     *
+     * @param spree längste Killserie ohne Tod
+     * @param alive längste Zeit am Leben in Sekunden, ohne Tod die ganze Spieldauer (Riot meldet dann 0)
+     */
+    record Records(int barons, int dragons, int spree, int crit, int heal, long alive) {
     }
 
     /** Champion des Lane-Gegners. */
@@ -102,7 +113,7 @@ public record MatchRow(String id, int queueId, String mode, boolean remake, int 
             }
         }
         String position = p.path("teamPosition").asText("");
-        Role role = Arrays.stream(Role.values()).filter(r -> r.name().equals(position)).findFirst().orElse(null);
+        Role role = Role.fromTeamPosition(position).orElse(null);
         return new MatchRow(id, queue, modeLabel(queue, stored.path("gameMode").asText("")), isRemake(stored, p),
                 p.path("championId").asInt(), p.path("championName").asText(""), p.path("win").asBoolean(),
                 p.path("kills").asInt(), p.path("deaths").asInt(), p.path("assists").asInt(),
@@ -137,7 +148,8 @@ public record MatchRow(String id, int queueId, String mode, boolean remake, int 
                 soloKills, laneLead,
                 opponent.isObject() ? new Opponent(opponent.path("championId").asInt(),
                         opponent.path("championName").asText("")) : null,
-                enemies(info.path("e")), casts(p));
+                enemies(info.path("e")), casts(p), records(info, p),
+                p.path("gameEndedInSurrender").isBoolean() ? Boolean.valueOf(p.path("gameEndedInSurrender").asBoolean()) : null);
     }
 
     /** Eingesetzte Fähigkeiten in der Reihenfolge Q, W, E, R oder {@code null}, wenn der Eintrag sie nicht kennt. */
@@ -151,6 +163,16 @@ public record MatchRow(String id, int queueId, String mode, boolean remake, int 
             out.add(casts.asInt());
         }
         return out;
+    }
+
+    /** Rekordwerte oder {@code null}, wenn der Eintrag sie nicht kennt (vor Schema 5). */
+    private static Records records(JsonNode info, JsonNode p) {
+        if (!p.path("largestKillingSpree").isNumber()) {
+            return null;
+        }
+        return new Records(p.path("baronKills").asInt(), p.path("dragonKills").asInt(), p.path("largestKillingSpree").asInt(),
+                p.path("largestCriticalStrike").asInt(), p.path("totalHeal").asInt(),
+                p.path("deaths").asInt() == 0 ? Math.max(0, durationSeconds(info)) : p.path("longestTimeSpentLiving").asLong());
     }
 
     /** Champions des gegnerischen Teams (Feld {@code e}) oder {@code null}, wenn der Eintrag sie nicht kennt. */

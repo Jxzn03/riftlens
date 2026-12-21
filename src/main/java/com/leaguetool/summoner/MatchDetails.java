@@ -4,8 +4,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.leaguetool.cache.FileCache;
 import com.leaguetool.data.riot.RiotAccount;
 import com.leaguetool.data.riot.RiotApiException;
+import com.leaguetool.model.Role;
 
 import java.io.IOException;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -79,9 +81,14 @@ public final class MatchDetails {
     public record RiotIdRef(String riotId, String platform) {
     }
 
-    /** Verlauf eines Matches und dazu die Wertung je Spieler und Messpunkt (leer ohne gespeicherte Teilnehmer). */
+    /**
+     * Verlauf eines Matches und dazu die Wertung je Spieler und Messpunkt (leer ohne gespeicherte Teilnehmer).
+     *
+     * @param chances geschätzte Siegchance, {@code null} ohne Lanes (ARAM, URF, Arena, Swiftplay) oder ohne Wertung
+     */
     public record Timeline(String id, List<Integer> times, List<MatchTimeline.Player> players,
-                           List<MatchTimeline.Event> events, Map<Integer, List<Double>> scores) {
+                           List<MatchTimeline.Event> events, Map<Integer, List<Double>> scores,
+                           MatchChances.View chances) {
     }
 
     /** Riot oder der Cache kennt das Gesuchte nicht (404); die Meldung ist für die Anzeige gedacht. */
@@ -111,8 +118,8 @@ public final class MatchDetails {
      * Alle Teilnehmer: aus dem Cache, sonst ein match-v5-Aufruf (dann gespeichert). Mit {@code expand} wird ein
      * gespeicherter Stand ohne erweiterte Werte neu geladen. Geht das nicht (Riot nicht eingerichtet, Rate-Limit, offline,
      * Riot kennt es nicht mehr oder meldet einen Fehler), bleibt es ohne Meldung beim alten Stand; nur nach einem
-     * Abbruch ({@code cancelled}) wird der Fehler weitergereicht. Ebenso kommt mit {@code expand} das Gold nach 15 Minuten
-     * für die Wertung dazu (einmal je Match ein Timeline-Aufruf).
+     * Abbruch ({@code cancelled}) wird der Fehler weitergereicht. Ebenso kommen mit {@code expand} die Zeitpunkte
+     * für die Rekorde dazu (einmal je Match ein Timeline-Aufruf).
      *
      * @param viewed angezeigte Konten (PUUIDs, hervorgehoben)
      * @param own    eigene Konten (PUUIDs)
@@ -128,9 +135,9 @@ public final class MatchDetails {
         JsonNode participants = stored.isPresent() ? stored.get() : fetch(id, MATCH_GONE);
         if (expand) {
             try {
-                participants = withLaneGold(id, participants);
+                participants = withMoments(id, participants);
             } catch (NotFound | IOException e) {
-                // Ohne Timeline gilt die Wertung ohne diesen Wert.
+                // Ohne Timeline fehlen nur die Zeitpunkte.
                 if (cancelled.getAsBoolean() && e instanceof IOException io) {
                     throw io;
                 }
@@ -140,37 +147,48 @@ public final class MatchDetails {
     }
 
     /**
-     * Holt das Gold nach 15 Minuten für gespeicherte Matches nach, der Reihe nach. Hört ohne Meldung auf, sobald
+     * Holt die Zeitpunkte für die Rekorde für gespeicherte Matches nach, der Reihe nach. Hört ohne Meldung auf, sobald
      * abgebrochen wurde, Riot einen Fehler meldet oder weniger als {@value #RESERVED_REQUESTS} Anfragen ohne Warten frei sind.
+     *
+     * @return kam bei mindestens einem Match etwas dazu?
      */
-    public void loadLaneGold(List<String> ids, BooleanSupplier cancelled) {
+    public boolean loadMoments(List<String> ids, BooleanSupplier cancelled) {
+        boolean added = false;
         for (String id : ids) {
             if (cancelled.getAsBoolean() || riot == null || riot.throttled(RESERVED_REQUESTS)) {
-                return;
+                return added;
             }
             try {
                 Optional<JsonNode> stored = MatchParticipants.read(cache, id);
                 if (stored.isPresent()) {
-                    withLaneGold(id, stored.get());
+                    added |= withMoments(id, stored.get()) != stored.get();
                 }
             } catch (NotFound e) {
                 // Riot hat für dieses Match keine Timeline: weiter mit dem nächsten.
             } catch (IOException e) {
-                return;
+                return added;
             }
         }
+        return added;
     }
 
-    /** Ergänzt das Gold nach 15 Minuten, wenn die Wertung es braucht und es ohne Warten zu haben ist. */
-    private JsonNode withLaneGold(String id, JsonNode stored) throws IOException {
-        if (!MatchRating.lacksLaneGold(MatchParticipants.view(id, stored, Set.of(), Set.of()), stored.path("gameMode").asText(""))) {
+    /**
+     * Ergänzt die Zeitpunkte für die Rekorde ({@link MatchMoments}), soweit ohne Warten zu haben. Riot wird nur für
+     * bewertete Spiele mit Lanes gefragt; bei anderen genügt eine gespeicherte Timeline.
+     */
+    private JsonNode withMoments(String id, JsonNode stored) throws IOException {
+        if (!MatchMoments.missing(stored)) {
             return stored;
         }
         Optional<MatchTimeline.View> timeline = MatchTimeline.read(cache, id);
-        if (timeline.isEmpty() && (riot == null || riot.throttled(1))) {
+        if (timeline.isEmpty() && (riot == null || !hasLanes(id, stored) || riot.throttled(1))) {
             return stored;
         }
-        return MatchParticipants.withGold15(cache, id, stored, timeline.isPresent() ? timeline.get() : storedTimeline(id, false));
+        return MatchParticipants.withTimeline(cache, id, stored, timeline.isPresent() ? timeline.get() : storedTimeline(id, false));
+    }
+
+    private static boolean hasLanes(String id, JsonNode stored) {
+        return MatchRating.hasLanes(MatchParticipants.view(id, stored, Set.of(), Set.of()));
     }
 
     /**
@@ -189,25 +207,18 @@ public final class MatchDetails {
         String puuid = MatchParticipants.puuid(stored, slot).orElseThrow(BotPlayer::new);
         // Erst jetzt: Ein gespeichertes Match mit KI-Spieler antwortet auch ohne Key.
         requireRiot();
-        try {
-            if (riot.throttled(1)) {
-                Optional<String> known = knownRiotId(stored, slot, puuid);
-                if (known.isPresent()) {
-                    return new RiotIdRef(known.get(), platformId);
-                }
+        if (riot.throttled(1)) {
+            Optional<String> known = knownRiotId(stored, slot, puuid);
+            if (known.isPresent()) {
+                return new RiotIdRef(known.get(), platformId);
             }
-            RiotAccount account = riot.accountByPuuid(puuid);
-            RiotIdIndex.put(cache, platformId, account.gameName(), account.tagLine(), puuid, System.currentTimeMillis());
-            if (account.gameName().isBlank()) {
-                throw new NotFound(NO_RIOT_ID);
-            }
-            return new RiotIdRef(account.gameName() + "#" + account.tagLine(), platformId);
-        } catch (RiotApiException e) {
-            if (e.isNotFound()) {
-                throw new NotFound(PLAYER_GONE);
-            }
-            throw e;
         }
+        RiotAccount account = RiotApiException.orNotFound(() -> riot.accountByPuuid(puuid), () -> new NotFound(PLAYER_GONE));
+        RiotIdIndex.put(cache, platformId, account.gameName(), account.tagLine(), puuid, System.currentTimeMillis());
+        if (account.gameName().isBlank()) {
+            throw new NotFound(NO_RIOT_ID);
+        }
+        return new RiotIdRef(account.gameName() + "#" + account.tagLine(), platformId);
     }
 
     /** Gespeicherte Teilnehmer; ein Treffer zählt als benutzt (Änderungszeit für das Aufräumen). */
@@ -222,16 +233,9 @@ public final class MatchDetails {
     /** match-v5-Abruf und Speichern; {@code gone} ist die Meldung, wenn Riot das Match nicht mehr kennt. */
     private JsonNode fetch(String id, String gone) throws IOException {
         requireRiot();
-        try {
-            JsonNode info = riot.match(id, true).path("info");
-            MatchParticipants.tryStore(cache, id, info);
-            return MatchParticipants.compact(info);
-        } catch (RiotApiException e) {
-            if (e.isNotFound()) {
-                throw new NotFound(gone);
-            }
-            throw e;
-        }
+        JsonNode info = RiotApiException.orNotFound(() -> riot.match(id, true), () -> new NotFound(gone)).path("info");
+        MatchParticipants.tryStore(cache, id, info);
+        return MatchParticipants.compact(info);
     }
 
     /**
@@ -283,12 +287,37 @@ public final class MatchDetails {
      * @throws RiotNotConfigured nichts gespeichert und Riot nicht eingerichtet
      */
     public Timeline timeline(String id) throws IOException {
-        MatchTimeline.View view = storedTimeline(id, true);
-        Map<Integer, List<Double>> scores = MatchParticipants.read(cache, id)
-                .map(stored -> MatchRating.curve(MatchParticipants.view(id, stored, Set.of(), Set.of()),
-                        stored.path("gameMode").asText(""), view))
-                .orElse(Map.of());
-        return new Timeline(id, view.times(), view.players(), view.events(), scores);
+        MatchTimeline.View view = withBounties(id, storedTimeline(id, true));
+        Optional<MatchParticipants.View> match = MatchParticipants.read(cache, id)
+                .map(stored -> MatchParticipants.view(id, stored, Set.of(), Set.of()));
+        Map<Integer, List<Double>> scores = match.map(m -> MatchRating.curve(m, view)).orElse(Map.of());
+        MatchChances.View chances = match.filter(MatchRating::hasLanes).map(m -> chances(m, view)).orElse(null);
+        return new Timeline(id, view.times(), view.players(), view.events(), scores, chances);
+    }
+
+    /** Siegchance mit Rolle und Champion je Platz aus den gespeicherten Teilnehmern (keine Personen). */
+    private static MatchChances.View chances(MatchParticipants.View match, MatchTimeline.View timeline) {
+        Map<Integer, Role> roles = new HashMap<>();
+        Map<Integer, Integer> champions = new HashMap<>();
+        match.teams().forEach(team -> team.players().forEach(p -> {
+            Role.fromTeamPosition(p.position()).ifPresent(role -> roles.put(p.slot(), role));
+            champions.put(p.slot(), p.championKey());
+        }));
+        return MatchChances.of(timeline, roles, champions);
+    }
+
+    /** Lädt eine ältere Timeline ohne Kopfgeld je Kill neu; geht das nicht, bleibt es ohne Meldung beim alten Stand. */
+    private MatchTimeline.View withBounties(String id, MatchTimeline.View old) {
+        if (!MatchTimeline.outdated(old) || riot == null || riot.throttled(1)) {
+            return old;
+        }
+        try {
+            Optional<MatchTimeline.View> fresh = MatchTimeline.compact(id, riot.timeline(id, false));
+            fresh.ifPresent(view -> MatchTimeline.tryStore(cache, view));
+            return fresh.orElse(old);
+        } catch (IOException e) {
+            return old;
+        }
     }
 
     private MatchTimeline.View storedTimeline(String id, boolean retry) throws IOException {
@@ -298,17 +327,10 @@ public final class MatchDetails {
             return stored.get();
         }
         requireRiot();
-        try {
-            MatchTimeline.View view = MatchTimeline.compact(id, riot.timeline(id, retry))
-                    .orElseThrow(() -> new NotFound(NO_TIMELINE));
-            MatchTimeline.tryStore(cache, view);
-            return view;
-        } catch (RiotApiException e) {
-            if (e.isNotFound()) {
-                throw new NotFound(NO_TIMELINE);
-            }
-            throw e;
-        }
+        JsonNode raw = RiotApiException.orNotFound(() -> riot.timeline(id, retry), () -> new NotFound(NO_TIMELINE));
+        MatchTimeline.View view = MatchTimeline.compact(id, raw).orElseThrow(() -> new NotFound(NO_TIMELINE));
+        MatchTimeline.tryStore(cache, view);
+        return view;
     }
 
     private void requireRiot() {

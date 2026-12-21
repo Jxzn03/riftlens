@@ -1,5 +1,6 @@
 package com.leaguetool.summoner;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -7,8 +8,6 @@ import com.leaguetool.cache.FileCache;
 import com.leaguetool.util.Json;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -69,6 +68,8 @@ public final class MatchParticipants {
     private static final List<String> PINGS = List.of("allIn", "assistMe", "basic", "command", "danger", "enemyMissing",
             "enemyVision", "getBack", "hold", "needVision", "onMyWay", "push", "retreat", "visionCleared");
 
+    /** Werte je Spieler aus der Timeline statt aus match-v5. */
+    private static final List<String> TIMELINE_FIELDS = List.of("moments");
     /** Splitter der Runenseite in dieser Reihenfolge ({@code perks.statPerks}). */
     private static final List<String> SHARDS = List.of("offense", "flex", "defense");
 
@@ -103,13 +104,12 @@ public final class MatchParticipants {
      *
      * @param adv erweiterte Werte, {@code null} bei einer Datei der Version 1
      * @param afk Riot meldet bei genau seinen vier Mitspielern einen AFK-Mitspieler; ältere Dateien kennen das nicht
-     * @param gold15 Gold nach 15 Minuten aus der Timeline (für die Wertung), {@code null}, solange nicht geladen
      */
     public record Player(int slot, boolean bot, String name, String tag, int championKey, String championName, int level,
                          String position, int kills, int deaths, int assists, Double kp, int cs, int gold, int damage,
                          int taken, int vision, int wardsPlaced, int wardsKilled, int controlWards, List<Integer> items,
                          List<Integer> spells, List<Integer> runes, boolean self, boolean own, Advanced adv,
-                         boolean afk, Integer gold15) {
+                         boolean afk) {
     }
 
     /**
@@ -126,12 +126,11 @@ public final class MatchParticipants {
      * @param detailed die Datei hat die aktuelle Version, die Spieler tragen {@link Advanced}
      * @param remake   Spiel früh abgebrochen (bei Version 1 unbekannt, dann {@code false})
      * @param ratings  Wertung je {@code slot} ({@link MatchRating}), leer, wenn nicht bewertbar
+     * @param gameMode {@code gameMode} von Riot für Wertung und Siegchance; {@code mode} ist die Beschriftung
      */
     public record View(String id, String mode, long durationSec, boolean arena, boolean detailed, boolean remake,
-                       List<Team> teams, Map<Integer, MatchRating.Rating> ratings) {
+                       List<Team> teams, Map<Integer, MatchRating.Rating> ratings, @JsonIgnore String gameMode) {
     }
-
-    private static final int GOLD_SECONDS = 15 * 60;
 
     private MatchParticipants() {
     }
@@ -298,27 +297,40 @@ public final class MatchParticipants {
     /** Speichert die Teilnehmer eines frisch geladenen Matches. */
     static void store(FileCache cache, String matchId, JsonNode info) throws IOException {
         if (isMatchId(matchId) && info.path("participants").size() > 0) {
-            cache.writeBytes(FileCache.GLOBAL, cacheKey(matchId), Json.gzip(compact(info)));
+            ObjectNode fresh = compact(info);
+            read(cache, matchId).ifPresent(old -> keepTimelineValues(old, fresh));
+            cache.writeBytes(FileCache.GLOBAL, cacheKey(matchId), Json.gzip(fresh));
+        }
+    }
+
+    /** Neu geladene Teilnehmer behalten die Werte aus der Timeline; match-v5 liefert sie nicht. */
+    private static void keepTimelineValues(JsonNode old, ObjectNode fresh) {
+        JsonNode players = fresh.path("players");
+        for (int slot = 0; slot < players.size(); slot++) {
+            JsonNode before = old.path("players").path(slot);
+            if (before.path("puuid").asText("").equals(players.get(slot).path("puuid").asText())) {
+                RiotMatch.copy(before, (ObjectNode) players.get(slot), TIMELINE_FIELDS);
+            }
         }
     }
 
     /**
-     * Ergänzt das Gold nach 15 Minuten aus der Timeline und speichert es bei den Teilnehmern: Die Timeline selbst fällt
-     * früher aus dem Cache, die Wertung soll dann nicht zurückspringen. Passt die Timeline nicht, bleibt alles, wie es ist.
+     * Ergänzt die Zeitpunkte für die Rekorde ({@link MatchMoments}) aus der Timeline und speichert sie bei den
+     * Teilnehmern: Die Timeline selbst fällt früher aus dem Cache. Passt sie nicht, bleibt alles, wie es ist.
      */
-    static JsonNode withGold15(FileCache cache, String matchId, JsonNode stored, MatchTimeline.View timeline) {
-        Map<Integer, Integer> gold = MatchTimeline.goldAt(timeline, GOLD_SECONDS);
+    static JsonNode withTimeline(FileCache cache, String matchId, JsonNode stored, MatchTimeline.View timeline) {
+        Map<Integer, MatchMoments> moments = MatchMoments.of(timeline);
         JsonNode copy = stored.deepCopy();
         for (int slot = 0; slot < copy.path("players").size(); slot++) {
-            if (!gold.containsKey(slot)) {
+            if (!moments.containsKey(slot)) {
                 return stored;
             }
-            ((ObjectNode) copy.path("players").get(slot)).put("gold15", gold.get(slot));
+            ((ObjectNode) copy.path("players").get(slot)).set("moments", Json.MAPPER.valueToTree(moments.get(slot)));
         }
         try {
             cache.writeBytes(FileCache.GLOBAL, cacheKey(matchId), Json.gzip(copy));
         } catch (IOException e) {
-            LOG.log(System.Logger.Level.WARNING, "Gold nach 15 Minuten von " + matchId + " nicht gespeichert: " + e.getMessage());
+            LOG.log(System.Logger.Level.WARNING, "Timeline-Werte von " + matchId + " nicht gespeichert: " + e.getMessage());
         }
         return copy;
     }
@@ -329,17 +341,7 @@ public final class MatchParticipants {
 
     /** Gespeicherte Teilnehmer (Version 1 oder 2) oder leer (fehlt, beschädigt oder anderes Format). */
     public static Optional<JsonNode> read(FileCache cache, String matchId) {
-        Optional<Path> file = cache.file(FileCache.GLOBAL, cacheKey(matchId));
-        if (file.isEmpty()) {
-            return Optional.empty();
-        }
-        try {
-            JsonNode root = Json.gunzip(Files.readAllBytes(file.get()));
-            int version = root == null ? 0 : root.path("v").asInt();
-            return version >= 1 && version <= VERSION ? Optional.of(root) : Optional.empty();
-        } catch (IOException e) {
-            return Optional.empty();
-        }
+        return RiotMatch.readVersioned(cache, cacheKey(matchId), 1, VERSION);
     }
 
     /** Enthält der gespeicherte Stand die erweiterten Werte (aktuelle Version)? */
@@ -396,8 +398,7 @@ public final class MatchParticipants {
                     p.path("taken").asInt(), p.path("vision").asInt(),
                     p.path("wardsPlaced").asInt(), p.path("wardsKilled").asInt(), p.path("controlWards").asInt(),
                     items, spells, runes, !bot && viewed.contains(puuid), !bot && own.contains(puuid),
-                    detailed ? advanced(p, teamDamage.get(group)) : null, !arena && slot == afk(players, group),
-                    p.path("gold15").isNumber() ? Integer.valueOf(p.path("gold15").asInt()) : null));
+                    detailed ? advanced(p, teamDamage.get(group)) : null, !arena && slot == afk(players, group)));
             placement.putIfAbsent(group, p.path("placement").asInt(0));
             wins.putIfAbsent(group, p.path("win").asBoolean());
         }
@@ -423,9 +424,9 @@ public final class MatchParticipants {
         long duration = Math.max(0, MatchRow.durationSeconds(stored));
         boolean remake = stored.path("remake").asBoolean(false);
         int queue = stored.path("queueId").asInt();
-        return new View(matchId, MatchRow.modeLabel(queue, stored.path("gameMode").asText("")), duration, arena,
-                detailed, remake, teams,
-                MatchRating.rate(arena, detailed, remake, stored.path("gameMode").asText(""), duration, teams));
+        String gameMode = stored.path("gameMode").asText("");
+        return new View(matchId, MatchRow.modeLabel(queue, gameMode), duration, arena, detailed, remake, teams,
+                MatchRating.rate(arena, detailed, remake, gameMode, duration, teams), gameMode);
     }
 
     /**

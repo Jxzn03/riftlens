@@ -1,11 +1,11 @@
 // Ansicht "Summoner": Abfrage eines Spielers über die Riot-API mit Rängen, Champions, Spielmodi und Match-Verlauf.
 import { html, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from '/vendor/htm-preact.js';
-import { store, useStore, useViewState, api, go, percent, number, toast, cancelSummonerLoad, forgetResponses, useRiotWait, waitText, MAX_SUMMONER_FAVORITES, useAdvancedTips, winRateTone } from './core.js';
+import { store, useStore, useViewState, api, go, percent, number, toast, cancelSummonerLoad, useRiotWait, waitText, MAX_SUMMONER_FAVORITES, useAdvancedTips, winRateTone } from './core.js';
 import { Icon, Img, Button, Select, Segmented, Card, Spinner, Empty, Tag, SortGrid, ItemIcons, SpellIcons, MoreToggle, StepToggle, ChampionLink } from './ui.js';
 import { ChampionsSection, StyleSection, MasterySection, statGroup, addStat, byGames } from './summoner-stats.js';
 import { RecordsCard } from './summoner-records.js';
 import { LiveSection } from './summoner-live.js';
-import { MatchDetail, Rating, OTHER_PLAYER_COUNT } from './summoner-match.js';
+import { MatchDetail, Rating, OTHER_PLAYER_COUNT, showRatingTimeline } from './summoner-match.js';
 import { kda, duration } from './summoner-match-base.js';
 import { useListView, useRatings, RatingKpi, LIST_DEFAULTS } from './summoner-list.js';
 
@@ -45,8 +45,6 @@ const COUNTS = [20, 50, 100, 200, 300, 500, 1000].map((n) => ({ value: String(n)
 // Virtueller Modus-Filter: alle Spiele mit direktem Lane-Gegner (Summoner's Rift, feste Positionen).
 const RIFT = '__rift';
 const MAX_RECENT = 8;
-/** Antworten, in denen die Wertung eines Matches steckt: Teilnehmer und Timeline. */
-const MATCH_DETAIL_URL = /^\/api\/summoner\/match\/[^/]+(\/timeline)?$/;
 // Wiederherstellen des zuletzt gesuchten Summoners nur einmal je App-Start.
 let restoreTried = false;
 /**
@@ -352,10 +350,6 @@ export function SummonerView() {
       }
       const name = riotIdOf(result);
       result.requestedCount = count;
-      if (result.own) {
-        // Die Abfrage kann das Gold nach 15 Minuten nachgeladen haben: aufgeklappte Matches beim nächsten Öffnen neu lesen.
-        forgetResponses(MATCH_DETAIL_URL);
-      }
       forgetOpen(result);
       setView({ result, query: name, loading: false, back: nextBack(result, nav) });
       if (result.cancelled) {
@@ -673,9 +667,9 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
     </div>` : null}
 
     ${section === 'champions' ? html`<${ChampionsSection} matches=${matches} data=${data} recommendations=${result.recommendations} />` : null}
-    ${section === 'style' ? html`<${StyleSection} matches=${matches} data=${data} totalChampions=${data.champions.length} />` : null}
-    ${section === 'records' ? html`<${RecordsCard} matches=${inMode} all=${result.matches} data=${data}
-      accounts=${result.combined ? result.accounts : null} state=${open.records} onState=${(records) => setOpen({ records })} onSearch=${searchLatest} />` : null}
+    ${section === 'style' ? html`<${StyleSection} matches=${matches} result=${result} data=${data} totalChampions=${data.champions.length} />` : null}
+    ${section === 'records' ? html`<${RecordsCard} matches=${inMode} result=${result} data=${data}
+      state=${open.records} onState=${(records) => setOpen({ records })} onSearch=${searchLatest} />` : null}
     ${section === 'overview' ? html`<div class="report-head five">
       <div class="kpi"><strong>${kpi.games}</strong><span>${list.championName ? `Spiele mit ${list.championName}` : lastN ? `der letzten ${lastN} von ${available} Spielen ausgewertet` : 'Matches ausgewertet'}${list.filtered.length > kpi.games ? ` (${list.filtered.length - kpi.games} Remakes ohne Wertung)` : ''}</span></div>
       <div class="kpi"><strong class=${kpi.games ? winRateTone(kpi.wins / kpi.games) : ''}>${kpi.games ? percent(kpi.wins / kpi.games) : '–'}</strong><span>${kpi.wins} S / ${kpi.games - kpi.wins} N</span></div>
@@ -796,7 +790,7 @@ function MatchRow({ match: m, data, account, onSearch, rating, onRating }) {
       <${SpellIcons} data=${data} keys=${m.spells} size=${19} />
       <div class="match-info"><strong>${m.mode}</strong><small class="muted">${[m.position, ago(m.endedAt), account].filter(Boolean).join(' · ')}</small></div>
       <div class="match-kda"><strong>${m.kills} / ${m.deaths} / ${m.assists}</strong><small class="muted">${kda(m.kills, m.deaths, m.assists)} KDA · ${m.cs} CS</small></div>
-      <span class="match-score">${m.remake ? null : html`<${Rating} rating=${rating} quiet=${!advancedTips} />`}</span>
+      <span class="match-score">${m.remake ? null : html`<${Rating} rating=${rating} quiet=${!advancedTips} onOpen=${() => { showRatingTimeline(); setTab('score'); }} />`}</span>
       <span class="match-items"><${ItemIcons} data=${data} ids=${m.items} size=${26} /></span>
       <button type="button" class="match-toggle" aria-expanded=${open} aria-label=${open ? 'Teilnehmer ausblenden' : 'Alle Teilnehmer anzeigen'}
         title=${open ? 'Teilnehmer ausblenden' : 'Alle Teilnehmer anzeigen'}><${Icon} name="chevron" size=${16} /></button>

@@ -2,6 +2,12 @@
 
 Teil von [nutzung.md](nutzung.md), Champions-Tab.
 
+**Scaling je Level:** wie viele Punkte Siegchance der Champion je Minute mehr oder weniger bringt als ein durchschnittlicher Champion seiner
+Rolle, wenn das Spiel ausgeglichen steht. Das Kennzeichen nennt den stärksten Abschnitt (Early Game, Midgame, Lategame oder gleichmäßig).
+Werte von [Machine LoLing](https://machineloling.com/2026/12/04/the-math-behind-scaling-2026-edition/), Patch 16.18 bis 16.23, aus Grafiken
+abgelesen; Level 1 bis 3 sind ungenauer.
+Seltene Picks haben eine Kurve aus 110.000 eigenen Ranked-Spielen (ab 30 Spielen des Champions), die Box weist darauf hin. Die Box funktioniert auch ohne Lolalytics.
+
 
 - Ranglisten berücksichtigen nur Einträge mit mindestens 1 % der Spiele des Champions, damit keine Nischen-Builds
   aus ohnehin gewonnenen Spielen oben stehen.

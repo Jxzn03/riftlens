@@ -154,12 +154,6 @@ public final class RiotApiClient {
         return result;
     }
 
-    /** champion-mastery-v4: die {@code count} Champions mit der höchsten Meisterschaft. */
-    public JsonNode topChampionMasteries(String puuid, int count) throws IOException {
-        return getJson(platform.platformBaseUrl() + "/lol/champion-mastery/v4/champion-masteries/by-puuid/"
-                + segment(puuid) + "/top?count=" + count);
-    }
-
     /** champion-mastery-v4: alle Meisterschaften des Kontos, Punkte absteigend (ein Aufruf). */
     public JsonNode championMasteries(String puuid) throws IOException {
         return getJson(platform.platformBaseUrl() + "/lol/champion-mastery/v4/champion-masteries/by-puuid/" + segment(puuid));

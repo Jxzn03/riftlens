@@ -153,6 +153,11 @@ public final class WebServer implements AutoCloseable {
         } catch (Exception e) {
             e.printStackTrace();
             sendError(ex, 500, Errors.message(e));
+        } catch (Error e) {
+            // Z. B. NoClassDefFoundError, wenn die Klassendateien während der Laufzeit ersetzt werden (Build im selben
+            // Ordner): Ohne Antwort bliebe die Anfrage für immer offen.
+            e.printStackTrace();
+            sendError(ex, 500, Errors.message(e));
         }
     }
 

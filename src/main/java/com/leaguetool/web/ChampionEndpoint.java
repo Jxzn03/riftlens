@@ -52,6 +52,7 @@ final class ChampionEndpoint {
             case "patch-history" -> patchNotes.history(champion);
             case "levels" -> levels(champion, params);
             case "insights" -> insights(champion, params);
+            case "scaling" -> ScalingDto.champion(champion.key());
             default -> throw new ApiException(404, "Unbekannter Endpunkt");
         };
     }

@@ -227,37 +227,59 @@ class MatchDetailsTest {
         cache().writeBytes(FileCache.GLOBAL, MatchParticipants.cacheKey(id), com.leaguetool.util.Json.gzip(MatchParticipants.compact(info)));
     }
 
-    private static Integer laneGold(MatchParticipants.View view) {
-        return view.ratings().get(5).steps().laneGold();
+    private Optional<MatchMoments> moments(int slot) {
+        return MatchMoments.stored(cache(), ID, Set.of("p" + slot), 0);
     }
 
     @Test
-    void expandingLoadsTheLaneGoldOnceAndKeepsItWithoutTheTimeline() throws Exception {
+    void momentsForTheRecordsAreStoredWithTheParticipants() throws Exception {
         storeRatedMatch(ID);
-        assertEquals(null, laneGold(details().participants(ID, Set.of(), Set.of(), false, () -> false)));
+        details().participants(ID, Set.of(), Set.of(), false, () -> false);
         assertEquals(List.of(), riot.calls, "nur beim Aufklappen");
+        assertEquals(Optional.empty(), moments(1), "ohne Timeline");
+        ArrayNode events = ((ObjectNode) riot.timeline.path("info").path("frames").get(2)).putArray("events");
+        for (int t : new int[]{143, 599, 600, 1_199, 1_200}) {
+            events.addObject().put("type", "CHAMPION_KILL").put("timestamp", t * 1000L).put("killerId", 2).put("victimId", 7);
+        }
+        events.addObject().put("type", "ELITE_MONSTER_KILL").put("timestamp", 346_593).put("killerId", 1).put("killerTeamId", 100)
+                .put("monsterType", "DRAGON").put("monsterSubType", "FIRE_DRAGON").putArray("assistingParticipantIds").add(2);
+        events.addObject().put("type", "ELITE_MONSTER_KILL").put("timestamp", 924_498).put("killerId", 1).put("killerTeamId", 100)
+                .put("monsterType", "RIFTHERALD");
+        events.addObject().put("type", "ELITE_MONSTER_KILL").put("timestamp", 1_237_734).put("killerId", 2).put("killerTeamId", 100)
+                .put("monsterType", "BARON_NASHOR");
 
-        assertEquals(500, laneGold(expand(details())));
+        expand(details());
+
+        MatchMoments jungler = new MatchMoments(143, null, null, 1_237, 346, 2, 4, 0);
+        assertEquals(Optional.of(jungler), moments(1), "Assist am Drachen zählt, fremder Herald nicht");
+        assertEquals(Optional.of(new MatchMoments(null, 143, null, null, null, 0, 0, 2)), moments(6));
 
         Files.delete(cache().file(FileCache.GLOBAL, MatchTimeline.cacheKey(ID)).orElseThrow());
-        assertEquals(500, laneGold(expand(withoutRiot())));
-        assertEquals(List.of("timeline:" + ID), riot.requests());
+        ObjectNode info = Json.MAPPER.createObjectNode().put("queueId", 420);
+        ArrayNode participants = info.putArray("participants");
+        for (int i = 0; i < 10; i++) {
+            participants.addObject().put("puuid", "p" + i);
+        }
+        MatchParticipants.store(cache(), ID, info);
+        assertEquals(Optional.of(jungler), moments(1), "bleibt ohne Timeline und nach neuem Laden des Matches");
+        expand(withoutRiot());
+        assertEquals(List.of("timeline:" + ID), riot.requests(), "nur einmal geladen");
     }
 
-    /** Das Spielende ist ein eigener Messpunkt: Kurz nach Minute 15 darf er den Stand von Minute 15 nicht verdrängen. */
     @Test
-    void goldAtFifteenMinutesUsesTheNearestFrame() {
-        assertEquals(Map.of(0, 15), goldAtFifteen(0, 840, 900, 924));
-        assertEquals(Map.of(0, 15), goldAtFifteen(0, 840, 901, 960));
-        assertEquals(Map.of(0, 15), goldAtFifteen(0, 780, 845), "früher zu Ende: letzter Stand");
-    }
+    void momentsOfAnUnratedMatchComeOnlyFromAStoredTimeline() throws Exception {
+        storeRatedMatch(ID);
+        ObjectNode swiftplay = (ObjectNode) MatchParticipants.read(cache(), ID).orElseThrow();
+        cache().writeBytes(FileCache.GLOBAL, MatchParticipants.cacheKey(ID),
+                com.leaguetool.util.Json.gzip(swiftplay.put("gameMode", "SWIFTPLAY")));
 
-    /** Gold 0, 10, 15, 20 an den Messpunkten. */
-    private static Map<Integer, Integer> goldAtFifteen(Integer... times) {
-        List<Integer> none = List.of();
-        MatchTimeline.Player player = new MatchTimeline.Player(0, List.of(0, 10, 15, 20).subList(0, times.length), none, none, none,
-                none, none, none, none, none, none, none, List.of(), none);
-        return MatchTimeline.goldAt(new MatchTimeline.View(ID, List.of(times), List.of(player), List.of()), 900);
+        expand(details());
+        assertEquals(List.of(), riot.requests(), "nur für die Rekorde kein Abruf");
+        details().timeline(ID);
+        assertTrue(moments(0).isPresent(), "aus der gespeicherten Timeline");
+        expand(details());
+        Files.delete(cache().file(FileCache.GLOBAL, MatchTimeline.cacheKey(ID)).orElseThrow());
+        assertTrue(moments(0).isPresent(), "jetzt bei den Teilnehmern");
     }
 
     /** Was schon gespeichert ist, darf beim Aufklappen nicht auf Riots Rate-Limit warten. */
@@ -265,7 +287,7 @@ class MatchDetailsTest {
     void onlyRequestsThatAreNeededAreRetried() throws Exception {
         storeRatedMatch(ID);
         expand(details());
-        assertEquals(false, riot.retry, "Gold für die Wertung");
+        assertEquals(false, riot.retry, "Zeitpunkte für die Rekorde");
 
         storeParticipants(1);
         riot.match = matchBody();
@@ -283,41 +305,42 @@ class MatchDetailsTest {
     }
 
     @Test
-    void withoutATimelineTheRatingStaysAsItWas() throws Exception {
+    void withoutATimelineTheMatchOpensAnyway() throws Exception {
         storeRatedMatch(ID);
-        assertEquals(null, laneGold(expand(withoutRiot())));
+        assertEquals(10, expand(withoutRiot()).ratings().size());
         riot.throttled = true;
-        assertEquals(null, laneGold(expand(details())));
+        assertEquals(10, expand(details()).ratings().size());
         assertEquals(List.of(), riot.requests());
         riot.throttled = false;
         for (IOException failure : List.of(riotStatus(404), riotStatus(500), new IOException("offline"))) {
             riot.timelineFailure = failure;
-            assertEquals(null, laneGold(expand(details())));
+            assertEquals(10, expand(details()).ratings().size());
         }
+        assertEquals(Optional.empty(), moments(1));
         IOException aborted = new IOException("abgebrochen");
         riot.timelineFailure = aborted;
         assertSame(aborted, assertThrows(IOException.class, () -> details().participants(ID, Set.of(), Set.of(), true, () -> true)));
     }
 
     @Test
-    void laneGoldIsFetchedForSeveralMatchesUntilSomethingStopsIt() throws Exception {
+    void momentsAreFetchedForSeveralMatchesUntilSomethingStopsIt() throws Exception {
         List<String> ids = List.of("EUW1_1", "EUW1_2", "EUW1_3");
         for (String id : ids) {
             storeRatedMatch(id);
         }
-        details().loadLaneGold(ids, () -> true);
+        assertFalse(details().loadMoments(ids, () -> true));
         riot.throttled = true;
-        details().loadLaneGold(ids, () -> false);
+        details().loadMoments(ids, () -> false);
         assertEquals(List.of(), riot.requests());
 
         riot.throttled = false;
         riot.timelineFailure = new IOException("offline");
-        details().loadLaneGold(ids, () -> false);
+        details().loadMoments(ids, () -> false);
         assertEquals(List.of("timeline:EUW1_1"), riot.requests(), "nach einem Fehler ist Schluss");
 
         riot.timelineFailure = null;
-        details().loadLaneGold(ids, () -> false);
-        details().loadLaneGold(ids, () -> false);
+        assertTrue(details().loadMoments(ids, () -> false));
+        assertFalse(details().loadMoments(ids, () -> false), "nichts mehr offen");
         assertEquals(4, riot.requests().size(), "jedes Match nur einmal");
     }
 
@@ -511,6 +534,29 @@ class MatchDetailsTest {
     }
 
     @Test
+    void olderTimelineWithoutBountiesIsReloadedOnceWhenOpened() throws Exception {
+        riot.timeline = timelineBody();
+        ((ObjectNode) riot.timeline.path("info").path("frames").get(0)).putArray("events").addObject().put("type", "CHAMPION_KILL")
+                .put("timestamp", 0).put("killerId", 0).put("victimId", 1).put("bounty", 300).put("shutdownBounty", 500);
+        details().timeline(ID);
+        ObjectNode old = (ObjectNode) com.leaguetool.util.Json.gunzip(
+                Files.readAllBytes(cache().file(FileCache.GLOBAL, MatchTimeline.cacheKey(ID)).orElseThrow()));
+        old.put("v", 4);
+        ((ObjectNode) old.path("events").get(0)).remove(List.of("bounty", "shutdown"));
+        cache().writeBytes(FileCache.GLOBAL, MatchTimeline.cacheKey(ID), com.leaguetool.util.Json.gzip(old));
+        riot.calls.clear();
+
+        assertEquals(null, withoutRiot().timeline(ID).events().get(0).shutdown(), "ohne Key bleibt der alte Stand");
+        riot.timelineFailure = riotStatus(500);
+        assertEquals(null, details().timeline(ID).events().get(0).shutdown(), "ebenso bei einem Fehler");
+        riot.timelineFailure = null;
+        riot.calls.clear();
+        assertEquals(500, details().timeline(ID).events().get(0).shutdown());
+        assertEquals(500, details().timeline(ID).events().get(0).shutdown());
+        assertEquals(List.of("timeline:" + ID), riot.requests(), "nur einmal geladen");
+    }
+
+    @Test
     void missingTimelineIsReported() {
         assertThrows(MatchDetails.RiotNotConfigured.class, () -> withoutRiot().timeline(ID));
 
@@ -533,8 +579,23 @@ class MatchDetailsTest {
         MatchDetails.Timeline timeline = details().timeline(ID);
 
         assertEquals(Map.of(), timeline.scores());
+        assertEquals(null, timeline.chances());
         assertEquals(ID, timeline.id());
         assertEquals(List.of(0), timeline.times());
+    }
+
+    @Test
+    void chancesOnlyForRatedGamesWithLanes() throws Exception {
+        storeRatedMatch(ID);
+        List<Integer> blue = details().timeline(ID).chances().blue();
+        assertEquals(500, blue.get(0));
+        assertTrue(blue.get(1) < 450, "Rot hat nach 15 Minuten mehr Gold");
+        assertEquals(500, blue.get(2));
+
+        ObjectNode swiftplay = (ObjectNode) MatchParticipants.read(cache(), ID).orElseThrow();
+        swiftplay.put("gameMode", "SWIFTPLAY");
+        cache().writeBytes(FileCache.GLOBAL, MatchParticipants.cacheKey(ID), com.leaguetool.util.Json.gzip(swiftplay));
+        assertEquals(null, details().timeline(ID).chances());
     }
 
     @Test
@@ -546,6 +607,6 @@ class MatchDetailsTest {
 
         MatchTimeline.View view = MatchTimeline.read(cache(), ID).orElseThrow();
         JsonNode stored = MatchParticipants.read(cache(), ID).orElseThrow();
-        assertEquals(MatchRating.curve(MatchParticipants.view(ID, stored, Set.of(), Set.of()), "", view), timeline.scores());
+        assertEquals(MatchRating.curve(MatchParticipants.view(ID, stored, Set.of(), Set.of()), view), timeline.scores());
     }
 }

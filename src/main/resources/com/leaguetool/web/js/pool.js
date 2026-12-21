@@ -168,7 +168,7 @@ function GapsCard({ result, data }) {
 
 function BansCard({ result, data, advancedTips }) {
   const tip = 'Wen solltest du bannen? Gegner, die oft gewählt werden und gegen die dein Pool schlecht dasteht.'
-    + (advancedTips ? ' Ban(X) = w / (W − w) · (μ − r): w = Pickrate ohne Bann-Effekt, r = beste Antwort deines Pools, μ = deren gewichtetes Mittel (Champion Pool Designer von Machine LoLing).' : '');
+    + (advancedTips ? ' Ban(X) = w / (W − w) · (μ − r): w = Pickrate ohne Bann-Effekt, r = beste Antwort deines Pools, μ = deren gewichtetes Mittel.' : '');
   return html`<${Card} title="Bann-Vorschläge" aside=${html`<span class="muted small" data-tip=${tip}>für diesen Pool</span>`}>
     ${result.bans.length === 0 ? html`<p class="muted small">Kein Gegner fällt deutlich heraus.</p>`
       : html`<ul class="pool-list">${result.bans.map((b, i) => html`<li key=${b.champion}>

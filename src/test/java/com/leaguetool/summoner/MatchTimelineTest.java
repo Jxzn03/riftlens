@@ -140,7 +140,7 @@ class MatchTimelineTest {
         ArrayNode events = frames.addObject().put("timestamp", 60_000).putArray("events");
         // Hinrichtung vor dem ersten Kill: kein First Blood, Erfolg für die Gegenseite.
         event(events, "CHAMPION_KILL", 10_000).put("killerId", 0).put("victimId", 2);
-        ObjectNode kill = event(events, "CHAMPION_KILL", 20_000).put("killerId", 7).put("victimId", 1);
+        ObjectNode kill = event(events, "CHAMPION_KILL", 20_000).put("killerId", 7).put("victimId", 1).put("bounty", 450).put("shutdownBounty", 300);
         kill.putArray("assistingParticipantIds").add(8).add(9);
         kill.putObject("position").put("x", 1200).put("y", 3400);
         event(events, "CHAMPION_KILL", 25_000).put("killerId", 3).put("victimId", 7);
@@ -157,12 +157,12 @@ class MatchTimelineTest {
         List<MatchTimeline.Event> events = MatchTimeline.compact("EUW1_1", eventTimeline()).orElseThrow().events();
 
         assertEquals(List.of(
-                new MatchTimeline.Event(10, "kill", 200, null, 1, List.of(), null, null, null, false),
-                new MatchTimeline.Event(20, "kill", 200, 6, 0, List.of(7, 8), 1200, 3400, null, true),
-                new MatchTimeline.Event(25, "kill", 100, 2, 6, List.of(), null, null, null, false),
-                new MatchTimeline.Event(30, "monster", 100, 3, null, List.of(), null, null, "HEXTECH_DRAGON", false),
-                new MatchTimeline.Event(35, "monster", 200, 5, null, List.of(), null, null, "BARON_NASHOR", false),
-                new MatchTimeline.Event(40, "building", 200, null, null, List.of(), null, null, "TOWER_BUILDING", false)),
+                new MatchTimeline.Event(10, MatchTimeline.EventType.KILL, 200, null, 1, List.of(), null, null, null, false, 0, 0),
+                new MatchTimeline.Event(20, MatchTimeline.EventType.KILL, 200, 6, 0, List.of(7, 8), 1200, 3400, null, true, 450, 300),
+                new MatchTimeline.Event(25, MatchTimeline.EventType.KILL, 100, 2, 6, List.of(), null, null, null, false, 0, 0),
+                new MatchTimeline.Event(30, MatchTimeline.EventType.MONSTER, 100, 3, null, List.of(), null, null, "HEXTECH_DRAGON", false, null, null),
+                new MatchTimeline.Event(35, MatchTimeline.EventType.MONSTER, 200, 5, null, List.of(), null, null, "BARON_NASHOR", false, null, null),
+                new MatchTimeline.Event(40, MatchTimeline.EventType.BUILDING, 200, null, null, List.of(), null, null, "TOWER_BUILDING", false, null, null)),
                 events);
     }
 

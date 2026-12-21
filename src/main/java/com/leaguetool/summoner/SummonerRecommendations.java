@@ -203,32 +203,9 @@ public final class SummonerRecommendations {
 
         List<Pick> items = new ArrayList<>();
         for (Candidate c : chosen) {
-            List<Tag> labels = new ArrayList<>();
-            labels.add(c.subRole()
-                    ? tag("sub_position_match", "Nebenposition passt", "Entspricht deiner Nebenposition: " + c.role().label() + ".", Tone.NEUTRAL)
-                    : tag("main_position_match", "Hauptposition passt", "Entspricht deiner Hauptposition: " + main.label() + ".", Tone.NEUTRAL));
-            if (c.affinity() >= STYLE_MATCH) {
-                labels.add(tag("archetype_fit", "Spielstil passt",
-                        "Ähnlich zu Champions, die du viel und erfolgreich spielst (Klassen: "
-                                + String.join(", ", c.tags().stream().map(t -> TAG_LABELS.getOrDefault(t, t)).toList()) + ").", Tone.NEUTRAL));
-            }
             int level = mastery.getOrDefault(c.key(), 0);
             int count = played.getOrDefault(c.key(), 0);
-            if (level >= FAMILIAR_LEVEL) {
-                labels.add(tag("familiar", "Schon vertraut", "Meisterschaft " + level + ", in der Auswahl aber nur " + count
-                        + " Spiele: ein bekannter Champion, der gerade gut passt.", Tone.POSITIVE));
-            } else {
-                labels.add(tag("new_for_summoner", "Neu für dich", "Du hast diesen Champion bisher nur wenig gespielt ("
-                        + count + " Spiele in der Auswahl, Meisterschaft " + level + "), daher lohnt sich ein Versuch.", Tone.NEUTRAL));
-            }
-            if (c.honeyRank() <= HONEY_RANKS) {
-                labels.add(tag("honey_champion", "Starker Pick #" + c.honeyRank(),
-                        "Platz " + c.honeyRank() + " der Stärke auf " + c.role().label() + " (Lolalytics, gecacht).", Tone.HONEY));
-            }
-            if (c.row().banRate() < LOW_BAN_RATE) {
-                labels.add(tag("low_ban_rate", "Geringer Bann-Druck",
-                        "Niedrige Bannrate, der Champion ist also meist wählbar.", Tone.POSITIVE));
-            }
+            List<Tag> labels = pickTags(c, main, level, count);
             List<Position> summaries = new ArrayList<>();
             for (Role role : sub == null ? List.of(main) : List.of(main, sub)) {
                 LolalyticsFullTierList roleList = lists.get(role);
@@ -241,6 +218,35 @@ public final class SummonerRecommendations {
         }
         return new Result(Status.OK, main.name(), main.label(), sub == null ? null : sub.name(), list.patch(), items,
                 bans(counted, main, list, notBannable(played, chosen)));
+    }
+
+    /** Kennzeichen einer empfohlenen Karte; {@code level} ist die Meisterschaft, {@code count} die Spiele in der Auswahl. */
+    private static List<Tag> pickTags(Candidate c, Role main, int level, int count) {
+        List<Tag> labels = new ArrayList<>();
+        labels.add(c.subRole()
+                ? new Tag("sub_position_match", "Nebenposition passt", "Entspricht deiner Nebenposition: " + c.role().label() + ".", Tone.NEUTRAL)
+                : new Tag("main_position_match", "Hauptposition passt", "Entspricht deiner Hauptposition: " + main.label() + ".", Tone.NEUTRAL));
+        if (c.affinity() >= STYLE_MATCH) {
+            labels.add(new Tag("archetype_fit", "Spielstil passt",
+                    "Ähnlich zu Champions, die du viel und erfolgreich spielst (Klassen: "
+                            + String.join(", ", c.tags().stream().map(t -> TAG_LABELS.getOrDefault(t, t)).toList()) + ").", Tone.NEUTRAL));
+        }
+        if (level >= FAMILIAR_LEVEL) {
+            labels.add(new Tag("familiar", "Schon vertraut", "Meisterschaft " + level + ", in der Auswahl aber nur " + count
+                    + " Spiele: ein bekannter Champion, der gerade gut passt.", Tone.POSITIVE));
+        } else {
+            labels.add(new Tag("new_for_summoner", "Neu für dich", "Du hast diesen Champion bisher nur wenig gespielt ("
+                    + count + " Spiele in der Auswahl, Meisterschaft " + level + "), daher lohnt sich ein Versuch.", Tone.NEUTRAL));
+        }
+        if (c.honeyRank() <= HONEY_RANKS) {
+            labels.add(new Tag("honey_champion", "Starker Pick #" + c.honeyRank(),
+                    "Platz " + c.honeyRank() + " der Stärke auf " + c.role().label() + " (Lolalytics, gecacht).", Tone.HONEY));
+        }
+        if (c.row().banRate() < LOW_BAN_RATE) {
+            labels.add(new Tag("low_ban_rate", "Geringer Bann-Druck",
+                    "Niedrige Bannrate, der Champion ist also meist wählbar.", Tone.POSITIVE));
+        }
+        return labels;
     }
 
     /**
@@ -334,15 +340,15 @@ public final class SummonerRecommendations {
             List<Tag> labels = new ArrayList<>();
             int[] p = plain.getOrDefault(key, new int[2]);
             if (p[0] + p[1] > 0) {
-                labels.add(tag("ban_record", "Deine Bilanz " + p[0] + ":" + p[1], "Deine Spiele gegen diesen Lane-Gegner auf "
+                labels.add(new Tag("ban_record", "Deine Bilanz " + p[0] + ":" + p[1], "Deine Spiele gegen diesen Lane-Gegner auf "
                         + main.label() + ": " + p[0] + " Siege, " + p[1] + " Niederlagen.", p[1] > p[0] ? Tone.NEGATIVE : Tone.NEUTRAL));
             }
             if (honey <= HONEY_RANKS) {
-                labels.add(tag("ban_strong", "Starker Gegner #" + honey,
+                labels.add(new Tag("ban_strong", "Starker Gegner #" + honey,
                         "Platz " + honey + " der Stärke auf " + main.label() + " (Lolalytics, gecacht).", Tone.HONEY));
             }
             if (row.banRate() >= HIGH_BAN_RATE) {
-                labels.add(tag("ban_popular", "Häufig gebannt", "Bannrate " + Math.round(row.banRate() * 100) + " %.", Tone.NEUTRAL));
+                labels.add(new Tag("ban_popular", "Häufig gebannt", "Bannrate " + Math.round(row.banRate() * 100) + " %.", Tone.NEUTRAL));
             }
             out.add(new Ban(key, out.size() + 1, labels, p[1] > p[0], List.of(Position.of(main, row))));
         }
@@ -365,10 +371,6 @@ public final class SummonerRecommendations {
     private static List<Integer> strongestFirst(Map<Integer, Double> strength) {
         return strength.entrySet().stream().sorted(Map.Entry.<Integer, Double>comparingByValue().reversed())
                 .map(Map.Entry::getKey).toList();
-    }
-
-    private static Tag tag(String code, String label, String tip, Tone tone) {
-        return new Tag(code, label, tip, tone);
     }
 
     /**

@@ -118,6 +118,30 @@ class SummonerHistoryTest {
     }
 
     @Test
+    void storesRecordValuesAndReloadsEntriesWithoutThem() {
+        SummonerHistory history = new SummonerHistory(ME);
+        ObjectNode info = info(1, List.of("a"), List.of("e")).put("gameDuration", 1514).put("gameEndTimestamp", 1L);
+        ObjectNode own = ((ObjectNode) info.path("participants").get(0)).put("deaths", 2).put("baronKills", 1)
+                .put("dragonKills", 4).put("largestKillingSpree", 9).put("largestCriticalStrike", 966)
+                .put("totalHeal", 28_178).put("longestTimeSpentLiving", 700).put("gameEndedInSurrender", true);
+        assertTrue(history.add("NEW", info));
+        assertEquals(new MatchRow.Records(1, 4, 9, 966, 28_178, 700),
+                MatchRow.of("NEW", history.match("NEW").orElseThrow()).details().records());
+
+        assertEquals(true, MatchRow.of("NEW", history.match("NEW").orElseThrow()).details().surrender());
+
+        own.put("deaths", 0).put("longestTimeSpentLiving", 0);
+        assertTrue(history.add("ALIVE", info));
+        assertEquals(1514, MatchRow.of("ALIVE", history.match("ALIVE").orElseThrow()).details().records().alive(),
+                "ohne Tod die ganze Spieldauer");
+
+        assertTrue(history.add("OLD", info(2, List.of("a"), List.of("e")), 4));
+        assertFalse(history.contains("OLD"), "Schema 4 kennt die Werte nicht: neu laden");
+        assertNull(MatchRow.of("OLD", history.match("OLD").orElseThrow()).details().records(), "ohne Werte nicht 0");
+        assertNull(MatchRow.of("OLD", history.match("OLD").orElseThrow()).details().surrender(), "unbekannt, nicht „nein“");
+    }
+
+    @Test
     void laneOpponentNeedsExactlyOneEnemyOnTheSamePosition() {
         ObjectNode info = info(1, List.of("a", "b", "c", "d"), List.of("e", "f", "g", "h", "i"));
         ArrayNode p = (ArrayNode) info.path("participants");

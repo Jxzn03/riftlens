@@ -18,6 +18,7 @@ function connectEvents() {
     }
   });
   events.addEventListener('summoner-progress', (e) => store.set({ summonerProgress: JSON.parse(e.data) }));
+  events.addEventListener('summoner-moments', () => store.set({ momentsVersion: store.get().momentsVersion + 1 }));
   // Riots Rate-Limit hält eine Anfrage spürbar auf: Ende merken, Statusleiste und Summoner-Tab zählen herunter.
   events.addEventListener('riot-wait', (e) => store.set({ riotWaitUntil: Math.max(store.get().riotWaitUntil || 0, JSON.parse(e.data).until) }));
   events.addEventListener('draft-progress', (e) => store.set({ draftProgress: JSON.parse(e.data) }));

@@ -118,6 +118,7 @@ class DraftEndpointTest {
         assertEquals(1, response.path("analysis").path("matchups").size());
         assertEquals(1, response.path("profiles").path("ally").path("champions").asInt());
         assertEquals(4, response.path("openRoles").size());
+        assertEquals(41, response.path("scaling").size(), "Teamvorteil je Minute 0 bis 40");
         assertFalse(response.path("openRoles").toString().contains("MIDDLE"));
         assertEquals(0, response.path("warnings").size(), response.path("warnings").toString());
     }

@@ -7,10 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Random;
-import java.util.Set;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -19,8 +16,8 @@ import java.util.stream.Stream;
  * ACE, Verlauf). Regeln, Gewichte und die gemessenen Rollenwerte: {@code docs/summoner-wertung.md}.
  *
  * <p>Jede Kennzahl wird als Log-Verhältnis zur Erwartung der Rolle gemessen und durch ihre typische Streuung geteilt. So
- * streuen alle Teilwerte ähnlich stark. Mit dem Gegner auf derselben Rolle wird nur das Gold nach 15 Minuten verglichen
- * ({@link #LANE_GOLD}): Ein Vergleich aller Kennzahlen machte die Wertung zum Spiegelbild des Gegners.
+ * streuen alle Teilwerte ähnlich stark. Einen Vergleich mit dem Gegner auf derselben Rolle gibt es bewusst nicht: Er
+ * machte die Wertung zum Spiegelbild des Gegners.
  *
  * <p>Gilt je Match. Über Spiele gibt es nur das Mittel der angezeigten Auswahl (Kachel „Ø Wertung“), keine Rangliste und
  * keine Einstufung der Spielstärke: Riot verbietet Alternativen zu den offiziellen Rängen.
@@ -101,22 +98,10 @@ public final class MatchRating {
 
     /**
      * Rollenausgleich in Punkten auf die fertige Wertung, je Rolle und zuletzt ohne Positionen (Nutzer 16.12.2026). Ohne
-     * ihn lag Top gegen OP Score an 169 Spielen 0,6 höher und Jungle 0,3 tiefer. Top seit 18.12.2026 nur noch −0,2 statt
-     * −0,5: In 40 vom Nutzer benoteten Spielen lag Top sonst zu tief. Support: Gewollt ist er deutlich
+     * ihn lag Top gegen OP Score an 169 Spielen 0,6 höher und Jungle 0,3 tiefer. Support: Gewollt ist er deutlich
      * seltener der Beste als andere Rollen; von den geprüften Abzügen passt 0,2 am besten zu den Plätzen von OP Score.
      */
-    private static final double[] ROLE_SHIFT = {-0.2, 0.3, 0, 0, -0.2, 0};
-
-    /**
-     * Punkte je 1000 Gold Vorsprung auf den Lane-Gegner nach 15 Minuten (Nutzer 18.12.2026). Gemessen an 40 benoteten
-     * Spielen: 0,33 träfe die Noten kaum besser, 0,2 wollte der Nutzer. Nur mit Positionen und nicht in Swiftplay (dort nicht gemessen).
-     */
-    private static final double LANE_GOLD = 0.2;
-    /**
-     * Zählt der Goldabstand mit, wird der übrige Abstand von 5 so verkleinert (Nutzer 18.12.2026): Sonst streuten die
-     * Wertungen stärker als ohne ihn, und es gäbe mehr Zehnen. Hängt von {@link #LANE_GOLD} ab, gemessen an 1.800 Spielen.
-     */
-    private static final double LANE_SCALE = 0.9;
+    private static final double[] ROLE_SHIFT = {-0.5, 0.3, 0, 0, -0.2, 0};
 
     /**
      * Tank/Heilung/CC: Die besten zwei von drei liegen bei einem typischen Spieler über der Erwartung (Auswahl nach dem
@@ -185,18 +170,6 @@ public final class MatchRating {
         }
     }
 
-    /**
-     * Auf die fertige Wertung dieses Kontos kommen zufällig 2 bis 3,5 Punkte (Scherz, Nutzer 18.12.2026, in der Anzeige ohne
-     * Hinweis): Je schwächer sein Platz, desto näher an 3,5. Der Zufall ist je Spiel fest, die Wertung ändert sich nicht beim
-     * Neuladen.
-     */
-    private static final String FAVORITE_NAME = "Visran";
-    private static final String FAVORITE_TAG = "VSRN";
-    private static final double BONUS_MIN = 2.0;
-    private static final double BONUS_MAX = 3.5;
-    /** Streuung des Zuschlags um den vom Platz abhängigen Wert (± die Hälfte, also über die ganze Spanne). */
-    private static final double BONUS_NOISE = 1.5;
-
     /** Ab dieser Spielzeit zählt im Verlauf die volle Abweichung von 5; davor wird sie gedämpft. */
     private static final int FULL_WEIGHT_SECONDS = 600;
 
@@ -217,26 +190,23 @@ public final class MatchRating {
         /** Ohne die einzelnen Kennzahlen: Für lange Match-Listen wäre die Antwort sonst mehrere MB groß. */
         public Rating withoutChecks() {
             return new Rating(score, rank, badge, parts, weights, typical, scale, shift, new Steps(steps.base(), steps.points(),
-                    steps.length(), steps.lane(), steps.laneGold(), steps.total(), steps.certainty(), steps.frontOffset(),
-                    steps.frontSpread(), List.of()));
+                    steps.length(), steps.total(), steps.certainty(), steps.frontOffset(), steps.frontSpread(), List.of()));
         }
     }
 
     /**
-     * Rechenweg einer Wertung: {@code base} + {@code points} + {@code length} + {@code lane} = {@code total}.
+     * Rechenweg einer Wertung: {@code base} + {@code points} + {@code length} = {@code total}.
      *
      * @param base        Ausgangswert: 5 + Rollenausgleich
      * @param points      Punkte je Teilwert: Gewicht × (Teilwert − 5) × Faktor
      * @param length      Punkte für die Spieldauer
-     * @param lane        Punkte für den Goldabstand zum Lane-Gegner
-     * @param laneGold    dieser Abstand nach 15 Minuten, {@code null}, wenn er nicht zählt oder noch nicht geladen ist
      * @param total       Wertung vor dem Begrenzen auf 0 bis 10
      * @param certainty   Dämpfung der Beteiligung bei wenigen Team-Kills, 0 bis 1
      * @param frontOffset Versatz, der bei Tank/Heilung/CC abgezogen wird; der Rest wird durch {@code frontSpread} geteilt
      * @param checks      Kennzahlen in der Reihenfolge der Teilwerte
      */
-    public record Steps(double base, Map<String, Double> points, double length, double lane, Integer laneGold,
-                        double total, double certainty, double frontOffset, double frontSpread, List<Check> checks) {
+    public record Steps(double base, Map<String, Double> points, double length, double total, double certainty,
+                        double frontOffset, double frontSpread, List<Check> checks) {
     }
 
     /**
@@ -256,14 +226,9 @@ public final class MatchRating {
     /**
      * Werte eines Spielers, aus dem Match-Ende oder einem Zeitpunkt der Timeline; was fehlt, steht nicht in values.
      *
-     * @param role     Platz in {@link #ROLES} oder {@link #NO_ROLE}
-     * @param laneGold Goldabstand zum Lane-Gegner nach 15 Minuten oder {@code null}
+     * @param role Platz in {@link #ROLES} oder {@link #NO_ROLE}
      */
-    private record Line(int slot, int team, int role, int kills, int assists, Integer laneGold, Map<Metric, Double> values) {
-
-        double lanePoints() {
-            return laneGold == null ? 0 : LANE_GOLD * laneGold / 1000;
-        }
+    private record Line(int slot, int team, int role, int kills, int assists, Map<Metric, Double> values) {
 
         Double value(Metric metric) {
             return values.get(metric);
@@ -291,7 +256,7 @@ public final class MatchRating {
         /** Faktor auf den Abstand der gewichteten Summe zu {@link #typical}. */
         double scale(Line line, boolean above) {
             double spread = line.role() == NO_ROLE && mode.contains("URF") ? URF_SPREAD : ROLE_SPREAD[line.role()];
-            return (above ? SCORE_SPREAD_UP : SCORE_SPREAD) / spread * (line.laneGold() == null ? 1 : LANE_SCALE);
+            return (above ? SCORE_SPREAD_UP : SCORE_SPREAD) / spread;
         }
     }
 
@@ -316,7 +281,6 @@ public final class MatchRating {
         if (seconds < (roles.containsValue(NO_ROLE) ? MatchRow.MIN_DURATION_SEC : MIN_SECONDS)) {
             return Map.of();
         }
-        Map<Integer, Integer> laneGold = laneGold(mode, roles, teams);
         Map<Integer, Line> lines = new LinkedHashMap<>();
         Map<Integer, Boolean> won = new LinkedHashMap<>();
         for (int team = 0; team < teams.size(); team++) {
@@ -333,8 +297,7 @@ public final class MatchRating {
                     put(values, Metric.HEAL, zero(a.healTeam()) + zero(a.shieldTeam()));
                 }
                 put(values, Metric.CONTROL, a.ccTime());
-                lines.put(p.slot(), line(p.slot(), team, roles.get(p.slot()), p.kills(), p.deaths(), p.assists(),
-                        laneGold.get(p.slot()), values));
+                lines.put(p.slot(), line(p.slot(), team, roles.get(p.slot()), p.kills(), p.deaths(), p.assists(), values));
                 won.put(p.slot(), teams.get(team).win());
             }
         }
@@ -343,20 +306,9 @@ public final class MatchRating {
         Map<Integer, Map<String, Double>> parts = parts(game);
         // Ungekappt sortieren: Sonst entschiede bei mehreren Nullen oder Zehnen der Platz in der Liste.
         Map<Integer, Double> scores = new LinkedHashMap<>();
-        Set<Integer> favorites = favorites(teams);
         lines.forEach((slot, line) -> scores.put(slot, score(parts.get(slot), game, line)));
         List<Integer> order = new ArrayList<>(scores.keySet());
         teams.forEach(t -> t.players().stream().filter(MatchParticipants.Player::afk).forEach(p -> order.remove(Integer.valueOf(p.slot()))));
-        order.sort(Comparator.comparingDouble((Integer slot) -> -scores.get(slot)).thenComparingInt(slot -> slot));
-        Map<Integer, Double> bonus = new LinkedHashMap<>();
-        for (int slot : favorites) {
-            int place = order.indexOf(slot);
-            if (place < 0) {
-                continue; // AFK: keine Wertung
-            }
-            bonus.put(slot, bonus(place, order.size(), lines.get(slot), seconds));
-            scores.put(slot, scores.get(slot) + bonus.get(slot));
-        }
         order.sort(Comparator.comparingDouble((Integer slot) -> -scores.get(slot)).thenComparingInt(slot -> slot));
 
         Map<Integer, Rating> out = new LinkedHashMap<>();
@@ -379,18 +331,11 @@ public final class MatchRating {
                 named.put(PARTS.get(i), WEIGHTS[line.role()][i]);
                 rounded.put(PARTS.get(i), round(parts.get(slot).get(PARTS.get(i))));
             }
-            boolean favorite = bonus.containsKey(slot);
             double score = scores.get(slot);
-            double original = score(parts.get(slot), game, line);
             double typical = Math.round(game.typical(line) * 100) / 100.0;
             double shift = ROLE_SHIFT[line.role()];
-            double scale = Math.round(game.scale(line, original - shift - line.lanePoints() > 5) * 100) / 100.0;
-            Steps steps = steps(game, line, parts.get(slot), original);
-            if (favorite) {
-                // Ohne Rollenausgleich, sonst zöge ihn die Kachel „Ø Wertung“ wieder ab und käme unter 8.
-                shift = 0;
-                steps = lifted(steps, clamp(score));
-            }
+            double scale = Math.round(game.scale(line, score - shift > 5) * 100) / 100.0;
+            Steps steps = steps(game, line, parts.get(slot), score);
             out.put(slot, new Rating(round(clamp(score)), rank + 1, badge, rounded, named, typical, scale, shift,
                     steps));
         }
@@ -402,10 +347,8 @@ public final class MatchRating {
      * Stattdessen zählen Wards, Beteiligungen an Monstern und Gebäuden und erlittener Schaden. Die ersten Minuten sind
      * zur 5 hin gedämpft. Der Abstand zur Match-Wertung wird mit der Spielzeit wachsend eingerechnet, sodass die Kurve
      * ohne Sprung bei der Match-Wertung endet.
-     *
-     * @param mode {@code gameMode} von Riot
      */
-    public static Map<Integer, List<Double>> curve(MatchParticipants.View match, String mode, MatchTimeline.View timeline) {
+    public static Map<Integer, List<Double>> curve(MatchParticipants.View match, MatchTimeline.View timeline) {
         Map<Integer, Rating> ratings = match.ratings();
         List<Integer> times = timeline.times();
         if (ratings.isEmpty() || times.isEmpty()) {
@@ -419,9 +362,6 @@ public final class MatchRating {
         }
         Map<Integer, double[]> raw = new LinkedHashMap<>();
         ratings.keySet().forEach(slot -> raw.put(slot, new double[times.size()]));
-        Set<Integer> favorites = favorites(match.teams());
-        // 0 statt des Abstands: Er steckt erst im Endwert, verkleinert wird aber wie dort.
-        Function<Integer, Integer> laneGold = slot -> ratings.containsKey(slot) && ratings.get(slot).steps().laneGold() != null ? 0 : null;
         for (int frame = 0; frame < times.size(); frame++) {
             List<Line> lines = new ArrayList<>();
             for (int team = 0; team < match.teams().size(); team++) {
@@ -434,11 +374,11 @@ public final class MatchRating {
                     put(values, Metric.TAKEDOWNS, s.objectives().get(frame));
                     put(values, Metric.TAKEN, s.taken().get(frame));
                     lines.add(line(p.slot(), team, roles.get(p.slot()), s.kills().get(frame), s.deaths().get(frame),
-                            s.assists().get(frame), laneGold.apply(p.slot()), values));
+                            s.assists().get(frame), values));
                 }
             }
             addParticipation(lines);
-            Game game = new Game(lines, mode, times.get(frame));
+            Game game = new Game(lines, match.gameMode(), times.get(frame));
             Map<Integer, Map<String, Double>> parts = parts(game);
             double ramp = Math.min(1, times.get(frame) / (double) FULL_WEIGHT_SECONDS);
             for (Line line : lines) {
@@ -456,43 +396,12 @@ public final class MatchRating {
             double gap = ratings.get(slot).score() - values[last];
             List<Double> points = new ArrayList<>();
             for (int frame = 0; frame < last; frame++) {
-                points.add(round(Math.max(0, clamp(values[frame] + gap * times.get(frame) / end))));
+                points.add(round(clamp(values[frame] + gap * times.get(frame) / end)));
             }
             points.add(ratings.get(slot).score());
             out.put(slot, points);
         });
         return out;
-    }
-
-    private static Set<Integer> favorites(List<MatchParticipants.Team> teams) {
-        return teams.stream().flatMap(t -> t.players().stream())
-                .filter(MatchRating::isFavorite)
-                .map(MatchParticipants.Player::slot)
-                .collect(Collectors.toSet());
-    }
-
-    static boolean isFavorite(MatchParticipants.Player player) {
-        return FAVORITE_NAME.equalsIgnoreCase(player.name()) && FAVORITE_TAG.equalsIgnoreCase(player.tag());
-    }
-
-    /**
-     * Zuschlag 2 bis 3,5: nach dem Platz (0 = bester) von 2 (Platz 1) bis 3,5 (letzter) plus Zufall, je Spiel fest.
-     */
-    private static double bonus(int place, int players, Line line, long seconds) {
-        double byPlace = BONUS_MIN + (BONUS_MAX - BONUS_MIN) * place / Math.max(1, players - 1);
-        Random random = new Random(Objects.hash(seconds, line.slot(), line.role(), line.kills(), line.assists()));
-        double noisy = byPlace + (random.nextDouble() - 0.5) * BONUS_NOISE;
-        return hundredths(Math.max(BONUS_MIN, Math.min(BONUS_MAX, noisy)));
-    }
-
-    /** Rechenweg passend zur angehobenen Wertung: Der Zuschlag steckt im Ausgangswert, damit er weiterhin aufgeht. */
-    private static Steps lifted(Steps steps, double total) {
-        Map<String, Double> points = steps.points();
-        double length = steps.length();
-        double lane = steps.lane();
-        double sum = points.values().stream().mapToDouble(Double::doubleValue).sum();
-        return new Steps(hundredths(total - sum - length - lane), points, length, lane, steps.laneGold(), hundredths(total), steps.certainty(),
-                steps.frontOffset(), steps.frontSpread(), steps.checks());
     }
 
     private static boolean rateable(boolean arena, boolean detailed, boolean remake, List<MatchParticipants.Team> teams) {
@@ -528,38 +437,20 @@ public final class MatchRating {
     }
 
     /**
-     * Goldabstand zum Lane-Gegner nach 15 Minuten je {@code slot}; fehlt, wo er nicht zählt (Swiftplay, ohne Positionen,
-     * einer der beiden war AFK) oder noch nicht geladen ist.
+     * Bewertetes Match mit Lanes, also nicht ARAM, URF oder Swiftplay? Nur dafür wird die Timeline ungefragt geladen
+     * ({@link MatchDetails}).
      */
-    private static Map<Integer, Integer> laneGold(String mode, Map<Integer, Integer> roles, List<MatchParticipants.Team> teams) {
-        Map<Integer, Integer> out = new LinkedHashMap<>();
-        if (SWIFTPLAY.equals(mode) || roles.containsValue(NO_ROLE)) {
-            return out;
-        }
-        for (MatchParticipants.Player a : teams.get(0).players()) {
-            for (MatchParticipants.Player b : teams.get(1).players()) {
-                if (roles.get(a.slot()).equals(roles.get(b.slot())) && a.gold15() != null && b.gold15() != null && !a.afk() && !b.afk()) {
-                    out.put(a.slot(), a.gold15() - b.gold15());
-                    out.put(b.slot(), b.gold15() - a.gold15());
-                }
-            }
-        }
-        return out;
+    static boolean hasLanes(MatchParticipants.View match) {
+        return !match.ratings().isEmpty() && !SWIFTPLAY.equals(match.gameMode()) && !roles(match.teams()).containsValue(NO_ROLE);
     }
 
-    /** Zählt in diesem bewerteten Match das Gold nach 15 Minuten, ist aber noch nicht aus der Timeline geladen? */
-    static boolean lacksLaneGold(MatchParticipants.View match, String mode) {
-        return !match.ratings().isEmpty() && !SWIFTPLAY.equals(mode) && !roles(match.teams()).containsValue(NO_ROLE)
-                && match.teams().stream().flatMap(t -> t.players().stream()).anyMatch(p -> p.gold15() == null);
-    }
-
-    private static Line line(int slot, int team, int role, int kills, int deaths, int assists, Integer laneGold,
+    private static Line line(int slot, int team, int role, int kills, int deaths, int assists,
                              Map<Metric, Double> values) {
         values.put(Metric.KDA, (kills + assists) / (double) (deaths + 1));
         values.put(Metric.DEATHS, (double) deaths);
         values.put(Metric.ASSISTS, (double) assists);
         values.put(Metric.KILLS_ASSISTS, (double) (kills + assists));
-        return new Line(slot, team, role, kills, assists, laneGold, values);
+        return new Line(slot, team, role, kills, assists, values);
     }
 
     /** Beteiligung = (Kills + Assists) / Kills des Teams, höchstens 1; ohne Team-Kills fehlt sie. */
@@ -581,7 +472,7 @@ public final class MatchRating {
 
     /**
      * Gewichtete Summe der Teilwerte, ihr Abstand zum Üblichen auf die gleiche Streuung in jeder Rolle gebracht
-     * (ungekappt), dazu der Rollenausgleich und der Goldabstand zum Lane-Gegner.
+     * (ungekappt), dazu der Rollenausgleich.
      */
     private static double score(Map<String, Double> parts, Game game, Line line) {
         double sum = 0;
@@ -591,7 +482,7 @@ public final class MatchRating {
             sum += (isBonus(line.role(), i) ? Math.max(0, part - 5) : part) * WEIGHTS[line.role()][i];
         }
         double gap = sum / 100 - game.typical(line);
-        return 5 + gap * game.scale(line, gap > 0) + ROLE_SHIFT[line.role()] + line.lanePoints();
+        return 5 + gap * game.scale(line, gap > 0) + ROLE_SHIFT[line.role()];
     }
 
     /**
@@ -604,7 +495,7 @@ public final class MatchRating {
 
     /** Rechenweg zu den Teilwerten aus {@link #parts}; {@code score} ist die Wertung vor dem Begrenzen. */
     private static Steps steps(Game game, Line line, Map<String, Double> parts, double score) {
-        double scale = game.scale(line, score - ROLE_SHIFT[line.role()] - line.lanePoints() > 5);
+        double scale = game.scale(line, score - ROLE_SHIFT[line.role()] > 5);
         Map<String, Double> points = new LinkedHashMap<>();
         for (int i = 0; i < PARTS.size(); i++) {
             double distance = parts.get(PARTS.get(i)) - 5;
@@ -632,8 +523,7 @@ public final class MatchRating {
             front.keySet().stream().min(Comparator.comparingDouble(m -> counted(game, line, m))).ifPresent(m -> front.put(m, 0.0));
         }
         addChecks(checks, game, line, "frontline", front);
-        return new Steps(5 + ROLE_SHIFT[line.role()], points, hundredths((5 - game.typical(line)) * scale),
-                hundredths(line.lanePoints()), line.laneGold(), hundredths(score),
+        return new Steps(5 + ROLE_SHIFT[line.role()], points, hundredths((5 - game.typical(line)) * scale), hundredths(score),
                 hundredths(participationCertainty(game, line.team())), complete ? FRONTLINE_OFFSET[line.role()] : 0,
                 complete ? FRONTLINE_SPREAD : 1, checks);
     }

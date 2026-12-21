@@ -16,6 +16,7 @@ import { PoolPanel } from './pool.js';
 import { useBuildQuery, useBuildItems, runePageRunes, importRunePage } from './build.js';
 import { useFavorites } from './favorites.js';
 import { JungleClears } from './jungle-clears.js';
+import { ChampionScalingBox } from './scaling.js';
 
 const DEFAULTS = { q: '', sort: { key: 'name', dir: 1 }, favoritesOnly: false, pool: false };
 const DETAIL_DEFAULTS = { tab: 'overview' };
@@ -587,11 +588,11 @@ function MatchReport({ champion, role, report, data }) {
   // Gewähltes erstes Item; gilt nur für den Champion und die Rolle, bei denen es gewählt wurde.
   const owner = `${champion.key}|${role || ''}`;
   const [pick, setPick] = useState(null);
-  const clears = html`<${JungleClears} champion=${champion} role=${role} report=${report} />`;
+  const extras = html`<${ChampionScalingBox} champion=${champion} role=${role} report=${report} /><${JungleClears} champion=${champion} role=${role} report=${report} />`;
   let body = reportPlaceholder(report);
-  // Ohne Report stehen die Jungle-Clears allein unter dem Hinweis.
+  // Ohne Report stehen Scaling und Jungle-Clears allein unter dem Hinweis.
   if (body) {
-    body = html`${body}<div class="rankings">${clears}</div>`;
+    body = html`${body}<div class="rankings">${extras}</div>`;
   } else if (report.data) {
     const r = report.data;
     const items = (ids) => html`<${ItemIcons} data=${data} ids=${ids} />`;
@@ -639,7 +640,7 @@ function MatchReport({ champion, role, report, data }) {
           ${r.skillPath.length > 0 ? html`<${SkillPathGrid} path=${r.skillPath} measured=${r.skillPathMeasured} />` : null}
         <//>
         <${Ranking} title="Beschwörerzauber" ranking=${r.spellCombos} render=${(keys) => html`<${SpellIcons} data=${data} keys=${keys} />`} />
-        ${clears}
+        ${extras}
       </div>`;
   }
   // Mindest-Stichprobe der Ranglisten (Bayes-Grenze) steht ohne Erklärung neben dem Zeitraum.
@@ -918,7 +919,7 @@ const BLIND_LEVELS = {
 const BLIND_QUESTION = 'Wie gefährlich ist es, diesen Champion zu picken, bevor der Lane-Gegner feststeht?';
 const BLIND_FORMULA = 'Streuung: nach Spielen gewichtete Standardabweichung von Delta 2 über alle Lane-Gegner, um das Zufallsrauschen kleiner Stichproben (p(1−p)/n) bereinigt. '
   + 'Konter: die drei Gegner mit dem schlechtesten gedämpften Delta 2 (wie die Bewertung); Winrate = Winrate des Champions plus deren mittlerer Effekt. '
-  + 'Einstufung gegenüber anderen Champions derselben Lane (unteres/oberes Drittel). Idee: „Blindability“ von Machine LoLing.';
+  + 'Einstufung gegenüber anderen Champions derselben Lane (unteres/oberes Drittel).';
 
 /**
  * Blind-Pick-Sicherheit aus den Lane-Matchups: Streuung der Matchup-Effekte und geschätzte Winrate gegen die stärksten

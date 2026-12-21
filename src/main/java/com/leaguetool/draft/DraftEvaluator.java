@@ -11,6 +11,7 @@ import com.leaguetool.draft.DraftDataset.Pick;
 import com.leaguetool.draft.RolePredictor.Prediction;
 import com.leaguetool.draft.RolePredictor.Slot;
 import com.leaguetool.model.Role;
+import com.leaguetool.stats.ChampionScaling;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -89,10 +90,11 @@ public final class DraftEvaluator {
      * @param minGames     verwendete Mindestspiele
      * @param minPickRate  verwendete Mindest-Pickrate (0 = aus)
      * @param minLaneShare verwendeter Mindestanteil auf der Rolle (0 = aus)
+     * @param scaling      Vorteil des eigenen Teams je Spielminute ({@link ChampionScaling#edge}), leer ohne Picks auf beiden Seiten
      */
     public record Evaluation(String patch, boolean complete, int minGames, double minPickRate, double minLaneShare,
                              List<SlotRole> ally, List<SlotRole> enemy, Result analysis, TeamProfile allyProfile,
-                             TeamProfile enemyProfile, LaneReport lanes, List<Role> openRoles, List<Suggestion> suggestions,
+                             TeamProfile enemyProfile, LaneReport lanes, List<Double> scaling, List<Role> openRoles, List<Suggestion> suggestions,
                              List<String> warnings) {
     }
 
@@ -132,6 +134,7 @@ public final class DraftEvaluator {
                 slotRoles(query.ally(), loaded.allyRoles(), dataset), slotRoles(query.enemy(), loaded.enemyRoles(), dataset),
                 analyzer.analyze(ally, enemy), profile(ally, loaded.builds()), profile(enemy, loaded.builds()),
                 LaneReport.of(ally, enemy, dataset, loaded.builds(), champions::name, champions::attackRange),
+                ally.isEmpty() || enemy.isEmpty() ? List.of() : ChampionScaling.instance().edge(ally, enemy),
                 Arrays.stream(Role.values()).filter(role -> !suggesting.containsKey(role)).toList(),
                 suggestions, warnings(loaded.warnings(), query, champions));
     }

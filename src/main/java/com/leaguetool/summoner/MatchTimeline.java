@@ -1,16 +1,16 @@
 package com.leaguetool.summoner;
 
+import com.fasterxml.jackson.annotation.JsonValue;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.leaguetool.cache.FileCache;
 import com.leaguetool.util.Json;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -27,7 +27,9 @@ public final class MatchTimeline {
 
     private static final System.Logger LOG = System.getLogger(MatchTimeline.class.getName());
     // 1: falsche Plätze, 2: Gegner als Beteiligte an Monstern, 3: Fähigkeiten als Wards; ältere werden neu geladen
-    static final int VERSION = 4;
+    // 4: ohne Kopfgeld je Kill, bleibt lesbar ({@link #outdated})
+    static final int VERSION = 5;
+    private static final int OLDEST_READABLE = 4;
     public static final String DIR = "riot/timeline";
     /**
      * Echte Wards. Riot meldet auch Objekte aus Fähigkeiten als Ward (z. B. Jinx-E, Fallen), die zählen nicht: Ein
@@ -57,11 +59,20 @@ public final class MatchTimeline {
                          List<Integer> skills) {
     }
 
+    /** Art eines Ereignisses; in Datei und Antwort klein geschrieben ({@code kill}, {@code monster}, {@code building}). */
+    public enum EventType {
+        KILL, MONSTER, BUILDING;
+
+        @JsonValue
+        public String id() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+    }
+
     /**
      * Ereignis für Zeitverlauf und Karte: Champion-Kill, Monster oder Gebäude.
      *
      * @param t          Spielzeit in Sekunden
-     * @param type       {@code kill}, {@code monster} oder {@code building}
      * @param team       Team, das den Erfolg erzielt hat (100 oder 200), {@code null}, wenn unbekannt
      * @param killer     Platz oder {@code null} (Vasallen, Türme)
      * @param victim     Platz des Getöteten, nur bei {@code kill}
@@ -69,9 +80,11 @@ public final class MatchTimeline {
      * @param x          wie {@code y} die Kartenposition, ohne Angabe {@code null}
      * @param detail     Art des Monsters bzw. Gebäudes, bei {@code kill} {@code null}
      * @param firstBlood nur beim ersten Champion-Kill durch einen Spieler
+     * @param bounty     Gold für den Kill ohne Assists und Shutdown, nur bei {@code kill}; fehlt in älteren Dateien
+     * @param shutdown   zusätzliches Shutdown-Gold, sonst wie {@code bounty}
      */
-    public record Event(int t, String type, Integer team, Integer killer, Integer victim, List<Integer> assists,
-                        Integer x, Integer y, String detail, boolean firstBlood) {
+    public record Event(int t, EventType type, Integer team, Integer killer, Integer victim, List<Integer> assists,
+                        Integer x, Integer y, String detail, boolean firstBlood, Integer bounty, Integer shutdown) {
     }
 
     /**
@@ -125,16 +138,16 @@ public final class MatchTimeline {
 
     /** Übernimmt Champion-Kills, Monster und Gebäude in den Zeitverlauf. */
     private static void collect(JsonNode event, Map<Integer, Series> players, List<Event> events) {
-        String type = switch (event.path("type").asText("")) {
-            case "CHAMPION_KILL" -> "kill";
-            case "ELITE_MONSTER_KILL" -> "monster";
-            case "BUILDING_KILL" -> "building";
+        EventType type = switch (event.path("type").asText("")) {
+            case "CHAMPION_KILL" -> EventType.KILL;
+            case "ELITE_MONSTER_KILL" -> EventType.MONSTER;
+            case "BUILDING_KILL" -> EventType.BUILDING;
             default -> null;
         };
         if (type == null) {
             return;
         }
-        boolean kill = "kill".equals(type);
+        boolean kill = type == EventType.KILL;
         int killerId = event.path("killerId").asInt();
         Integer killer = slot(players, killerId);
         Integer victim = kill ? slot(players, event.path("victimId").asInt()) : null;
@@ -150,14 +163,16 @@ public final class MatchTimeline {
             }
         });
         String detail = switch (type) {
-            case "monster" -> event.path("monsterSubType").asText("").isEmpty()
+            case MONSTER -> event.path("monsterSubType").asText("").isEmpty()
                     ? text(event, "monsterType") : text(event, "monsterSubType");
-            case "building" -> text(event, "buildingType");
-            default -> null;
+            case BUILDING -> text(event, "buildingType");
+            case KILL -> null;
         };
         boolean firstBlood = kill && killer != null && events.stream().noneMatch(Event::firstBlood);
         events.add(new Event(seconds(event), type, team, killer, victim, assists,
-                coordinate(event, "x"), coordinate(event, "y"), detail, firstBlood));
+                coordinate(event, "x"), coordinate(event, "y"), detail, firstBlood,
+                kill ? Integer.valueOf(event.path("bounty").asInt()) : null,
+                kill ? Integer.valueOf(event.path("shutdownBounty").asInt()) : null));
     }
 
     /** Team mit dem Erfolg bei Monstern und Gebäuden. */
@@ -340,26 +355,6 @@ public final class MatchTimeline {
         }
     }
 
-    /**
-     * Gold je Platz am Messpunkt, der {@code seconds} am nächsten liegt; endet das Spiel vorher, ist das der letzte Stand.
-     * Riot misst je Minute mit etwas Verzug und zusätzlich beim Spielende, das kurz nach einem Messpunkt liegen kann.
-     */
-    static Map<Integer, Integer> goldAt(View view, int seconds) {
-        int at = 0;
-        for (int i = 1; i < view.times().size(); i++) {
-            if (Math.abs(view.times().get(i) - seconds) < Math.abs(view.times().get(at) - seconds)) {
-                at = i;
-            }
-        }
-        Map<Integer, Integer> out = new TreeMap<>();
-        for (Player player : view.players()) {
-            if (at < player.gold().size()) {
-                out.put(player.slot(), player.gold().get(at));
-            }
-        }
-        return out;
-    }
-
     // ------------------------------------------------------------------ Speichern / Lesen
 
     /** Speichert die Timeline. Ein Fehler wird nur protokolliert: Beim nächsten Öffnen wird neu geladen. */
@@ -375,18 +370,19 @@ public final class MatchTimeline {
         }
     }
 
+    /** Stammt die Timeline aus einer älteren Datei ohne Kopfgeld je Kill? */
+    static boolean outdated(View view) {
+        return view.events().stream().anyMatch(e -> e.type() == EventType.KILL && e.bounty() == null);
+    }
+
     /** Gespeicherte Timeline oder leer (fehlt, beschädigt oder anderes Format). */
     public static Optional<View> read(FileCache cache, String matchId) {
-        Optional<Path> file = cache.file(FileCache.GLOBAL, cacheKey(matchId));
-        if (file.isEmpty()) {
+        Optional<JsonNode> root = RiotMatch.readVersioned(cache, cacheKey(matchId), OLDEST_READABLE, VERSION);
+        if (root.isEmpty()) {
             return Optional.empty();
         }
         try {
-            JsonNode root = Json.gunzip(Files.readAllBytes(file.get()));
-            if (root == null || root.path("v").asInt() != VERSION) {
-                return Optional.empty();
-            }
-            Stored stored = Json.MAPPER.treeToValue(root, Stored.class);
+            Stored stored = Json.MAPPER.treeToValue(root.get(), Stored.class);
             return stored.times() == null || stored.players() == null || stored.events() == null ? Optional.empty()
                     : Optional.of(new View(matchId, stored.times(), stored.players(), stored.events()));
         } catch (IOException | IllegalArgumentException e) {

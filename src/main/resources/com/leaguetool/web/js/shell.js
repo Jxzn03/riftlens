@@ -497,6 +497,8 @@ function SettingsDialog() {
       (Wiki-Inhalte unter <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC BY-SA 3.0</a>).
       Lane-Verlauf: Einschätzung von OP.GG. Jungle-Clears aus der${' '}
       <a href="https://docs.google.com/spreadsheets/d/1jE8bnlnIJnmWv9pnVW9veMKRXJNaaJf5tneQB3xUkbI/edit" target="_blank" rel="noopener">Jungle Clear Compilation</a>.
+      Scaling-Kurven von <a href="https://machineloling.com/2026/12/04/the-math-behind-scaling-2026-edition/" target="_blank" rel="noopener">Machine LoLing</a>,
+      ergänzt um eigene Auswertungen; von dort stammen auch die Ideen für Blind-Pick und Pool-Analyse.
       RiftLens steht in keiner Verbindung zu diesen Anbietern.</p>
   <//>`;
 }

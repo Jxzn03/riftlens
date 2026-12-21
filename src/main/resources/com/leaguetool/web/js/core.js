@@ -42,6 +42,7 @@ export const store = createStore({
   summonerProgress: null,
   summonerLoading: false, // Summoner-Abfrage läuft (Statusleiste zeigt Fortschritt und „Abbrechen“)
   summonerCancelling: false,
+  momentsVersion: 0, // steigt, wenn das Backend Timelines für die Rekorde nachgeladen hat (Ereignis `summoner-moments`)
   riotWaitUntil: 0, // Zeitpunkt (ms), bis zu dem Riots Rate-Limit Anfragen aufhält (Ereignis `riot-wait`)
   draftProgress: null,
   build: [],
@@ -183,11 +184,6 @@ function remember(url, value) {
   }
   responseCache.set(url, value);
   cacheListeners.forEach((l) => l(url));
-}
-
-/** Vergisst die Antworten, deren URL auf {@code pattern} passt; gerade angezeigte bleiben bis zum nächsten Öffnen stehen. */
-export function forgetResponses(pattern) {
-  [...responseCache.keys()].filter((url) => pattern.test(url)).forEach((url) => responseCache.delete(url));
 }
 
 /** Antwort aus dem Speicher, als zuletzt gebraucht markiert; {@code undefined}, wenn sie fehlt. */

@@ -45,11 +45,17 @@ final class SummonerRatings {
                 riotId.substring(0, hash), riotId.substring(hash + 1)).map(Set::of).orElse(fallback);
     }
 
-    static Object ratings(FileCache cache, JsonNode request, Set<String> viewed, Set<String> own) {
+    /** Match-Liste der Anfrage ({@code id}, {@code champion}); zu große oder fehlende Listen ergeben 400. */
+    static JsonNode matches(JsonNode request) {
         JsonNode matches = request.path("matches");
         if (!matches.isArray() || matches.size() > MAX_MATCHES) {
             throw new ApiException(400, "Ungültige Match-Liste");
         }
+        return matches;
+    }
+
+    static Object ratings(FileCache cache, JsonNode request, Set<String> viewed, Set<String> own) {
+        JsonNode matches = matches(request);
         Map<String, MatchRating.Rating> ratings = new LinkedHashMap<>();
         List<String> afk = new ArrayList<>();
         for (JsonNode match : matches) {

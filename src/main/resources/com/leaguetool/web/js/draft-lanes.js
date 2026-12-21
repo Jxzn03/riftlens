@@ -6,6 +6,7 @@ import { count, impact, impactText, signed, toneOf } from './draft-base.js';
 import { Advice } from './lane-advice.js';
 import { LateChart, LevelChart } from './lane-charts.js';
 import { BOT_ROLES, aheadChance, entriesOf, last, laneEnd, lateOf, levelPoints, roundGold, totals, verdict } from './lane-math.js';
+import { LaneScaling } from './scaling.js';
 import { ChampionIcon, Clears, DuoOpgg, OpggNote, clearInsight, guideUrl, opggConflict } from './lane-sources.js';
 
 function Stat({ label, value, tone = '', tip }) {
@@ -52,7 +53,7 @@ function LaneBody({ lane, result, data, ready }) {
   const conflict = opggConflict(guide.data, end.value, result.lanes.scale, lane, data);
   const insights = [conflict, jungle ? clearInsight(clears.data) : null, ...lane.tips].filter(Boolean);
   return html`<${LaneLayout} insights=${insights} plan=${conflict ? lane.openPlan : lane.plan}
-    charts=${html`<${LevelChart} points=${points} /><${LateChart} late=${lateOf(lane.curve)} starts=${result.lanes.lengthStartMinutes} />`}
+    charts=${html`<${LevelChart} points=${points} /><${LateChart} late=${lateOf(lane.curve)} starts=${result.lanes.lengthStartMinutes} /><${LaneScaling} lane=${lane} data=${data} />`}
     stats=${html`${goldStat(end, 'Minute 14')}
       <${Stat} label="1 vs 1" value=${duelText(lane.duel, result.lanes.duelLevels)} tip="Anteil der Solo-Kills, die du in diesem Duell holst, bis Minute 15. Wie es danach weitergeht, zeigt „Nach der Lane“." />
       ${matchup ? html`<${Stat} label="Spielgewinn" value=${percent(matchup.winRate)} tone=${toneOf((matchup.winRate - 0.5) * 100)}

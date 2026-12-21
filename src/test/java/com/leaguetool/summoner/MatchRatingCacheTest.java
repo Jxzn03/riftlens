@@ -57,7 +57,7 @@ class MatchRatingCacheTest {
                     continue;
                 }
                 List<MatchParticipants.Player> players = view.teams().stream().flatMap(t -> t.players().stream()).toList();
-                if (players.stream().anyMatch(p -> !ROLES.contains(p.position()) || MatchRating.isFavorite(p))) {
+                if (players.stream().anyMatch(p -> !ROLES.contains(p.position()))) {
                     continue;
                 }
                 games++;
@@ -117,7 +117,7 @@ class MatchRatingCacheTest {
                 if (view.durationSec() < 600) {
                     continue;
                 }
-                view.teams().stream().flatMap(t -> t.players().stream()).filter(p -> view.ratings().containsKey(p.slot()) && !MatchRating.isFavorite(p))
+                view.teams().stream().flatMap(t -> t.players().stream()).filter(p -> view.ratings().containsKey(p.slot()))
                         .forEach(p -> scores.computeIfAbsent("SWIFTPLAY".equals(mode) ? mode + " " + p.position() : mode,
                                 k -> new ArrayList<>()).add(view.ratings().get(p.slot()).score()));
             }
