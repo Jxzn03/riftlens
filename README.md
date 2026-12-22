@@ -27,9 +27,9 @@ weiterhin: den alten Ordner durch den neuen ersetzen. Einstellungen und Cache bl
 | Tab | Was er kann |
 |---|---|
 | **Draft** | Picks und Bans beider Teams eintragen, die fünf besten Picks je Situation, erwartete Winrate, Matchups, Synergien, Lane-Verlauf je Level, Schadensverteilung und ein lokales Archiv vergangener Drafts. Optional liest RiftLens die Champion-Auswahl aus dem League-Client mit (standardmäßig aus), Fearless-Serien für Scrims und Bo3/Bo5. |
-| **Champions** | Sortierbare Tabelle mit Winrate, Pickrate und Stärke je Rolle, Server und Rang-Bereich, dazu Builds, Runen, Skill-Reihenfolge und Counters je Champion, bei Junglern die besten Jungle-Clears. |
+| **Champions** | Sortierbare Tabelle mit Winrate, Pickrate und Stärke je Rolle, Server und Rang-Bereich, dazu Builds, Runen, Skill-Reihenfolge, Counters und Scaling je Level je Champion, bei Junglern die besten Jungle-Clears. |
 | **Items, Runen, Abilities** | Build-Rechner: Werte nach Level mit Items und Runenseite, Cooldowns mit Ability Haste, Schadensvorschau der Fähigkeiten. |
-| **Summoner** | Ränge, meistgespielte Champions, häufige Mitspieler, Rollen, Rekorde und Match-Verlauf über die Riot-API (bis 1000 Spiele), je Match Details mit eigener Wertung, Build, Team-Vergleich und Timeline. |
+| **Summoner** | Ränge, meistgespielte Champions, häufige Mitspieler, Rollen, Rekorde und Match-Verlauf über die Riot-API (bis 1000 Spiele), je Match Details mit eigener Wertung, Build, Team-Vergleich, Verlaufskurven, Siegchance und Timeline. |
 
 Schnellsuche über alles mit `Strg`+`K`. Helles und dunkles Design; Build, Filter und Layout bleiben gespeichert.
 
@@ -73,7 +73,8 @@ Die Software wird ohne Gewährleistung bereitgestellt (siehe [Lizenz](LICENSE)).
 - Datenquellen: Riot Data Dragon, League of Legends Wiki, Lolalytics, die Riot-API, für den Lane-Verlauf OP.GG (gesendet werden nur Rolle und die beiden Champions,
   abschaltbar in den Einstellungen) und für die Jungle-Clears die
   Community-Tabelle [Jungle Clear Compilation](https://docs.google.com/spreadsheets/d/1jE8bnlnIJnmWv9pnVW9veMKRXJNaaJf5tneQB3xUkbI/edit)
-  (Google Sheets). Abrufe werden gedrosselt und zwischengespeichert; ohne Netz arbeitet RiftLens mit dem Cache weiter.
+  (Google Sheets). Die Werte für das Scaling je Level (Machine LoLing, ergänzt um eigene Auswertungen) sind mitgeliefert
+  und werden nicht abgerufen. Abrufe werden gedrosselt und zwischengespeichert; ohne Netz arbeitet RiftLens mit dem Cache weiter.
 - Update-Prüfung: beim Start eine Anfrage an die GitHub-API (`api.github.com`, nur das neueste Release dieses
   Repositorys), ohne Nutzerdaten. Abschaltbar in den Einstellungen, im Offline-Modus aus.
 

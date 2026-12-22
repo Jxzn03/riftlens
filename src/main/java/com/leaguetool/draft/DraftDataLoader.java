@@ -1,5 +1,6 @@
 package com.leaguetool.draft;
 
+import com.leaguetool.data.lolalytics.LolalyticsLane;
 import com.leaguetool.data.lolalytics.LolalyticsBuild;
 import com.leaguetool.data.lolalytics.LolalyticsClient;
 import com.leaguetool.data.lolalytics.LolalyticsClient.Read;
@@ -134,7 +135,7 @@ public final class DraftDataLoader {
         for (Role role : Role.values()) {
             String lane = LolalyticsClient.lane(role);
             requireCurrent(superseded);
-            LolalyticsFullTierList list = client.fullTierList(segment, lane, LolalyticsPeriod.LAST_30_DAYS, THIRTY_DAYS);
+            LolalyticsFullTierList list = client.fullTierList(segment, LolalyticsLane.of(role), LolalyticsPeriod.LAST_30_DAYS, THIRTY_DAYS);
             steps.advance();
             addRows(list, role, full);
             slugs.putAll(list.slugs());
@@ -143,7 +144,7 @@ public final class DraftDataLoader {
             patch = list.patch();
             if (patchOnly) {
                 requireCurrent(superseded);
-                LolalyticsFullTierList current = client.fullTierList(segment, lane, LolalyticsPeriod.CURRENT_PATCH, Read.FETCH);
+                LolalyticsFullTierList current = client.fullTierList(segment, LolalyticsLane.of(role), LolalyticsPeriod.CURRENT_PATCH, Read.FETCH);
                 steps.advance();
                 addRows(current, role, selected);
                 selectedAverage = current.avgWinRate();
@@ -281,8 +282,8 @@ public final class DraftDataLoader {
                 return;
             }
             String slug = slugs.get(pick.champion());
-            String lane = LolalyticsClient.lane(pick.role());
-            String id = slug + ":" + segment + ":" + lane;
+            LolalyticsLane lane = LolalyticsLane.of(pick.role());
+            String id = slug + ":" + segment + ":" + lane.param();
             LolalyticsBuild build = attempt("build:" + id, "Matchups für " + label, planned.deferBuild(),
                     () -> client.build(slug, segment, lane, LolalyticsPeriod.LAST_30_DAYS, THIRTY_DAYS),
                     () -> client.build(slug, segment, lane, LolalyticsPeriod.LAST_30_DAYS, Read.CACHED_THEN_REFRESH));

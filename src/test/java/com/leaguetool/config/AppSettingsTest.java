@@ -5,6 +5,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.StringReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -193,7 +194,24 @@ class AppSettingsTest {
 
     private Properties readFile() throws IOException {
         Properties p = new Properties();
-        p.load(new StringReader(Files.readString(home.resolve("settings.properties"), java.nio.charset.StandardCharsets.ISO_8859_1)));
+        p.load(new StringReader(Files.readString(home.resolve("settings.properties"), StandardCharsets.ISO_8859_1)));
         return p;
+    }
+
+    @Test
+    void singleEntryFromTheFirstVersionBecomesTheFirstAccount() throws Exception {
+        Files.writeString(home.resolve("settings.properties"),
+                "riot.own.riotId=Alt#EUW\nriot.own.platform=euw1\nriot.own.puuid=p-alt\n");
+        AppSettings settings = AppSettings.load(home);
+        assertEquals(List.of(new AppSettings.OwnAccount("Alt#EUW", "euw1", "p-alt")), settings.ownAccounts());
+
+        settings.setOwnAccounts(List.of(settings.ownAccounts().getFirst(), new AppSettings.OwnAccount("Zweit#EUW", "euw1", "p2")));
+        settings.save();
+
+        AppSettings read = AppSettings.load(home);
+        assertEquals(2, read.ownAccounts().size());
+        assertEquals("Zweit#EUW", read.ownAccounts().get(1).riotId());
+        assertFalse(Files.readString(home.resolve("settings.properties")).contains("riot.own.riotId="),
+                "alter Einzeleintrag wird beim Speichern umgeschrieben");
     }
 }

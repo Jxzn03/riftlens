@@ -52,6 +52,11 @@ public enum Platform {
         return "https://" + accountRegion + ".api.riotgames.com";
     }
 
+    /** Die eingestellte Plattform; unbekannt oder leer ergibt EUW1. */
+    public static Platform orDefault(String id) {
+        return fromId(id).orElse(EUW1);
+    }
+
     public static Optional<Platform> fromId(String id) {
         if (id == null) {
             return Optional.empty();

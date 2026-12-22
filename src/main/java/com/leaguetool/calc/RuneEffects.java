@@ -64,18 +64,17 @@ public final class RuneEffects {
      * Wirkung einer Rune oder eines Shards.
      *
      * @param defaults  mitgelieferte Zahlen (Patch 16.22)
+     * @param stackLabel Beschriftung der Eingabe: bei STACKS der Name der Stapel, bei TOGGLE der des Schalters, bei
+     *                   ALWAYS leer
      * @param source    Muster im Data-Dragon-Text; seine Gruppen sind die Zahlen in Reihenfolge von {@code defaults}
      *                  ({@code null} bei Shards, deren Werte aus dem Wiki kommen)
+     * @param shard     Statistik-Shard statt Rune
      * @param maxStacks größte Stapelzahl aus den Zahlen (ALWAYS 0, TOGGLE 1; siehe die Fabriken unten)
      * @param summary   Kurzbeschreibung aus den Zahlen
      */
     public record Definition(int id, String name, Kind kind, String stackLabel, double[] defaults, Pattern source,
                              ToIntFunction<double[]> maxStacks, Function<double[], String> summary,
-                             List<Effect> effects) {
-
-        public boolean isShard() {
-            return source == null;
-        }
+                             List<Effect> effects, boolean shard) {
     }
 
     /** Rune oder Shard mit den aktuell gültigen Zahlen (für Anzeige und Rechnung). */
@@ -254,14 +253,14 @@ public final class RuneEffects {
         StatBlock block = StatBlock.EMPTY;
         for (int id : new LinkedHashSet<>(runes)) {
             Definition d = BY_ID.get(id);
-            if (d != null && !d.isShard()) {
+            if (d != null && !d.shard()) {
                 block = block.plus(stats(d, params.get(id), lvl, stacks.getOrDefault(id, 0)));
             }
         }
         for (int i = 0; i < Math.min(shards.size(), rows.size()); i++) {
             int id = shards.get(i);
             Definition d = BY_ID.get(id);
-            if (d != null && d.isShard() && rows.get(i).contains(id)) {
+            if (d != null && d.shard() && rows.get(i).contains(id)) {
                 block = block.plus(stats(d, params.get(id), lvl, 0));
             }
         }
@@ -312,7 +311,7 @@ public final class RuneEffects {
     }
 
     private static Definition shard(int id, String name, double value, Function<double[], String> summary, Effect... effects) {
-        return new Definition(id, name, Kind.ALWAYS, "", new double[] {value}, null, p -> 0, summary, List.of(effects));
+        return new Definition(id, name, Kind.ALWAYS, "", new double[] {value}, null, p -> 0, summary, List.of(effects), true);
     }
 
     private static Definition always(int id, String name, double[] defaults, String regex,
@@ -335,6 +334,6 @@ public final class RuneEffects {
                                    ToIntFunction<double[]> maxStacks, Function<double[], String> summary,
                                    Effect[] effects) {
         return new Definition(id, name, kind, stackLabel, defaults,
-                Pattern.compile(regex, Pattern.CASE_INSENSITIVE | Pattern.DOTALL), maxStacks, summary, List.of(effects));
+                Pattern.compile(regex, Pattern.CASE_INSENSITIVE | Pattern.DOTALL), maxStacks, summary, List.of(effects), false);
     }
 }

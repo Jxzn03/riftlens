@@ -88,7 +88,7 @@ final class FightKinds {
         return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy);
     }
 
-    /** Art der Kills eines Kampfes (mindestens einer): Kill, Solo-Kill (Top, Mid; auch wenn sich zwei Laner gegenseitig töten), 2v2-Kill (Bot), Roam, Gank, Jungle-Kill (auch Jungler gegen Jungler), Lane-Kampf, Jungle-Kampf, Teamfight oder Kampf. */
+    /** Art der Kills eines Kampfes (mindestens einer): Kill, Solo-Kill (Top, Mid; auch wenn sich zwei Laner gegenseitig töten), 2v2-Kill (Bot), Roam, Gank, Jungle-Kill (auch Jungler gegen Jungler), Lane-Kampf, Jungle-Kampf, Teamfight oder Kampf. Ein einzelner Tod ohne Champion als Killer (Turm, Vasallen, Monster) bleibt ein Kill. */
     static String of(List<MatchTimeline.Event> kills, Map<Integer, Role> roles) {
         Set<Integer> involved = new HashSet<>();
         for (MatchTimeline.Event kill : kills) {
@@ -103,7 +103,8 @@ final class FightKinds {
         if (count > 1 && teamfight) {
             return "Teamfight";
         }
-        if (roles.isEmpty() || lane == null || kills.get(0).t() >= LANE_PHASE) {
+        boolean noKiller = count == 1 && kills.get(0).killer() == null;
+        if (noKiller || roles.isEmpty() || lane == null || kills.get(0).t() >= LANE_PHASE) {
             return count == 1 ? "Kill" : "Kampf";
         }
         boolean jungler = involved.stream().anyMatch(slot -> roles.get(slot) == Role.JUNGLE);

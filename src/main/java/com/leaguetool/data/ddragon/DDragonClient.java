@@ -1,5 +1,6 @@
 package com.leaguetool.data.ddragon;
 
+import com.leaguetool.util.IoFunction;
 import com.leaguetool.cache.FileCache;
 import com.leaguetool.data.http.HttpFetcher;
 import com.leaguetool.model.Champion;
@@ -141,9 +142,9 @@ public final class DDragonClient {
     }
 
     /** Übersichtsdatei eines Patches; eine leere Liste gilt als unbrauchbar (wird weder gecacht noch verwendet). */
-    private <T> List<T> overviewFile(String patch, String file, JsonParser<List<T>> parse) throws IOException {
+    private <T> List<T> overviewFile(String patch, String file, IoFunction<String, List<T>> parse) throws IOException {
         return patchFile(patch, file, json -> {
-            List<T> list = parse.parse(json);
+            List<T> list = parse.apply(json);
             if (list.isEmpty()) {
                 throw new IOException(file + " enthält keine Daten");
             }
@@ -155,7 +156,7 @@ public final class DDragonClient {
      * Lädt eine Patch-Datei cache-first. Antworten werden erst nach erfolgreichem Parsen gecacht; ein
      * unbrauchbarer Cache-Eintrag (z. B. abgeschnitten) wird verworfen und neu geladen.
      */
-    private <T> T patchFile(String patch, String file, JsonParser<T> parse) throws IOException {
+    private <T> T patchFile(String patch, String file, IoFunction<String, T> parse) throws IOException {
         if (!Patches.isRegularVersion(patch)) {
             throw new IllegalArgumentException("Ungültige Patch-Version: " + patch);
         }
@@ -163,20 +164,15 @@ public final class DDragonClient {
         Optional<String> cached = cache.readText(patch, key);
         if (cached.isPresent()) {
             try {
-                return parse.parse(cached.get());
+                return parse.apply(cached.get());
             } catch (IOException | RuntimeException corrupt) {
                 cache.delete(patch, key);
             }
         }
         String fresh = http.getTextCompressed(baseUrl + "/cdn/" + patch + "/data/" + locale + "/" + file);
-        T result = parse.parse(fresh);
+        T result = parse.apply(fresh);
         cache.writeText(patch, key, fresh);
         return result;
-    }
-
-    @FunctionalInterface
-    private interface JsonParser<T> {
-        T parse(String json) throws IOException;
     }
 
     private String dataKey(String file) {

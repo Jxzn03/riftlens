@@ -5,29 +5,27 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.leaguetool.cache.FileCache;
 import com.leaguetool.config.AppSettings;
 import com.leaguetool.data.GameData;
+import com.leaguetool.data.lolalytics.CachedTierLists;
 import com.leaguetool.data.lolalytics.LolalyticsClient;
 import com.leaguetool.data.lolalytics.LolalyticsFullTierList;
+import com.leaguetool.data.lolalytics.LolalyticsLane;
 import com.leaguetool.data.lolalytics.LolalyticsPeriod;
 import com.leaguetool.data.lolalytics.LolalyticsSegment;
-import com.leaguetool.data.riot.LeagueEntry;
 import com.leaguetool.data.riot.Platform;
 import com.leaguetool.data.riot.RiotAccount;
-import com.leaguetool.data.riot.RiotApiClient;
 import com.leaguetool.data.riot.RiotApiException;
 import com.leaguetool.draft.MasteryCurve;
-import com.leaguetool.model.Champion;
 import com.leaguetool.model.Role;
 import com.leaguetool.summoner.ChampionStats;
-import com.leaguetool.summoner.HistoryStore;
+import com.leaguetool.summoner.LiveGame;
 import com.leaguetool.summoner.Mastery;
 import com.leaguetool.summoner.MatchDetails;
 import com.leaguetool.summoner.MatchParticipants;
 import com.leaguetool.summoner.MatchRow;
 import com.leaguetool.summoner.OwnAccountBook;
 import com.leaguetool.summoner.OwnMatchups;
-import com.leaguetool.summoner.RankedEntry;
-import com.leaguetool.summoner.RankedQueue;
 import com.leaguetool.summoner.RiotId;
+import com.leaguetool.summoner.SummonerFavorites;
 import com.leaguetool.summoner.SummonerHistory;
 import com.leaguetool.summoner.SummonerLookup;
 import com.leaguetool.summoner.SummonerNotFoundException;
@@ -35,9 +33,7 @@ import com.leaguetool.summoner.SummonerRecommendations;
 import com.leaguetool.util.Json;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.EnumMap;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -45,6 +41,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 
 /**
  * Endpunkte des Summoner-Tabs (Riot-API). Getrennt vom Draft und vom League-Client: keine Daten aus der
@@ -72,12 +69,15 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 final class SummonerEndpoint {
 
-    /** Für so viele der neuesten Spiele eines eigenen Kontos wird die Timeline nach der Antwort nachgeladen (Zeitpunkte für die Rekorde). */
+    /**
+     * Für so viele der neuesten Spiele eines eigenen Kontos oder Favoriten wird die Timeline nach der Antwort nachgeladen
+     * (Zeitpunkte für die Rekorde, Lane-Gold für die Wertung).
+     */
     private static final int TIMELINE_MATCHES = 20;
 
     private final WebContext ctx;
     /** Letztes abgefragtes Live-Spiel; PUUIDs bleiben im Backend, die Oberfläche kennt nur die Platznummer. */
-    private volatile LiveSession live;
+    private volatile LiveGame.Session live;
     /** PUUIDs des zuletzt angezeigten Profils (bei „Alle meine Konten“ alle eigenen), für die Hervorhebung im Match. */
     private volatile Set<String> viewed = Set.of();
     /** Laufende Riot-Anfragen (Abfrage, Teilnehmer/Spieler-Klick, Live-Spiel) für {@code POST summoner/cancel}. */
@@ -87,9 +87,6 @@ final class SummonerEndpoint {
 
     SummonerEndpoint(WebContext ctx) {
         this.ctx = ctx;
-    }
-
-    private record LiveSession(Platform platform, long gameId, int queueId, List<String> puuids, List<Integer> champions) {
     }
 
     // ------------------------------------------------------------------ Routen
@@ -114,49 +111,49 @@ final class SummonerEndpoint {
 
     private Object route(String method, List<String> path, Map<String, String> params, byte[] body) throws IOException {
         String sub = path.size() > 1 ? path.get(1) : "";
-        // Die eigene Bilanz liest nur den Cache und braucht keinen Key (Draft).
-        if ("GET".equals(method) && "own".equals(sub)) {
-            return own();
-        }
-        // Alle eigenen Konten zusammen: Matches aus dem Cache auch ohne Key, Ränge und Meisterschaft nur mit Key.
-        if ("GET".equals(method) && "combined".equals(sub)) {
-            return combined(StatsEndpoint.segment(params.get("laTier"), params.get("laRegion")));
-        }
-        // Teilnehmer eines Matches: aus dem Cache auch ohne Key, nachladen und Profil öffnen nur mit Key.
-        if ("GET".equals(method) && "match".equals(sub)) {
-            return cancellations.run(cancel -> match(path, cancel));
-        }
-        // Abbrechen des Ladens neuer Matches: ohne Körper und ohne Key-Prüfung.
-        if ("POST".equals(method) && "cancel".equals(sub)) {
-            return Json.obj("cancelled", cancellations.cancelAll());
-        }
-        JsonNode request = "POST".equals(method) ? Input.jsonObject(body) : null;
-        // Gespeicherte Wertungen, ohne Key und ohne Riot-Abruf.
-        if (request != null && "ratings".equals(sub)) {
-            Set<String> own = book().puuids();
-            return SummonerRatings.ratings(ctx.cache(), request,
-                    SummonerRatings.profile(ctx.cache(), request, own, viewed), own);
-        }
-        // Gespeicherte Zeitpunkte für die Rekorde, ebenso nur aus dem Cache.
-        if (request != null && "moments".equals(sub)) {
-            return SummonerMoments.moments(ctx.cache(), request,
-                    SummonerRatings.profile(ctx.cache(), request, book().puuids(), viewed));
-        }
-        // Entfernen des eigenen Kontos geht auch ohne Key.
-        if (request != null && "own".equals(sub) && request.path("remove").asBoolean(false)) {
-            return setOwn(request);
-        }
-        requireRiotConfigured();
+        // Abbrechen kommt ohne Körper; jedes andere POST bringt ein JSON-Objekt mit.
+        JsonNode request = "POST".equals(method) && !"cancel".equals(sub) ? Input.jsonObject(body) : null;
+        // Jeder Fall, der einen Key braucht, prüft das selbst.
         return switch (method + " " + sub) {
+            // Die eigene Bilanz liest nur den Cache und braucht keinen Key (Draft).
+            case "GET own" -> own();
+            // Alle eigenen Konten zusammen: Matches aus dem Cache auch ohne Key, Ränge und Meisterschaft nur mit Key.
+            case "GET combined" -> combined(Input.lolalyticsSegment(params.get("laTier"), params.get("laRegion")));
+            // Teilnehmer eines Matches: aus dem Cache auch ohne Key, nachladen und Profil öffnen nur mit Key.
+            case "GET match" -> cancellations.run(cancel -> match(path, cancel));
+            // Abbrechen des Ladens neuer Matches: ohne Körper und ohne Key-Prüfung.
+            case "POST cancel" -> Json.obj("cancelled", cancellations.cancelAll());
+            // Gespeicherte Wertungen, ohne Key und ohne Riot-Abruf.
+            case "POST ratings" -> {
+                Set<String> own = book().puuids();
+                yield SummonerRatings.ratings(ctx.cache(), request,
+                        SummonerRatings.profile(ctx.cache(), request, own, viewed), own);
+            }
+            // Gespeicherte Zeitpunkte für die Rekorde, ebenso nur aus dem Cache.
+            case "POST moments" -> SummonerMoments.moments(ctx.cache(), request,
+                    SummonerRatings.profile(ctx.cache(), request, book().puuids(), viewed));
+            case "POST own" -> {
+                // Entfernen des eigenen Kontos geht auch ohne Key.
+                if (!request.path("remove").asBoolean(false)) {
+                    requireRiotConfigured();
+                }
+                yield setOwn(request);
+            }
             case "GET " -> {
+                requireRiotConfigured();
                 int count = (int) Input.doubleParam(params, "count", 50);
                 int limited = Math.max(1, Math.min(SummonerLookup.MAX_MATCHES, count));
-                LolalyticsSegment segment = StatsEndpoint.segment(params.get("laTier"), params.get("laRegion"));
+                LolalyticsSegment segment = Input.lolalyticsSegment(params.get("laTier"), params.get("laRegion"));
                 yield cancellations.run(cancel -> lookup(params, limited, segment, cancel));
             }
-            case "POST own" -> setOwn(request);
-            case "GET live" -> cancellations.run(cancel -> path.size() > 2 ? liveChampion(path) : live(params));
-            default -> throw new ApiException(404, "Unbekannter Endpunkt");
+            case "GET live" -> {
+                requireRiotConfigured();
+                yield cancellations.run(cancel -> path.size() > 2 ? liveChampion(path) : live(params));
+            }
+            default -> {
+                requireRiotConfigured();
+                throw new ApiException(404, "Unbekannter Endpunkt");
+            }
         };
     }
 
@@ -211,14 +208,15 @@ final class SummonerEndpoint {
         viewed = Set.of(puuid);
         // Zuletzt abgefragt = zuletzt gelöscht, wenn die Grenze der Historien erreicht ist.
         ctx.cache().touch(FileCache.GLOBAL, SummonerHistory.cacheKey(puuid));
-        ctx.pruneCacheLater();
+        ctx.cachePruning().globalLater();
         OwnAccountBook book = book();
         // Eigenes Konto per PUUID: bleibt auch nach einer Namensänderung erkannt.
         boolean own = book.isOwn(puuid);
         // Weitere eigene Konten fließen nur bei einem eigenen Konto in die Empfehlungen ein (nur Cache), nie bei fremden.
         List<MatchRow> otherRows = book.otherRows(puuid);
         SummonerLookup.Data data = result.data();
-        if (own && !cancel.get()) {
+        if (!cancel.get() && (own || SummonerFavorites.contains(ctx.settings().uiStateFile(), platform.id(),
+                data.gameName(), data.tagLine()))) {
             loadMomentsLater(platform, data.matches().stream().limit(TIMELINE_MATCHES).map(MatchRow::id).toList());
         }
         return new ProfileResponse(data, recommendations(data.matches(), data.mastery(), otherRows, segment), own);
@@ -242,33 +240,20 @@ final class SummonerEndpoint {
     private Recommendations recommendations(List<MatchRow> rows, List<Mastery> masteries, List<MatchRow> otherRows,
                                                 LolalyticsSegment segment) {
         GameData data = ctx.awaitData();
-        Map<Integer, List<String>> tags = new HashMap<>();
-        for (Champion c : data.champions()) {
-            tags.put(c.key(), c.tags());
-        }
-        Map<Integer, Integer> mastery = new HashMap<>();
-        masteries.forEach(m -> mastery.put(m.championKey(), m.level()));
         Optional<LolalyticsClient> client = ctx.lolalytics();
         Map<Role, LolalyticsFullTierList> lists = new EnumMap<>(Role.class);
         if (client.isPresent()) {
             for (Role role : Role.values()) {
                 try {
                     // Nur Cache, auch veraltet: Empfehlungen lösen nie einen Lolalytics-Abruf aus.
-                    LolalyticsFullTierList list = client.get().fullTierList(segment, LolalyticsClient.lane(role),
-                            LolalyticsPeriod.LAST_30_DAYS, LolalyticsClient.Read.CACHED_ANY);
-                    if (list == null) {
-                        list = client.get().fullTierList(segment, LolalyticsClient.lane(role), LolalyticsPeriod.CURRENT_PATCH,
-                                LolalyticsClient.Read.CACHED_ANY);
-                    }
-                    if (list != null) {
-                        lists.put(role, list);
-                    }
+                    CachedTierLists.first(client.get(), segment, LolalyticsLane.of(role), LolalyticsPeriod.LAST_30_DAYS,
+                            Function.identity()).ifPresent(list -> lists.put(role, list));
                 } catch (IOException e) {
                     // Beschädigter Eintrag: Rolle ohne Meta-Werte.
                 }
             }
         }
-        return new Recommendations(SummonerRecommendations.compute(rows, otherRows, mastery, tags, lists),
+        return new Recommendations(SummonerRecommendations.compute(rows, otherRows, masteries, data, lists),
                 client.isPresent());
     }
 
@@ -311,15 +296,8 @@ final class SummonerEndpoint {
         } else {
             RiotId id = RiotId.parse(raw);
             Platform platform = platform(body.path("platform").asText(""));
-            RiotAccount account;
-            try {
-                account = ctx.riotClient(platform).accountByRiotId(id.name(), id.tag());
-            } catch (RiotApiException e) {
-                if (e.isNotFound()) {
-                    throw new ApiException(404, "Riot-ID „" + raw + "“ wurde nicht gefunden.");
-                }
-                throw e;
-            }
+            RiotAccount account = RiotApiException.orNotFound(
+                    () -> ctx.riotClient(platform).accountByRiotId(id.name(), id.tag()), () -> riotIdNotFound(raw));
             next = book().with(new AppSettings.OwnAccount(account.gameName() + "#" + account.tagLine(), platform.id(), account.puuid()));
         }
         settings.setOwnAccounts(next.accounts());
@@ -369,10 +347,10 @@ final class SummonerEndpoint {
         String raw = params.getOrDefault("riotId", "").trim();
         OwnAccountBook book = book();
         List<AppSettings.OwnAccount> accounts = book.accounts();
-        Platform platform;
-        String puuid;
-        String label;
-        try {
+        return RiotApiException.orNotFound(() -> {
+            Platform platform;
+            String puuid;
+            String label;
             if (raw.isEmpty()) {
                 int index = (int) Math.max(0, Input.intValue(params.getOrDefault("account", "0"), 400, "Ungültiges Konto"));
                 if (index >= accounts.size()) {
@@ -390,96 +368,28 @@ final class SummonerEndpoint {
                 puuid = account.puuid();
                 label = account.gameName() + "#" + account.tagLine();
             }
-            RiotApiClient api = ctx.riotClient(platform);
-            Optional<JsonNode> game = api.activeGame(puuid);
-            if (game.isEmpty()) {
-                live = null;
-                return Json.obj("inGame", false, "riotId", label, "platform", platform.id());
-            }
-            return liveGame(api, platform, game.get(), puuid, book, label);
-        } catch (RiotApiException e) {
-            if (e.isNotFound()) {
-                throw new ApiException(404, "Riot-ID „" + raw + "“ wurde nicht gefunden.");
-            }
-            throw e;
-        }
+            Optional<LiveGame.Snapshot> game = LiveGame.load(new LiveGameRiotPort(ctx.riotClient(platform)), ctx.cache(),
+                    platform, puuid, label, book::isOwn);
+            live = game.map(LiveGame.Snapshot::session).orElse(null);
+            return game.<Object>map(LiveGame.Snapshot::view)
+                    .orElseGet(() -> Json.obj("inGame", false, "riotId", label, "platform", platform.id()));
+        }, () -> riotIdNotFound(raw));
     }
 
-    private Object liveGame(RiotApiClient api, Platform platform, JsonNode game, String puuid,
-                            OwnAccountBook book, String label) throws IOException {
-        int queueId = game.path("gameQueueConfigId").asInt();
-        List<String> puuids = new ArrayList<>();
-        List<Integer> champions = new ArrayList<>();
-        Map<Integer, List<Map<String, Object>>> teams = new HashMap<>();
-        for (JsonNode p : game.path("participants")) {
-            String playerPuuid = p.path("puuid").asText("");
-            boolean bot = p.path("bot").asBoolean(false) || playerPuuid.isBlank();
-            int slot = puuids.size();
-            puuids.add(bot ? "" : playerPuuid);
-            champions.add(p.path("championId").asInt());
-            String riotId = p.path("riotId").asText("");
-            int hash = riotId.lastIndexOf('#');
-            Map<RankedQueue, RankedEntry> ranked = new EnumMap<>(RankedQueue.class);
-            if (!bot) {
-                for (LeagueEntry e : api.leagueEntriesByPuuid(playerPuuid)) {
-                    RankedQueue.byRiotName(e.queueType()).ifPresent(q -> ranked.put(q, RankedEntry.of(e, null)));
-                }
-            }
-            boolean self = playerPuuid.equals(puuid);
-            Map<String, Object> player = Json.obj("slot", slot, "bot", bot,
-                    "name", hash > 0 ? riotId.substring(0, hash) : riotId, "tag", hash > 0 ? riotId.substring(hash + 1) : "",
-                    "championKey", p.path("championId").asInt(),
-                    "spells", List.of(p.path("spell1Id").asInt(), p.path("spell2Id").asInt()),
-                    "solo", ranked.get(RankedQueue.SOLO), "flex", ranked.get(RankedQueue.FLEX), "self", self);
-            if (!bot && book.isOwn(playerPuuid)) {
-                // Eigenes Konto: Champion-Winrate gratis aus der gespeicherten Historie.
-                player.put("champion", ownChampionStats(playerPuuid, p.path("championId").asInt(), queueId));
-            }
-            teams.computeIfAbsent(p.path("teamId").asInt(), t -> new ArrayList<>()).add(player);
-        }
-        live = new LiveSession(platform, game.path("gameId").asLong(), queueId, List.copyOf(puuids), List.copyOf(champions));
-        Map<Integer, List<Integer>> bans = new HashMap<>();
-        for (JsonNode b : game.path("bannedChampions")) {
-            if (b.path("championId").asInt() > 0) {
-                bans.computeIfAbsent(b.path("teamId").asInt(), t -> new ArrayList<>()).add(b.path("championId").asInt());
-            }
-        }
-        List<Map<String, Object>> outTeams = new ArrayList<>();
-        for (int teamId : List.of(100, 200)) {
-            if (teams.containsKey(teamId)) {
-                outTeams.add(Json.obj("side", teamId == 100 ? "blue" : "red", "players", teams.get(teamId),
-                        "bans", bans.getOrDefault(teamId, List.of())));
-            }
-        }
-        return Json.obj("inGame", true, "riotId", label, "platform", platform.id(), "queueId", queueId,
-                "mode", MatchRow.modeLabel(queueId, game.path("gameMode").asText("")),
-                "startedAt", game.path("gameStartTime").asLong(), "length", game.path("gameLength").asLong(),
-                "teams", outTeams, "championMatches", ChampionStats.RECENT_MATCHES);
-    }
-
-    /** Eigene Spiele mit dem Champion in der Queue des Live-Spiels (Ranked: Solo/Duo bzw. Flex), aus dem Cache. */
-    private Map<String, Object> ownChampionStats(String puuid, int champion, int queueId) {
-        RankedQueue queue = RankedQueue.forLiveGame(queueId);
-        ChampionStats stats = ChampionStats.stored(HistoryStore.shared(ctx.cache(), puuid), champion, queue.id());
-        return Json.obj("games", stats.games(), "wins", stats.wins(), "source", "history", "queue", queue.label());
+    private static ApiException riotIdNotFound(String raw) {
+        return new ApiException(404, "Riot-ID „" + raw + "“ wurde nicht gefunden.");
     }
 
     private Object liveChampion(List<String> path) throws IOException {
-        LiveSession session = live;
+        LiveGame.Session session = live;
         int slot = Input.intValue(path.size() > 2 ? path.get(2) : "", 400, "Ungültiger Spieler");
         if (session == null || slot < 0 || slot >= session.puuids().size()) {
             throw new ApiException(409, "Das Live-Spiel ist nicht mehr aktuell. Bitte neu abfragen.");
         }
-        String puuid = session.puuids().get(slot);
-        if (puuid.isBlank()) {
+        if (session.puuids().get(slot).isBlank()) {
             throw new ApiException(400, "Für KI-Spieler gibt es keine Statistik.");
         }
-        int champion = session.champions().get(slot);
-        RankedQueue queue = RankedQueue.forLiveGame(session.queueId());
-        RiotApiClient api = ctx.riotClient(session.platform());
-        ChampionStats stats = ChampionStats.recent(api, puuid, champion, queue.id());
-        return Json.obj("slot", slot, "games", stats.games(), "wins", stats.wins(), "recent", stats.recent(), "recentWins", stats.recentWins(),
-                "source", "recent", "queue", queue.label());
+        return LiveGame.championRecord(new LiveGameRiotPort(ctx.riotClient(session.platform())), session, slot);
     }
 
     private Platform platform(String id) {

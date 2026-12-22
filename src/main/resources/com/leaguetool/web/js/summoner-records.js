@@ -48,7 +48,7 @@ const REFETCH = 'Sie sind erst nach einer neuen Abfrage da: dazu ein Konto einze
 const SOURCE_HELP = {
   records: REFETCH,
   casts: REFETCH,
-  moments: 'Die Timeline lädt RiftLens für die neuesten 20 Spiele eigener Konten und für jedes Spiel, das du aufklappst.',
+  moments: 'Die Timeline lädt RiftLens für die neuesten 20 Spiele eigener Konten und Favoriten und für Spiele, die du aufklappst (nicht Swiftplay).',
 };
 
 const GROUPS = [

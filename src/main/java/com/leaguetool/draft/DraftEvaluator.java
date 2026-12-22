@@ -120,8 +120,8 @@ public final class DraftEvaluator {
         DraftDataLoader.Loaded loaded = load(client, query, champions, progress);
         DraftDataset dataset = loaded.dataset();
         DraftAnalyzer.Config config = config(query.filter(), loaded.analysedPicks());
-        Map<Role, Integer> ally = team(loaded.allyRoles());
-        Map<Role, Integer> enemy = team(loaded.enemyRoles());
+        Map<Role, Integer> ally = loaded.allyRoles().team();
+        Map<Role, Integer> enemy = loaded.enemyRoles().team();
         Map<Role, Integer> suggesting = query.forEnemy() ? enemy : ally;
         Map<Role, Integer> opposing = query.forEnemy() ? ally : enemy;
         Set<Integer> excluded = new HashSet<>(query.bans());
@@ -171,19 +171,12 @@ public final class DraftEvaluator {
                 rare ? 0 : DraftAnalyzer.COMMON_MIN_LANE_SHARE);
     }
 
-    private static Map<Role, Integer> team(Prediction prediction) {
-        Map<Role, Integer> team = new EnumMap<>(Role.class);
-        prediction.roles().forEach((champion, role) -> team.put(role, champion));
-        return team;
-    }
-
     private static List<SlotRole> slotRoles(List<Slot> slots, Prediction prediction, DraftDataset dataset) {
         return slots.stream().map(slot -> {
             int champion = slot.champion();
-            double total = Arrays.stream(Role.values()).mapToDouble(r -> dataset.full(new Pick(champion, r)).games()).sum();
             Map<Role, Double> shares = new EnumMap<>(Role.class);
             for (Role role : Role.values()) {
-                shares.put(role, total > 0 ? dataset.full(new Pick(champion, role)).games() / total : 0);
+                shares.put(role, dataset.laneShare(new Pick(champion, role)));
             }
             return new SlotRole(champion, prediction.roles().get(champion), slot.forcedRole() == null,
                     prediction.probabilities().getOrDefault(champion, Map.of()), shares);

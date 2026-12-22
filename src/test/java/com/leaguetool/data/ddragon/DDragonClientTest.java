@@ -32,13 +32,8 @@ class DDragonClientTest {
     @BeforeEach
     void setUp() {
         http = new FakeHttpFetcher();
-        String data = BASE + "/cdn/" + PATCH + "/data/en_US/";
         http.respond(BASE + "/api/versions.json", Fixtures.read("ddragon/versions.json"))
-                .respond(data + "champion.json", Fixtures.read("ddragon/champion.json"))
-                .respond(data + "champion/Ahri.json", Fixtures.read("ddragon/champion-Ahri.json"))
-                .respond(data + "item.json", Fixtures.read("ddragon/item.json"))
-                .respond(data + "runesReforged.json", Fixtures.read("ddragon/runesReforged.json"))
-                .respond(data + "summoner.json", Fixtures.read("ddragon/summoner.json"));
+                .respondDataDragon(BASE, PATCH);
         cache = new FileCache(tmp.resolve("cache"));
         client = new DDragonClient(http, cache, "en_US", BASE);
     }

@@ -15,6 +15,7 @@ import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.zip.GZIPOutputStream;
@@ -87,7 +88,7 @@ class JavaHttpFetcherTest {
         JavaHttpFetcher fetcher = new JavaHttpFetcher(Duration.ofSeconds(2), Duration.ofSeconds(10),
                 Duration.ofMillis(500));
         assertTimeoutPreemptively(Duration.ofSeconds(8), () ->
-                assertThrows(HttpTimeoutException.class, () -> fetcher.get(base + "/hang", java.util.Map.of())));
+                assertThrows(HttpTimeoutException.class, () -> fetcher.get(base + "/hang", Map.of())));
     }
 
     @Test
@@ -102,6 +103,6 @@ class JavaHttpFetcherTest {
         JavaHttpFetcher fetcher = new JavaHttpFetcher();
         assertEquals("{\"größe\":\"Ärger\"}", fetcher.getText(base + "/text"));
         assertEquals(List.of(""), acceptEncodings, "andere Quellen (z. B. Lolalytics) bekommen keinen neuen Header");
-        assertFalse(fetcher.get(base + "/text", java.util.Map.of()).header("Content-Encoding").isPresent());
+        assertFalse(fetcher.get(base + "/text", Map.of()).header("Content-Encoding").isPresent());
     }
 }

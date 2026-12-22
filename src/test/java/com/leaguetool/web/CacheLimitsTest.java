@@ -26,10 +26,10 @@ class CacheLimitsTest {
 
     @Test
     void everyGrowingGlobalFolderHasALimit() {
-        List<String> dirs = WebContext.GLOBAL_LIMITS.stream().map(FileCache.Limit::dir).toList();
+        List<String> dirs = CachePruning.GLOBAL_LIMITS.stream().map(FileCache.Limit::dir).toList();
         assertTrue(dirs.containsAll(List.of(MatchParticipants.DIR, MatchTimeline.DIR, "riot/history", "riot/match",
                 "lolalytics", "img", "wiki")));
-        WebContext.GLOBAL_LIMITS.forEach(l -> assertTrue(l.maxFiles() > 0 && l.maxBytes() > 0, l.dir()));
+        CachePruning.GLOBAL_LIMITS.forEach(l -> assertTrue(l.maxFiles() > 0 && l.maxBytes() > 0, l.dir()));
     }
 
     @Test
@@ -42,7 +42,7 @@ class CacheLimitsTest {
             Files.setLastModifiedTime(p, FileTime.from(base.plusSeconds(i)));
         }
 
-        WebContext.pruneGlobal(cache, settings);
+        CachePruning.pruneGlobal(cache, settings);
 
         assertEquals(500, cache.list(FileCache.GLOBAL, MatchTimeline.DIR).size());
         assertFalse(cache.contains(FileCache.GLOBAL, MatchTimeline.cacheKey("EUW1_1")));
@@ -63,7 +63,7 @@ class CacheLimitsTest {
         Path own = cache.writeBytes(FileCache.GLOBAL, SummonerHistory.cacheKey("own"), new byte[10]);
         Files.setLastModifiedTime(own, FileTime.from(base));
 
-        WebContext.pruneGlobal(cache, settings);
+        CachePruning.pruneGlobal(cache, settings);
 
         assertTrue(cache.contains(FileCache.GLOBAL, SummonerHistory.cacheKey("own")), "eigenes Konto bleibt, auch wenn es das älteste ist");
         assertTrue(cache.contains(FileCache.GLOBAL, SummonerHistory.cacheKey("p44")));
@@ -87,7 +87,7 @@ class CacheLimitsTest {
         Path fav = cache.writeBytes(FileCache.GLOBAL, SummonerHistory.cacheKey("fav"), new byte[10]);
         Files.setLastModifiedTime(fav, FileTime.from(base));
 
-        WebContext.pruneGlobal(cache, settings);
+        CachePruning.pruneGlobal(cache, settings);
 
         assertTrue(cache.contains(FileCache.GLOBAL, SummonerHistory.cacheKey("fav")), "Favorit bleibt, auch wenn er der älteste ist");
         assertFalse(cache.contains(FileCache.GLOBAL, SummonerHistory.cacheKey("p0")));

@@ -2,6 +2,7 @@ package com.leaguetool.calc.sync;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.leaguetool.calc.ItemStatParser;
 import com.leaguetool.cache.FileCache;
 import com.leaguetool.calc.ItemPassive;
 import com.leaguetool.calc.ItemPassiveTextParser;
@@ -61,7 +62,6 @@ public final class ItemPassiveUpdater {
     private static final double MAX_PLAUSIBLE_VALUE = 200;
     private static final double EPSILON = 1e-9;
 
-    private static final Pattern STATS_BLOCK = Pattern.compile("(?is)<stats>.*?</stats>");
     private static final Pattern PASSIVE_SEGMENT = Pattern.compile("(?is)<passive>(.*?)</passive>(.*?)(?=<passive>|<active>|</mainText>|$)");
     private static final Pattern BR = Pattern.compile("(?i)<br\\s*/?>");
     private static final Pattern TAG = Pattern.compile("<[^>]+>");
@@ -121,8 +121,8 @@ public final class ItemPassiveUpdater {
             latest = new UpdateReport(data.patch(), LocalDate.now().toString(), merge.passives().size(), changes, merge.review(), notes);
         } catch (IOException | RuntimeException e) {
             ItemPassives.install(previous);
-            latest = new UpdateReport(data.patch(), LocalDate.now().toString(), previous.size(), List.of(), List.of(),
-                    List.of("Prüfung fehlgeschlagen, letzter Stand bleibt aktiv: " + e.getMessage()));
+            latest = UpdateReport.failed(data.patch(), previous.size(),
+                    "Prüfung fehlgeschlagen, letzter Stand bleibt aktiv: " + e.getMessage());
         }
         return deferred;
     }
@@ -164,7 +164,7 @@ public final class ItemPassiveUpdater {
                 continue;
             }
             Map<String, List<String>> passives = new LinkedHashMap<>();
-            Matcher m = PASSIVE_SEGMENT.matcher(STATS_BLOCK.matcher(item.descriptionHtml()).replaceAll(""));
+            Matcher m = PASSIVE_SEGMENT.matcher(ItemStatParser.STATS_BLOCK.matcher(item.descriptionHtml()).replaceAll(""));
             while (m.find()) {
                 List<String> lines = passives.computeIfAbsent(plain(m.group(1)), n -> new ArrayList<>());
                 for (String line : BR.split(m.group(2))) {

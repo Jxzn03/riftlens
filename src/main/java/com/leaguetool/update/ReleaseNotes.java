@@ -1,7 +1,7 @@
 package com.leaguetool.update;
 
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.leaguetool.util.Json;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -49,7 +49,7 @@ public final class ReleaseNotes {
     }
 
     static List<Release> parse(InputStream in) throws IOException {
-        List<Release> raw = new ObjectMapper().readValue(in, new TypeReference<List<Release>>() { });
+        List<Release> raw = Json.MAPPER.readValue(in, new TypeReference<List<Release>>() { });
         return raw.stream()
                 .filter(r -> Version.parse(r.version()).isPresent())
                 .sorted(Comparator.comparing(Release::parsedVersion).reversed())

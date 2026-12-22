@@ -7,7 +7,6 @@ import com.leaguetool.draft.FearlessSeries.Format;
 import com.leaguetool.draft.FearlessSeries.Game;
 import com.leaguetool.draft.FearlessSeries.Result;
 import com.leaguetool.draft.RolePredictor.Slot;
-import com.leaguetool.model.Role;
 import com.leaguetool.util.JsonFile;
 import com.leaguetool.util.Json;
 
@@ -18,7 +17,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
@@ -66,7 +64,7 @@ public final class FearlessStore {
     /** Die neuesten {@code limit} beendeten Serien. */
     public synchronized List<FearlessSeries> finished(int limit) throws IOException {
         load();
-        return List.copyOf(finished.subList(0, Math.min(Math.max(1, limit), finished.size())));
+        return List.copyOf(DraftArchive.newest(finished, limit));
     }
 
     /**
@@ -90,22 +88,18 @@ public final class FearlessStore {
     /**
      * Schließt ein Spiel der laufenden Serie ab. Ist die Serie danach nach Format entschieden, endet sie.
      *
-     * @param shownRoles angezeigte Auto-Rollen beim Abschließen (nur zum Ordnen, siehe {@link FearlessSeries.Game})
      * @return die Serie mit dem neuen Spiel (beendet, falls entschieden)
      * @throws IllegalStateException    wenn keine Serie läuft
      * @throws IllegalArgumentException bei unvollständigem Draft oder gesperrten Champions
      */
-    public synchronized FearlessSeries addGame(Draft draft, Result result, String patch, Map<Integer, Role> shownRoles, int limit)
+    public synchronized FearlessSeries addGame(Draft draft, Result result, String patch, int limit)
             throws IOException {
         load();
         if (active == null) {
             throw new IllegalStateException("Es läuft keine Fearless-Serie.");
         }
         Instant now = clock.instant();
-        FearlessSeries updated = active.withGame(draft, result, patch, now, shownRoles);
-        if (updated.decided()) {
-            updated = updated.endedAt(now);
-        }
+        FearlessSeries updated = active.withGame(draft, result, patch, now).settled(now);
         put(updated, limit);
         return updated;
     }
@@ -178,13 +172,13 @@ public final class FearlessStore {
      * @return das Spiel vor der Änderung oder {@code null}, wenn es die Serie nicht gibt
      * @throws IllegalArgumentException siehe {@link FearlessSeries#withGameDraft}
      */
-    public synchronized Game replaceGameDraft(String id, int number, Draft draft, Map<Integer, Role> shownRoles) throws IOException {
+    public synchronized Game replaceGameDraft(String id, int number, Draft draft) throws IOException {
         load();
         FearlessSeries series = find(id);
         if (series == null) {
             return null;
         }
-        put(series.withGameDraft(number, draft, shownRoles));
+        put(series.withGameDraft(number, draft));
         return series.game(number);
     }
 
@@ -238,9 +232,7 @@ public final class FearlessStore {
      */
     private ResultChange applyDecision(FearlessSeries series, FearlessSeries updated) throws IOException {
         if (series.active()) {
-            if (updated.decided()) {
-                updated = updated.endedAt(clock.instant());
-            }
+            updated = updated.settled(clock.instant());
             put(updated);
             return new ResultChange(updated, false, false);
         }
@@ -266,13 +258,9 @@ public final class FearlessStore {
         UnaryOperator<FearlessSeries> sync = series -> {
             FearlessSeries result = series;
             for (Game game : series.games()) {
-                if (game.draft().changes(changed) != 0) {
-                    continue;
-                }
-                Draft aligned = changed.alignedTo(game.draft());
-                FearlessSeries updated = result.withGameRoles(game.number(), aligned.ally(), aligned.enemy());
-                if (!updated.game(game.number()).draft().equals(game.draft())) {
-                    result = updated;
+                Optional<Draft> updated = game.draft().withRolesOf(changed).filter(draft -> !draft.sameBoard(game.draft()));
+                if (updated.isPresent()) {
+                    result = result.withGameRoles(game.number(), updated.get().ally(), updated.get().enemy());
                     count[0]++;
                 }
             }
@@ -347,17 +335,14 @@ public final class FearlessStore {
      * @throws IllegalStateException    wenn die Serie voll ist
      * @throws IllegalArgumentException bei unvollständigem Draft oder gesperrten Champions
      */
-    public synchronized FearlessSeries addGameTo(String seriesId, Draft draft, String patch, Map<Integer, Role> shownRoles,
-            Instant playedAt) throws IOException {
+    public synchronized FearlessSeries addGameTo(String seriesId, Draft draft, String patch, Instant playedAt)
+            throws IOException {
         load();
         FearlessSeries series = find(seriesId);
         if (series == null) {
             return null;
         }
-        FearlessSeries updated = series.withAddedGame(draft, patch, playedAt, shownRoles);
-        if (updated.active() && updated.decided()) {
-            updated = updated.endedAt(clock.instant());
-        }
+        FearlessSeries updated = series.withAddedGame(draft, patch, playedAt).settled(clock.instant());
         put(updated);
         return updated;
     }
@@ -517,7 +502,7 @@ public final class FearlessStore {
 
     private void write(FearlessSeries newActive, List<FearlessSeries> newFinished, Trash<FearlessSeries> newTrash, int limit)
             throws IOException {
-        List<FearlessSeries> kept = List.copyOf(newFinished.subList(0, Math.min(Math.max(1, limit), newFinished.size())));
+        List<FearlessSeries> kept = List.copyOf(DraftArchive.newest(newFinished, limit));
         ObjectNode root = Json.MAPPER.createObjectNode();
         root.put("version", FORMAT_VERSION);
         if (newActive == null) {
@@ -552,7 +537,7 @@ public final class FearlessStore {
         g.put("playedAt", game.playedAt().toString());
         g.put("patch", game.patch());
         g.put("result", game.result() == null ? null : game.result().name());
-        DraftJson.writeDraft(g, game.draft(), game.shownRoles());
+        DraftJson.writeDraft(g, game.draft());
     }
 
     /** Eine Serie aus der Datei; {@code null}, wenn sie fehlt oder beschädigt ist. */
@@ -607,6 +592,6 @@ public final class FearlessStore {
         }
         JsonNode result = g.path("result");
         return new Game(number, Instant.parse(g.path("playedAt").asText()), g.path("patch").asText(""),
-                draft, result.isTextual() ? Result.valueOf(result.asText()) : null, DraftJson.readShownRoles(g));
+                draft, result.isTextual() ? Result.valueOf(result.asText()) : null);
     }
 }

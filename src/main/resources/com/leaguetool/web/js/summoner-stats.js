@@ -363,7 +363,7 @@ function SituationCard({ stats, all, valid, result }) {
       row(`${EARLY_LEAD}+ Kills hinten bis Minute 10`, `Mindestens ${EARLY_LEAD} Tode mehr als Kills`, behind),
     ]} />
     ${tags.length ? html`<div class="style-tags">${tags.map(([kind, text]) => html`<${Tag} key=${text} kind=${kind}>${text}<//>`)}</div>` : null}
-    ${known.length < rift.length ? html`<small class="muted style-note">Minute 10: aus ${known.length} von ${rift.length} Spielen mit geladener Timeline (neueste 20 eigener Konten und aufgeklappte).</small>` : null}
+    ${known.length < rift.length ? html`<small class="muted style-note">Minute 10: aus ${known.length} von ${rift.length} Spielen mit geladener Timeline (neueste 20 eigener Konten und Favoriten, dazu aufgeklappte).</small>` : null}
   <//>`;
 }
 

@@ -1,5 +1,6 @@
 package com.leaguetool.web;
 
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.leaguetool.data.GameData;
 import com.leaguetool.draft.Draft;
@@ -14,7 +15,6 @@ import com.leaguetool.model.Role;
 import com.leaguetool.util.Json;
 
 import java.io.IOException;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -35,13 +35,23 @@ final class DraftArchiveEndpoint {
         this.archive = archive;
     }
 
+    private record ArchiveList(int limit, int minChanges, List<Map<String, Object>> entries, long trashDays,
+                               List<Map<String, Object>> trash) {
+    }
+
+    /** Die neue Liste und dazu der geänderte Eintrag. */
+    private record EntryUpdated(@JsonUnwrapped ArchiveList list, Map<String, Object> entry) {
+    }
+
+    private record RolesUpdated(@JsonUnwrapped ArchiveList list, Map<String, Object> entry, int seriesUpdated) {
+    }
+
     /** {@code GET /api/draft-archive} */
-    Map<String, Object> list() throws IOException {
+    ArchiveList list() throws IOException {
         int limit = ctx.settings().draftArchiveLimit();
-        return Json.obj("limit", limit, "minChanges", DraftArchive.MIN_CHANGES,
-                "entries", archive.drafts().entries(limit).stream().map(DraftArchiveEndpoint::entry).toList(),
-                "trashDays", Trash.RETENTION.toDays(),
-                "trash", archive.drafts().trash().stream().map(t -> Dto.trashed(entry(t.value()), t.deletedAt(), t.expiresAt())).toList());
+        return new ArchiveList(limit, DraftArchive.MIN_CHANGES,
+                archive.drafts().entries(limit).stream().map(DraftArchiveEndpoint::entry).toList(), Trash.RETENTION.toDays(),
+                archive.drafts().trash().stream().map(t -> Dto.trashed(entry(t.value()), t.deletedAt(), t.expiresAt())).toList());
     }
 
     /** {@code POST /api/draft-archive/<id>/restore}: holt einen Eintrag aus dem Papierkorb zurück. */
@@ -60,9 +70,7 @@ final class DraftArchiveEndpoint {
         Draft board = BoardInput.board(body, data, "Nur vollständige Drafts werden archiviert.");
         // Eigene Rolle in „Dein Team“ (optional): nur eine Rolle, kein Name und keine ID aus dem Client.
         Role ownRole = Input.optionalEnum(Role.class, body.path("ownRole"), "Ungültige Rolle");
-        DraftArchive.Outcome outcome = archive.drafts().record(board, data.patch(),
-                BoardInput.shownRoles(body.path("shownRoles"), board.ally(), board.enemy()),
-                ownRole, ctx.settings().draftArchiveLimit());
+        DraftArchive.Outcome outcome = archive.drafts().record(board, data.patch(), ownRole, ctx.settings().draftArchiveLimit());
         return Json.obj("saved", outcome.saved(), "changes", outcome.changes(), "minChanges", DraftArchive.MIN_CHANGES,
                 "entry", entry(outcome.entry()));
     }
@@ -93,11 +101,8 @@ final class DraftArchiveEndpoint {
         if (update == null) {
             throw new ApiException(404, "Draft nicht im Archiv");
         }
-        Map<String, Object> response = new LinkedHashMap<>(list());
-        response.put("entry", entry(update.entry()));
-        // Gleiche Spiele einer Fearless-Serie bekommen die Rollen mit.
-        response.put("seriesUpdated", update.seriesUpdated());
-        return response;
+        // Gleiche Spiele einer Fearless-Serie bekommen die Rollen mit (seriesUpdated).
+        return new RolesUpdated(list(), entry(update.entry()), update.seriesUpdated());
     }
 
     /**
@@ -106,13 +111,7 @@ final class DraftArchiveEndpoint {
      */
     private Object updateResult(String id, JsonNode value) throws IOException {
         Result result = Input.optionalEnum(Result.class, value, "Ungültiges Ergebnis");
-        Entry updated = archive.drafts().updateResult(id, result);
-        if (updated == null) {
-            throw new ApiException(404, "Draft nicht im Archiv");
-        }
-        Map<String, Object> response = new LinkedHashMap<>(list());
-        response.put("entry", entry(updated));
-        return response;
+        return updated(archive.drafts().updateResult(id, result));
     }
 
     /**
@@ -121,13 +120,15 @@ final class DraftArchiveEndpoint {
      */
     private Object updateOwnRole(String id, JsonNode value) throws IOException {
         Role role = Input.optionalEnum(Role.class, value, "Ungültige Rolle");
-        Entry updated = archive.drafts().updateOwnRole(id, role);
-        if (updated == null) {
+        return updated(archive.drafts().updateOwnRole(id, role));
+    }
+
+    /** Antwort nach der Änderung eines Eintrags; {@code null} heißt, es gibt ihn nicht. */
+    private Object updated(Entry entry) throws IOException {
+        if (entry == null) {
             throw new ApiException(404, "Draft nicht im Archiv");
         }
-        Map<String, Object> response = new LinkedHashMap<>(list());
-        response.put("entry", entry(updated));
-        return response;
+        return new EntryUpdated(list(), entry(entry));
     }
 
     /**
@@ -161,7 +162,7 @@ final class DraftArchiveEndpoint {
      * Vorhersage oder Abfrage; die Datei bleibt unverändert.
      */
     private static Map<String, Object> entry(Entry entry) {
-        Draft draft = RoleOrder.sort(entry.draft(), entry.shownRoles());
+        Draft draft = RoleOrder.sort(entry.draft());
         return Json.obj("id", entry.id(), "savedAt", entry.savedAt().toString(), "patch", entry.patch(),
                 "ally", BoardInput.slotsJson(draft.ally()), "enemy", BoardInput.slotsJson(draft.enemy()), "bans", draft.bans(),
                 "result", entry.result() == null ? null : entry.result().name(),

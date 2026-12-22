@@ -5,6 +5,7 @@ import com.leaguetool.data.lolalytics.LolalyticsClient;
 import com.leaguetool.data.lolalytics.LolalyticsPages;
 import com.leaguetool.data.lolalytics.LolalyticsPeriod;
 import com.leaguetool.data.lolalytics.LolalyticsSegment;
+import com.leaguetool.data.lolalytics.LolalyticsUrls;
 import com.leaguetool.draft.RolePredictor.Slot;
 import com.leaguetool.model.Role;
 import com.leaguetool.testutil.FakeHttpFetcher;
@@ -38,14 +39,12 @@ class DraftDataLoaderTraceTest {
         for (Role role : Role.values()) {
             String lane = LolalyticsClient.lane(role);
             String page = LolalyticsPages.laneTierList(lane, 52, champions);
-            http.respond("https://lolalytics.com/lol/tierlist/?tier=" + TIER + "&lane=" + lane + "&patch=30", page);
+            http.respond(LolalyticsUrls.tierList(TIER, lane), page);
         }
         // Seiten nur für einige Picks, damit auch Fehlschläge und die Pause danach vorkommen.
         for (String[] pick : new String[][] {{"1", "top"}, {"2", "jungle"}, {"6", "top"}}) {
-            http.respond("https://lolalytics.com/lol/c" + pick[0] + "/build/?tier=" + TIER + "&lane=" + pick[1] + "&patch=30",
-                    LolalyticsPages.build());
-            http.respond("https://a1.lolalytics.com/mega/?ep=build-team&v=1&patch=30&c=c" + pick[0] + "&lane=" + pick[1]
-                    + "&tier=" + TIER + "&queue=ranked&region=all", LolalyticsPages.team(2, 55, 9000));
+            http.respond(LolalyticsUrls.build("c" + pick[0], TIER, pick[1]), LolalyticsPages.build());
+            http.respond(LolalyticsUrls.team("c" + pick[0], TIER, pick[1]), LolalyticsPages.team(2, 55, 9000));
         }
         List<Slot> ally = List.of(new Slot(99, Role.TOP), new Slot(2, Role.JUNGLE), new Slot(3, Role.MIDDLE),
                 new Slot(4, Role.BOTTOM), new Slot(5, Role.UTILITY));

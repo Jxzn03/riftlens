@@ -1,6 +1,7 @@
 package com.leaguetool.web;
 
 import com.leaguetool.calc.AdaptiveType;
+import com.leaguetool.calc.BaseStat;
 import com.leaguetool.calc.BuildTotals;
 import com.leaguetool.calc.CooldownCalculator;
 import com.leaguetool.calc.FinalStats;
@@ -123,14 +124,13 @@ final class BuildDto {
         return Math.abs(ddBase - base) > 1e-6 || Math.abs(ddLvl - lvl) > 1e-6;
     }
 
-    /** @param w Wiki-Daten oder {@code null}; ihre Werte gelten vor Data Dragon */
+    /** @param w Wiki-Daten oder {@code null}, siehe {@link BaseStat#of} */
     private static Map<String, Object> statRow(String label, double ddBase, double ddLvl, WikiChampionData w,
                                                ToDoubleFunction<WikiChampionData> wikiBase,
                                                ToDoubleFunction<WikiChampionData> wikiPerLevel) {
-        // Fehlt der Wert im Wiki (0 bei vorhandenem Data-Dragon-Wert), gilt Data Dragon.
-        boolean useWiki = w != null && !(wikiBase.applyAsDouble(w) == 0 && ddBase != 0);
-        double base = useWiki ? wikiBase.applyAsDouble(w) : ddBase;
-        double perLevel = useWiki ? wikiPerLevel.applyAsDouble(w) : ddLvl;
+        BaseStat stat = BaseStat.of(ddBase, ddLvl, w, wikiBase, wikiPerLevel);
+        double base = stat.base();
+        double perLevel = stat.perLevel();
         Map<String, Object> row = statRow(label, base, perLevel);
         if (differs(ddBase, ddLvl, base, perLevel)) {
             row.put("dd", Text.num(ddBase) + (ddLvl == 0 && perLevel == 0 ? "" : " / +" + Text.num(ddLvl)));

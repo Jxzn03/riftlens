@@ -11,6 +11,10 @@ import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static com.leaguetool.data.wiki.WikiPlaceholders.PART_END;
+import static com.leaguetool.data.wiki.WikiPlaceholders.PART_SEP;
+import static com.leaguetool.data.wiki.WikiPlaceholders.PART_START;
+
 /**
  * Patch-Notes aus dem League-Wiki, nur Summoner's Rift: die Patch-Seite ({@code V26.23}) und die Patch-Historie eines
  * Champions ({@code Ahri/Patch history}). Wiki-Markup wird mit {@link WikiMarkup} zu Klartext.
@@ -24,13 +28,11 @@ public final class WikiPatchNotes {
     /**
      * Teil einer Zeile mit Darstellung wie im Wiki.
      *
-     * @param style {@code null} (Text), {@code label} (z. B. „New Effect:“), {@code ability}, {@code champion},
-     *              {@code item}, {@code rune}, {@code spell} oder eine Wertfarbe ({@code ap}, {@code ad},
-     *              {@code health}, {@code mana}, {@code armor}, {@code mr}, {@code as}, {@code ms}, {@code crit},
-     *              {@code haste}, {@code scale})
-     * @param ref   Bezug für Icon und Link: bei {@code ability} „Champion|Fähigkeit“, sonst der Name; sonst {@code null}
+     * @param style Darstellung; {@code null} = normaler Text
+     * @param ref   Bezug für Icon und Link: bei {@link PartStyle#ABILITY} „Champion|Fähigkeit“, sonst der Name; sonst
+     *              {@code null}
      */
-    public record Part(String text, String style, String ref) {
+    public record Part(String text, PartStyle style, String ref) {
         public Part {
             Objects.requireNonNull(text, "text");
         }
@@ -433,12 +435,6 @@ public final class WikiPatchNotes {
         return text.substring(0, end);
     }
 
-    // Marken um formatierte Stellen: START Stil SEP Bezug SEP Text END. Zeichen aus dem privaten Unicode-Bereich: kein
-    // Leerraum, kein Markup, von trim() unberührt (Steuerzeichen würde trim() am Zeilenrand entfernen).
-    private static final char START = '';
-    private static final char SEP = '';
-    private static final char END = '';
-
     /** Zeile mit Teilen und Trend aus Wiki-Markup. */
     static Line line(int depth, String raw) {
         List<Part> parts = parts(rich(raw));
@@ -446,7 +442,7 @@ public final class WikiPatchNotes {
         return new Line(depth, plainText, parts, trendOf(plainText));
     }
 
-    /** Klartext einer Zeile; {@code {{rd|Nahkampf|Fernkampf}}} wird zu „a melee / b ranged“. */
+    /** Klartext einer Zeile. */
     static String plain(String raw) {
         return textOf(parts(rich(raw)));
     }
@@ -465,35 +461,39 @@ public final class WikiPatchNotes {
 
     private static final Pattern MULTI_SPACE = Pattern.compile("\\s{2,}");
 
-    private static String mark(String style, String ref, String text) {
-        return START + style + SEP + (ref == null ? "" : ref) + SEP + text + END;
+    private static String mark(PartStyle style, String ref, String text) {
+        return PART_START + style.name() + PART_SEP + (ref == null ? "" : ref) + PART_SEP + text + PART_END;
+    }
+
+    /** Offene Marke beim Zerlegen. */
+    private record Mark(PartStyle style, String ref) {
     }
 
     /** Zerlegt Text mit (auch verschachtelten) Marken in Teile; innen gilt der innere Stil. */
     static List<Part> parts(String marked) {
         List<Part> parts = new ArrayList<>();
-        ArrayDeque<String[]> stack = new ArrayDeque<>(); // {Stil, Bezug}
+        ArrayDeque<Mark> stack = new ArrayDeque<>();
         StringBuilder current = new StringBuilder();
         int i = 0;
         while (i < marked.length()) {
             char c = marked.charAt(i);
-            if (c == START) {
-                int sep1 = marked.indexOf(SEP, i + 1);
-                int sep2 = sep1 < 0 ? -1 : marked.indexOf(SEP, sep1 + 1);
+            if (c == PART_START) {
+                int sep1 = marked.indexOf(PART_SEP, i + 1);
+                int sep2 = sep1 < 0 ? -1 : marked.indexOf(PART_SEP, sep1 + 1);
                 if (sep2 < 0) {
                     i++;
                     continue;
                 }
                 flush(parts, current, stack.peek());
                 String ref = marked.substring(sep1 + 1, sep2);
-                stack.push(new String[] {marked.substring(i + 1, sep1), ref.isEmpty() ? null : ref});
+                stack.push(new Mark(PartStyle.valueOf(marked.substring(i + 1, sep1)), ref.isEmpty() ? null : ref));
                 i = sep2 + 1;
-            } else if (c == END) {
+            } else if (c == PART_END) {
                 flush(parts, current, stack.peek());
                 stack.poll();
                 i++;
             } else {
-                if (c != SEP) {
+                if (c != PART_SEP) {
                     current.append(c);
                 }
                 i++;
@@ -503,14 +503,14 @@ public final class WikiPatchNotes {
         return parts;
     }
 
-    private static void flush(List<Part> parts, StringBuilder text, String[] styleRef) {
+    private static void flush(List<Part> parts, StringBuilder text, Mark mark) {
         if (text.length() == 0) {
             return;
         }
-        String style = styleRef == null ? null : styleRef[0];
-        String ref = styleRef == null ? null : styleRef[1];
+        PartStyle style = mark == null ? null : mark.style();
+        String ref = mark == null ? null : mark.ref();
         Part last = parts.isEmpty() ? null : parts.get(parts.size() - 1);
-        if (last != null && Objects.equals(last.style(), style) && Objects.equals(last.ref(), ref)) {
+        if (last != null && last.style() == style && Objects.equals(last.ref(), ref)) {
             parts.set(parts.size() - 1, new Part(last.text() + text, style, ref));
         } else {
             parts.add(new Part(text.toString(), style, ref));
@@ -549,37 +549,37 @@ public final class WikiPatchNotes {
     }
 
     /** Wertfarbe eines {@code {{as|…}}} wie im Wiki: aus dem Typ-Argument oder Schlüsselwörtern im Text. */
-    static String statStyle(String text, String type) {
+    static PartStyle statStyle(String text, String type) {
         String t = ((type == null ? "" : type) + " " + text).toLowerCase(Locale.ROOT);
         for (StyleRule rule : STYLE_RULES) {
             if (rule.pattern().matcher(t).matches()) {
                 return rule.style();
             }
         }
-        return "scale";
+        return PartStyle.SCALE;
     }
 
     /**
      * Vorkompilierte Muster für {@link #statStyle} in Prüfreihenfolge. Gleiche Semantik wie
      * {@code String.matches(".*\\b(...)\\b.*")} (ohne DOTALL), nur ohne Neukompilieren je Aufruf.
      */
-    private record StyleRule(String style, Pattern pattern) {
-        StyleRule(String style, String alternatives) {
+    private record StyleRule(PartStyle style, Pattern pattern) {
+        StyleRule(PartStyle style, String alternatives) {
             this(style, Pattern.compile(".*\\b" + alternatives + "\\b.*"));
         }
     }
 
     private static final List<StyleRule> STYLE_RULES = List.of(
-            new StyleRule("ap", "(ap|ability power|magic damage)"),
-            new StyleRule("ad", "(ad|attack damage|physical damage)"),
-            new StyleRule("health", "(health|hp|heal|healing)"),
-            new StyleRule("mana", "mana"),
-            new StyleRule("mr", "(magic resist(ance)?|mr)"),
-            new StyleRule("armor", "armor"),
-            new StyleRule("as", "(attack speed|as)"),
-            new StyleRule("ms", "(movement speed|move speed|ms)"),
-            new StyleRule("crit", "crit(ical)?"),
-            new StyleRule("haste", "(ability haste|haste)"));
+            new StyleRule(PartStyle.AP, "(ap|ability power|magic damage)"),
+            new StyleRule(PartStyle.AD, "(ad|attack damage|physical damage)"),
+            new StyleRule(PartStyle.HEALTH, "(health|hp|heal|healing)"),
+            new StyleRule(PartStyle.MANA, "mana"),
+            new StyleRule(PartStyle.MR, "(magic resist(ance)?|mr)"),
+            new StyleRule(PartStyle.ARMOR, "armor"),
+            new StyleRule(PartStyle.AS, "(attack speed|as)"),
+            new StyleRule(PartStyle.MS, "(movement speed|move speed|ms)"),
+            new StyleRule(PartStyle.CRIT, "crit(ical)?"),
+            new StyleRule(PartStyle.HASTE, "(ability haste|haste)"));
 
     private static String template(String name, List<String> positional, Map<String, String> named) {
         String first = positional.isEmpty() ? "" : positional.get(0);
@@ -588,22 +588,19 @@ public final class WikiPatchNotes {
                 return first.isEmpty() ? "" : mark(statStyle(first, positional.size() > 1 ? positional.get(1) : null), null, first);
             }
             case "sbc" -> {
-                return first.isEmpty() ? "" : mark("label", null, first);
+                return first.isEmpty() ? "" : mark(PartStyle.LABEL, null, first);
             }
             case "ai" -> {
                 String shown = positional.size() >= 3 && !positional.get(2).isEmpty() ? positional.get(2) : first;
                 String champion = positional.size() >= 2 ? positional.get(1) : "";
-                return first.isEmpty() ? "" : mark("ability", champion + "|" + first, shown);
+                return first.isEmpty() ? "" : mark(PartStyle.ABILITY, champion + "|" + first, shown);
             }
             case "ci", "ii", "ri", "si" -> {
-                return first.isEmpty() ? "" : mark(kindOf(name).id(), first, first);
+                return first.isEmpty() ? "" : mark(PartStyle.valueOf(kindOf(name).name()), first, first);
             }
             default -> {
                 // weiter unten
             }
-        }
-        if ("rd".equals(name) && positional.size() >= 2) {
-            return positional.get(0) + " melee / " + positional.get(1) + " ranged";
         }
         // Stufenweise Werte je Level ("1275; then +75*x for 4; …"): die lesbare Formel des Wikis statt der Rohangabe.
         if ("pp".equals(name) && !positional.isEmpty() && positional.get(0).contains("then")) {

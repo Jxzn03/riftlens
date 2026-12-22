@@ -28,8 +28,8 @@ final class LaneEndpoint {
             throw new ApiException(404, "Unbekannter Endpunkt");
         }
         GameData data = ctx.awaitData();
-        Champion ally = champion(params.get("ally"), data);
-        Champion enemy = champion(params.get("enemy"), data);
+        Champion ally = Input.champion(params.get("ally"), data);
+        Champion enemy = Input.champion(params.get("enemy"), data);
         return switch (path.get(1)) {
             case "guide" -> guide(role(params), ally, enemy);
             case "clears" -> LaneDto.clears(ctx.jungleClears().table(), ally, enemy, data.patch());
@@ -47,10 +47,5 @@ final class LaneEndpoint {
 
     private static Role role(Map<String, String> params) {
         return Input.enumValue(Role.class, params.getOrDefault("role", ""), "Ungültige Rolle");
-    }
-
-    private static Champion champion(String key, GameData data) {
-        return data.championByKey(Input.intValue(key, 400, "Unbekannter Champion"))
-                .orElseThrow(() -> new ApiException(400, "Unbekannter Champion"));
     }
 }

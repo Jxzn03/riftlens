@@ -26,17 +26,15 @@ public final class LolalyticsRoleStrength {
      * @return Champion-Key → Stärke in Prozentpunkten; Champions unter dem Mindestanteil fehlen
      */
     public static Map<Integer, Double> compute(Map<Integer, LolalyticsFullTierList.Row> rows) {
-        double games = 0;
-        double wins = 0;
+        WinTally role = new WinTally();
         for (LolalyticsFullTierList.Row row : rows.values()) {
-            games += row.games();
-            wins += row.games() * row.winRate();
+            role.add(row.games(), row.winRate());
         }
         Map<Integer, Double> strength = new HashMap<>();
-        if (games == 0) {
+        if (role.isEmpty()) {
             return strength;
         }
-        double roleAverage = wins / games;
+        double roleAverage = role.winRate();
         rows.forEach((key, row) -> {
             if (row.laneShare() >= MIN_LANE_SHARE && row.banRate() < 1) {
                 double p = row.pickRate() * 100.0 / (1 - row.banRate());

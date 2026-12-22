@@ -31,7 +31,7 @@ public final class RiotIdIndex {
     private RiotIdIndex() {
     }
 
-    private static String key(String platform, String name, String tag) {
+    static String key(String platform, String name, String tag) {
         return (platform + "|" + name.trim() + "#" + tag.trim()).toLowerCase(Locale.ROOT);
     }
 

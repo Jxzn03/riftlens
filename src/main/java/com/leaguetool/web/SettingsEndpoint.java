@@ -39,7 +39,7 @@ final class SettingsEndpoint {
                 // Der Key selbst verlässt das Backend nie.
                 "hasStoredKey", !s.storedRiotApiKey().isBlank(), "riotReady", s.riotEnabled() && s.riotApiKey().isPresent(),
                 "envKeyName", AppSettings.ENV_RIOT_KEY,
-                "platform", Platform.fromId(s.platform()).orElse(Platform.EUW1).id(),
+                "platform", Platform.orDefault(s.platform()).id(),
                 "platforms", Arrays.stream(Platform.values()).map(Platform::id).toList(),
                 "lcuFolder", s.lcuFolder(),
                 "draftArchiveLimit", s.draftArchiveLimit(), "draftArchiveLimits", AppSettings.DRAFT_ARCHIVE.allowed(),

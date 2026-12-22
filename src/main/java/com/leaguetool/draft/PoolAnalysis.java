@@ -1,5 +1,7 @@
 package com.leaguetool.draft;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.leaguetool.data.lolalytics.LolalyticsFullTierList;
 import com.leaguetool.stats.lolalytics.LolalyticsBlindPick;
 import com.leaguetool.stats.lolalytics.LolalyticsCounters;
 import com.leaguetool.data.lolalytics.LolalyticsPairs;
@@ -34,12 +36,52 @@ public final class PoolAnalysis {
     static final double SIMILAR_CORRELATION = 0.5;
     static final int MIN_COMMON_OPPONENTS = 8;
     static final int RANDOM_POOLS = 2000;
+    /** Unter so vielen Spielen auf der Rolle hat ein Pool-Champion keine brauchbaren Matchups. */
+    static final int MIN_GAMES_ON_ROLE = 50;
+    /** Begrenzt das Gewicht fast immer gebannter Gegner (Teiler höchstens so klein). */
+    static final double MIN_UNBANNED_SHARE = 0.05;
 
     /**
      * @param pickRate Pickrate auf der Rolle (0..1), Gewicht der Abdeckung
      * @param presence Pickrate ohne Bann-Effekt, Gewicht der Bann-Vorschläge
      */
     public record Opponent(int champion, double pickRate, double presence) {
+    }
+
+    /** Ob ein Champion des Pools in die Analyse eingeht. */
+    public enum Eligibility {
+        PLAYED,
+        /** Spielt die Rolle zu selten und hat sie nicht als feste Rolle. */
+        SKIPPED,
+        /** Feste Rolle, aber zu wenige Spiele auf ihr. */
+        TOO_FEW_GAMES
+    }
+
+    /** Die gängigen Gegner einer Lane aus ihrer Tierliste. */
+    public static List<Opponent> opponents(LolalyticsFullTierList tierList, String lane) {
+        List<Opponent> opponents = new ArrayList<>();
+        tierList.rows().forEach((champion, row) -> {
+            if (lane.equals(row.lane()) && row.pickRate() >= DraftAnalyzer.COMMON_MIN_PICK_RATE
+                    && row.laneShare() >= DraftAnalyzer.COMMON_MIN_LANE_SHARE) {
+                opponents.add(new Opponent(champion, row.pickRate(),
+                        row.pickRate() / Math.max(MIN_UNBANNED_SHARE, 1 - row.banRate())));
+            }
+        });
+        return opponents;
+    }
+
+    /**
+     * Favoriten mit der Rolle als fester Rolle zählen bei genug Spielen immer, die übrigen nur, wenn sie die Rolle
+     * wirklich spielen.
+     */
+    public static Eligibility eligibility(LolalyticsFullTierList tierList, int champion, String lane, boolean fixed) {
+        LolalyticsFullTierList.Row row = tierList.rows().get(champion);
+        boolean played = tierList.slugs().get(champion) != null && row != null && lane.equals(row.lane())
+                && row.games() >= MIN_GAMES_ON_ROLE;
+        if (!played) {
+            return fixed ? Eligibility.TOO_FEW_GAMES : Eligibility.SKIPPED;
+        }
+        return fixed || row.laneShare() >= DraftAnalyzer.COMMON_MIN_LANE_SHARE ? Eligibility.PLAYED : Eligibility.SKIPPED;
     }
 
     /** @param minGames Mindestspiele je Matchup für die Blind-Pick-Sicherheit (wie im Champions-Report) */
@@ -69,9 +111,10 @@ public final class PoolAnalysis {
      * @param coverage   Anteil der Gegner (nach Pickrate), gegen die der Pool mindestens ausgeglichen steht
      * @param score      nach Pickrate gewichtetes Mittel der besten Antworten (Prozentpunkte/100)
      * @param percentile Anteil zufälliger Pools gleicher Größe mit schlechterer Wertung (Modell, siehe {@link #percentile})
+     * @param lane       ausgewertete Lane, nicht Teil der Antwort
      * @param blindPick  Pool-Champion mit der höchsten Winrate gegen seine stärksten Konter; {@code null} ohne Werte
      */
-    public record Result(String lane, int topX, List<OpponentResult> opponents, List<MemberResult> members, double coverage,
+    public record Result(@JsonIgnore String lane, int topX, List<OpponentResult> opponents, List<MemberResult> members, double coverage,
                          double score, Double percentile, List<OpponentResult> gaps, List<Ban> bans, List<Similar> similar,
                          Integer blindPick) {
     }
@@ -100,9 +143,10 @@ public final class PoolAnalysis {
             }
             effects.put(m.champion(), row);
         }
-        List<OpponentResult> results = opponentResults(sorted, effects, topX);
-        double score = score(results);
-        double coverage = coverage(results);
+        List<Row> rows = rows(sorted, effects, topX);
+        List<OpponentResult> results = rows.stream().map(Row::result).toList();
+        double score = score(rows);
+        double coverage = coverage(rows);
 
         List<MemberResult> members = new ArrayList<>();
         for (Member m : pool) {
@@ -110,7 +154,7 @@ public final class PoolAnalysis {
             if (pool.size() > 1) {
                 Map<Integer, List<Double>> rest = new LinkedHashMap<>(effects);
                 rest.remove(m.champion());
-                without = score(opponentResults(sorted, rest, topX));
+                without = score(rows(sorted, rest, topX));
             }
             int bestAgainst = (int) results.stream().filter(r -> r.bestBy() != null && r.bestBy() == m.champion()).count();
             members.add(new MemberResult(m.champion(), m.winRate(), m.games(), effects.get(m.champion()), score - without,
@@ -123,12 +167,25 @@ public final class PoolAnalysis {
         Integer blindPick = members.stream().filter(m -> m.blind() != null)
                 .max(Comparator.comparingDouble(m -> m.blind().counterWinRate()))
                 .map(MemberResult::champion).orElse(null);
-        return new Result(lane, topX, results, members, coverage, score, percentile(effects, sorted, topX, score),
-                gaps, bans(sorted, results), similar(effects), blindPick);
+        return new Result(lane, topX, results, members, coverage, score, percentile(rows, effects, topX, score),
+                gaps, bans(rows), similar(effects), blindPick);
     }
 
-    private static List<OpponentResult> opponentResults(List<Opponent> opponents, Map<Integer, List<Double>> effects, int topX) {
-        List<OpponentResult> results = new ArrayList<>();
+    /**
+     * Ein Gegner mit dem Ergebnis des Pools gegen ihn.
+     *
+     * @param answers so viele Pool-Champions haben Daten gegen ihn
+     */
+    private record Row(Opponent opponent, OpponentResult result, int answers) {
+
+        /** Gegner ohne Antwort zählen in keiner Kennzahl. */
+        boolean answered() {
+            return answers > 0;
+        }
+    }
+
+    private static List<Row> rows(List<Opponent> opponents, Map<Integer, List<Double>> effects, int topX) {
+        List<Row> rows = new ArrayList<>();
         for (int i = 0; i < opponents.size(); i++) {
             int index = i;
             List<Map.Entry<Integer, Double>> answers = new ArrayList<>();
@@ -140,57 +197,55 @@ public final class PoolAnalysis {
             answers.sort(Map.Entry.<Integer, Double>comparingByValue().reversed());
             Opponent o = opponents.get(i);
             if (answers.isEmpty()) {
-                results.add(new OpponentResult(o.champion(), o.pickRate(), null, null, false));
+                rows.add(new Row(o, new OpponentResult(o.champion(), o.pickRate(), null, null, false), 0));
                 continue;
             }
             double best = answers.stream().limit(topX).mapToDouble(Map.Entry::getValue).average().orElse(0);
-            results.add(new OpponentResult(o.champion(), o.pickRate(), best, answers.get(0).getKey(), best >= 0));
+            rows.add(new Row(o, new OpponentResult(o.champion(), o.pickRate(), best, answers.get(0).getKey(), best >= 0),
+                    answers.size()));
         }
-        return results;
+        return rows;
     }
 
-    private static double score(List<OpponentResult> results) {
+    private static double score(List<Row> rows) {
         double weight = 0;
         double total = 0;
-        for (OpponentResult r : results) {
-            if (r.best() != null) {
-                weight += r.pickRate();
-                total += r.pickRate() * r.best();
+        for (Row row : rows) {
+            if (row.answered()) {
+                weight += row.opponent().pickRate();
+                total += row.opponent().pickRate() * row.result().best();
             }
         }
         return weight > 0 ? total / weight : 0;
     }
 
-    private static double coverage(List<OpponentResult> results) {
-        double weight = results.stream().filter(r -> r.best() != null).mapToDouble(OpponentResult::pickRate).sum();
-        double covered = results.stream().filter(OpponentResult::covered).mapToDouble(OpponentResult::pickRate).sum();
+    private static double coverage(List<Row> rows) {
+        double weight = rows.stream().filter(Row::answered).mapToDouble(r -> r.opponent().pickRate()).sum();
+        double covered = rows.stream().filter(r -> r.result().covered()).mapToDouble(r -> r.opponent().pickRate()).sum();
         return weight > 0 ? covered / weight : 0;
     }
 
-    private static List<Ban> bans(List<Opponent> opponents, List<OpponentResult> results) {
+    private static List<Ban> bans(List<Row> rows) {
+        List<Row> answered = rows.stream().filter(Row::answered).toList();
         double total = 0;
-        for (int i = 0; i < opponents.size(); i++) {
-            if (results.get(i).best() != null) {
-                total += opponents.get(i).presence();
-            }
+        for (Row row : answered) {
+            total += row.opponent().presence();
         }
         if (total <= 0) {
             return List.of();
         }
         double mean = 0;
-        for (int i = 0; i < opponents.size(); i++) {
-            if (results.get(i).best() != null) {
-                mean += opponents.get(i).presence() / total * results.get(i).best();
-            }
+        for (Row row : answered) {
+            mean += row.opponent().presence() / total * row.result().best();
         }
         List<Ban> bans = new ArrayList<>();
-        for (int i = 0; i < opponents.size(); i++) {
-            OpponentResult r = results.get(i);
-            double share = opponents.get(i).presence() / total;
-            if (r.best() == null || share >= 1 || r.best() >= mean) {
+        for (Row row : answered) {
+            double best = row.result().best();
+            double share = row.opponent().presence() / total;
+            if (share >= 1 || best >= mean) {
                 continue;
             }
-            bans.add(new Ban(r.champion(), share / (1 - share) * (mean - r.best()), r.best(), share));
+            bans.add(new Ban(row.opponent().champion(), share / (1 - share) * (mean - best), best, share));
         }
         bans.sort(Comparator.comparingDouble(Ban::score).reversed().thenComparingInt(Ban::champion));
         return bans.subList(0, Math.min(MAX_BANS, bans.size()));
@@ -242,9 +297,9 @@ public final class PoolAnalysis {
      * ergänzen, liegt dann hoch; ein Pool aus ähnlichen Champions nahe der Mitte. Fester Startwert, damit gleiche Eingaben
      * gleiche Zahlen ergeben.
      */
-    static Double percentile(Map<Integer, List<Double>> effects, List<Opponent> opponents, int topX, double score) {
+    private static Double percentile(List<Row> rows, Map<Integer, List<Double>> effects, int topX, double score) {
         List<Double> all = effects.values().stream().flatMap(List::stream).filter(Objects::nonNull).toList();
-        if (all.size() < MIN_COMMON_OPPONENTS || opponents.isEmpty()) {
+        if (all.size() < MIN_COMMON_OPPONENTS || rows.isEmpty()) {
             return null;
         }
         double mean = all.stream().mapToDouble(Double::doubleValue).average().orElse(0);
@@ -255,16 +310,10 @@ public final class PoolAnalysis {
         // Je Gegner so viele zufällige Antworten, wie der echte Pool Daten gegen ihn hat, und Gegner ohne Antwort wie in
         // score auslassen. Sonst hätten die Zufalls-Pools mehr Antworten als der echte Pool, und ein Champion ohne Daten
         // senkte das Perzentil. Bei vollständigen Daten zieht der Zufallsgenerator in derselben Reihenfolge wie zuvor.
-        int[] answers = new int[opponents.size()];
         double weight = 0;
-        for (int i = 0; i < opponents.size(); i++) {
-            for (List<Double> row : effects.values()) {
-                if (row.get(i) != null) {
-                    answers[i]++;
-                }
-            }
-            if (answers[i] > 0) {
-                weight += opponents.get(i).pickRate();
+        for (Row row : rows) {
+            if (row.answered()) {
+                weight += row.opponent().pickRate();
             }
         }
         if (weight <= 0) {
@@ -275,8 +324,8 @@ public final class PoolAnalysis {
         double[] draws = new double[effects.size()];
         for (int pool = 0; pool < RANDOM_POOLS; pool++) {
             double total = 0;
-            for (int i = 0; i < opponents.size(); i++) {
-                int size = answers[i];
+            for (Row row : rows) {
+                int size = row.answers();
                 if (size == 0) {
                     continue;
                 }
@@ -289,7 +338,7 @@ public final class PoolAnalysis {
                 for (int k = 0; k < count; k++) {
                     best += draws[size - 1 - k];
                 }
-                total += opponents.get(i).pickRate() * best / count;
+                total += row.opponent().pickRate() * best / count;
             }
             if (total / weight < score) {
                 worse++;

@@ -1,5 +1,6 @@
 package com.leaguetool.data.lolalytics;
 
+import com.leaguetool.util.IoFunction;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -15,7 +16,7 @@ class ParsedMemoTest {
     void sameTextIsParsedOnce() throws IOException {
         ParsedMemo memo = new ParsedMemo(4);
         AtomicInteger calls = new AtomicInteger();
-        ParsedMemo.Parser<Object> parser = json -> {
+        IoFunction<String, Object> parser = json -> {
             calls.incrementAndGet();
             return new Object();
         };

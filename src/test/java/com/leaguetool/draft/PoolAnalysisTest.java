@@ -1,5 +1,6 @@
 package com.leaguetool.draft;
 
+import com.leaguetool.data.lolalytics.LolalyticsFullTierList;
 import com.leaguetool.data.lolalytics.LolalyticsPairs;
 import org.junit.jupiter.api.Test;
 
@@ -7,6 +8,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.IntToDoubleFunction;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -33,12 +36,55 @@ class PoolAnalysisTest {
         return new PoolAnalysis.Member(champion, 0.5, GAMES * 10, 100, new LolalyticsPairs(Map.of("top", rows)));
     }
 
-    private static Map<Integer, Double> deltas(int count, java.util.function.IntToDoubleFunction delta) {
+    private static Map<Integer, Double> deltas(int count, IntToDoubleFunction delta) {
         Map<Integer, Double> map = new HashMap<>();
         for (int c = 100; c < 100 + count; c++) {
             map.put(c, delta.applyAsDouble(c));
         }
         return map;
+    }
+
+    private static LolalyticsFullTierList tierList(Map<Integer, LolalyticsFullTierList.Row> rows) {
+        Map<Integer, String> slugs = new HashMap<>();
+        rows.keySet().forEach(champion -> slugs.put(champion, "c" + champion));
+        return new LolalyticsFullTierList("16.22", 1000, 0.5, rows, slugs);
+    }
+
+    private static LolalyticsFullTierList.Row row(String lane, double laneShare, double pickRate, double banRate, int games) {
+        return new LolalyticsFullTierList.Row(1, "S", lane, laneShare, 0.5, pickRate, banRate, 0, games);
+    }
+
+    @Test
+    void opponentsAreCommonOnTheLaneAndWeightedWithoutBans() {
+        List<PoolAnalysis.Opponent> found = PoolAnalysis.opponents(tierList(Map.of(
+                1, row("top", 0.10, 0.0075, 0.5, 100),
+                2, row("top", 0.0999, 0.05, 0, 100),
+                3, row("top", 0.5, 0.0074, 0, 100),
+                4, row("middle", 0.5, 0.05, 0, 100),
+                5, row("top", 0.5, 0.01, 0.99, 100))), "top");
+
+        Map<Integer, Double> presence = new HashMap<>();
+        found.forEach(o -> presence.put(o.champion(), o.presence()));
+        assertEquals(Set.of(1, 5), presence.keySet());
+        assertEquals(0.015, presence.get(1), 1e-12);
+        assertEquals(0.01 / 0.05, presence.get(5), 1e-12, "Banrate zählt höchstens bis 95 %");
+    }
+
+    @Test
+    void eligibilityNeedsGamesAndWithoutFixedRoleAlsoTheLaneShare() {
+        LolalyticsFullTierList list = tierList(Map.of(
+                1, row("top", 0.10, 0.01, 0, 50),
+                2, row("top", 0.0999, 0.01, 0, 50),
+                3, row("top", 0.5, 0.01, 0, 49),
+                4, row("middle", 0.5, 0.01, 0, 500)));
+
+        assertEquals(PoolAnalysis.Eligibility.PLAYED, PoolAnalysis.eligibility(list, 1, "top", false));
+        assertEquals(PoolAnalysis.Eligibility.SKIPPED, PoolAnalysis.eligibility(list, 2, "top", false));
+        assertEquals(PoolAnalysis.Eligibility.PLAYED, PoolAnalysis.eligibility(list, 2, "top", true));
+        for (int champion : new int[] {3, 4, 9}) {
+            assertEquals(PoolAnalysis.Eligibility.SKIPPED, PoolAnalysis.eligibility(list, champion, "top", false));
+            assertEquals(PoolAnalysis.Eligibility.TOO_FEW_GAMES, PoolAnalysis.eligibility(list, champion, "top", true));
+        }
     }
 
     @Test

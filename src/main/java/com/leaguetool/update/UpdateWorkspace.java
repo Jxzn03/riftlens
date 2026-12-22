@@ -1,8 +1,11 @@
 package com.leaguetool.update;
 
+import com.leaguetool.util.AtomicFiles;
+import com.leaguetool.util.FileTrees;
+
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.channels.FileChannel;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
@@ -93,9 +96,10 @@ final class UpdateWorkspace {
         Properties props = new Properties();
         props.setProperty("to", target.toString());
         props.setProperty("at", Instant.now().toString());
-        try (OutputStream out = Files.newOutputStream(pending())) {
-            props.store(out, "RiftLens-Update");
-        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        props.store(out, "RiftLens-Update");
+        // Atomar: Eine halbe Datei meldete beim nächsten Start ein Update, das nie lief.
+        AtomicFiles.write(pending(), out.toByteArray());
     }
 
     /** Entfernt {@code pending.properties} nach einem Abbruch; ein Fehler dabei verdeckt nicht dessen Ursache. */
@@ -126,7 +130,7 @@ final class UpdateWorkspace {
             if (Files.isRegularFile(pending())) {
                 outcome = takePending(currentVersion);
             }
-            UpdatePackage.deleteTree(staging());
+            FileTrees.delete(staging());
             try (DirectoryStream<Path> files = Files.newDirectoryStream(dir, "*.{zip,part}")) {
                 for (Path f : files) {
                     Files.deleteIfExists(f);

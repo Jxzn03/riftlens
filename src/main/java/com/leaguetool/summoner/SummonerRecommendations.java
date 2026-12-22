@@ -2,7 +2,9 @@ package com.leaguetool.summoner;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonValue;
+import com.leaguetool.data.GameData;
 import com.leaguetool.data.lolalytics.LolalyticsFullTierList;
+import com.leaguetool.model.Champion;
 import com.leaguetool.model.Role;
 import com.leaguetool.stats.lolalytics.LolalyticsRoleStrength;
 
@@ -129,12 +131,30 @@ public final class SummonerRecommendations {
     }
 
     /**
+     * Wie {@link #compute(List, List, Map, Map, Map)}, mit Meisterschaftsstufen und Champion-Klassen aus dem, was das
+     * Profil geliefert hat.
+     *
+     * @param masteries Meisterschaft des angezeigten Kontos
+     * @param data      Data Dragon für die Klassen der Champions
+     */
+    public static Result compute(List<MatchRow> rows, List<MatchRow> otherRows, List<Mastery> masteries, GameData data,
+                                 Map<Role, LolalyticsFullTierList> lists) {
+        Map<Integer, List<String>> tags = new HashMap<>();
+        for (Champion c : data.champions()) {
+            tags.put(c.key(), c.tags());
+        }
+        Map<Integer, Integer> mastery = new HashMap<>();
+        masteries.forEach(m -> mastery.put(m.championKey(), m.level()));
+        return compute(rows, otherRows, mastery, tags, lists);
+    }
+
+    /**
      * @param rows      Match-Zeilen der Abfrage ({@link MatchRow})
      * @param mastery   Champion-Key → Meisterschaftsstufe
      * @param tags      Champion-Key → Data-Dragon-Klassen (z. B. {@code Assassin})
      * @param lists     gecachte Tierlisten je Rolle; fehlende Rollen fehlen in der Map
      */
-    public static Result compute(List<MatchRow> rows, Map<Integer, Integer> mastery,
+    static Result compute(List<MatchRow> rows, Map<Integer, Integer> mastery,
                                        Map<Integer, List<String>> tags, Map<Role, LolalyticsFullTierList> lists) {
         return compute(rows, List.of(), mastery, tags, lists);
     }
@@ -145,7 +165,7 @@ public final class SummonerRecommendations {
      * {@value #OTHER_ACCOUNT_WEIGHT}, das angezeigte Konto also doppelt; ob ein Champion schon gespielt ist, entscheiden
      * alle Spiele voll.
      */
-    public static Result compute(List<MatchRow> rows, List<MatchRow> otherRows,
+    static Result compute(List<MatchRow> rows, List<MatchRow> otherRows,
                                        Map<Integer, Integer> mastery, Map<Integer, List<String>> tags,
                                        Map<Role, LolalyticsFullTierList> lists) {
         Map<Role, Double> positions = new EnumMap<>(Role.class);

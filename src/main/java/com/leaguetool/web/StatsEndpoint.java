@@ -1,10 +1,12 @@
 package com.leaguetool.web;
 
 import com.leaguetool.data.GameData;
+import com.leaguetool.data.lolalytics.CachedTierLists;
 import com.leaguetool.data.lolalytics.LolalyticsBuild;
 import com.leaguetool.data.lolalytics.LolalyticsClient;
 import com.leaguetool.data.lolalytics.LolalyticsClient.Read;
 import com.leaguetool.data.lolalytics.LolalyticsFullTierList;
+import com.leaguetool.data.lolalytics.LolalyticsLane;
 import com.leaguetool.data.lolalytics.LolalyticsPairs;
 import com.leaguetool.data.lolalytics.LolalyticsPeriod;
 import com.leaguetool.data.lolalytics.LolalyticsSegment;
@@ -21,13 +23,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** {@code GET stats/…} aus Lolalytics; dazu die gemeinsame Auswahl von Rang-Bereich, Server und Zeitraum. */
+/** {@code GET stats/…} aus Lolalytics. */
 final class StatsEndpoint {
-
-    /** Wählbare Rang-Bereiche der Lolalytics-Statistik; alles andere ergibt den Standard. */
-    private static final List<String> LOLALYTICS_STAT_TIERS = List.of("all", "iron", "bronze", "silver", "gold", "gold_plus",
-            "platinum", "platinum_plus", "emerald", "emerald_plus", "diamond", "diamond_plus", "d2_plus", "master_plus",
-            "grandmaster", "challenger");
 
     private final WebContext ctx;
 
@@ -35,6 +32,10 @@ final class StatsEndpoint {
         this.ctx = ctx;
     }
 
+    /** Lane der Tierliste zu einem Rollenfilter. */
+    private static LolalyticsLane listLane(Role role) {
+        return role == null ? LolalyticsLane.ALL : LolalyticsLane.of(role);
+    }
 
     private static Role role(Map<String, String> params) {
         String role = params.get("role");
@@ -47,9 +48,9 @@ final class StatsEndpoint {
         }
         LolalyticsClient client = client();
         Role role = role(params);
-        LolalyticsPeriod period = period(params.get("period"));
-        LolalyticsSegment segment = segment(params.get("laTier"), params.get("laRegion"));
-        String listLane = role == null ? "all" : LolalyticsClient.lane(role);
+        LolalyticsPeriod period = Input.lolalyticsPeriod(params.get("period"));
+        LolalyticsSegment segment = Input.lolalyticsSegment(params.get("laTier"), params.get("laRegion"));
+        LolalyticsLane listLane = listLane(role);
         if (path.size() == 3 && "report".equals(path.get(1)) && "1".equals(params.get("cachedOnly"))) {
             return cachedReport(client, path.get(2), segment, listLane, role, period);
         }
@@ -101,7 +102,7 @@ final class StatsEndpoint {
      * Statistik so ohne ihre Wartezeit (`REPORT_DELAY`). Liefert genau dann einen Report, wenn die normale Anfrage ohne
      * Abruf auskäme, sonst {@code {"cached": false}}; an den Abrufen bei Lolalytics ändert sich nichts.
      */
-    private Object cachedReport(LolalyticsClient client, String key, LolalyticsSegment segment, String listLane, Role role,
+    private Object cachedReport(LolalyticsClient client, String key, LolalyticsSegment segment, LolalyticsLane listLane, Role role,
                                 LolalyticsPeriod period) throws IOException {
         LolalyticsFullTierList list = client.fullTierList(segment, listLane, period, Read.CACHED_FRESH);
         Object report = list == null ? null : lolalyticsReport(client, list, key, segment, role, period, Read.CACHED_FRESH);
@@ -115,16 +116,10 @@ final class StatsEndpoint {
     private static String cachedLane(LolalyticsClient client, String key, LolalyticsSegment segment, LolalyticsPeriod period)
             throws IOException {
         int championKey = Input.intValue(key, 400, "Ungültiger Champion-Key: " + key);
-        for (LolalyticsPeriod p : List.of(period, period == LolalyticsPeriod.LAST_30_DAYS
-                ? LolalyticsPeriod.CURRENT_PATCH : LolalyticsPeriod.LAST_30_DAYS)) {
-            LolalyticsFullTierList list = client.fullTierList(segment, "all", p, Read.CACHED_ANY);
-            LolalyticsFullTierList.Row row = list == null ? null : list.rows().get(championKey);
-            String label = row == null ? null : StatsDto.laneLabel(row.lane());
-            if (label != null) {
-                return label;
-            }
-        }
-        return null;
+        return CachedTierLists.first(client, segment, LolalyticsLane.ALL, period, list -> {
+            LolalyticsFullTierList.Row row = list.rows().get(championKey);
+            return row == null ? null : LolalyticsLane.label(row.lane());
+        }).orElse(null);
     }
 
     /** @param read Lesemodus der Seite; {@code null}, wenn ein {@code CACHED_…}-Modus keine findet */
@@ -138,12 +133,7 @@ final class StatsEndpoint {
         if (build == null) {
             return null;
         }
-        Map<String, Object> report = StatsDto.lolalyticsReport(build, data, page.opponentLane());
-        if (outdated) {
-            // Die Oberfläche fragt danach mit cachedOnly=1 nach, bis die Erneuerung im Hintergrund fertig ist.
-            report.put("outdated", true);
-        }
-        return report;
+        return StatsDto.lolalyticsReport(build, data, page.opponentLane(), outdated);
     }
 
     /**
@@ -154,13 +144,13 @@ final class StatsEndpoint {
     private Object pairings(LolalyticsClient client, String key, LolalyticsSegment segment, Role role) throws IOException {
         int championKey = Input.intValue(key, 400, "Ungültiger Champion-Key: " + key);
         LolalyticsPeriod period = LolalyticsPeriod.LAST_30_DAYS;
-        LolalyticsFullTierList list = client.fullTierList(segment, role == null ? "all" : LolalyticsClient.lane(role), period, readFor(period));
+        LolalyticsFullTierList list = client.fullTierList(segment, listLane(role), period, readFor(period));
         ChampionPages.Page page = page(list, championKey, role);
-        if (page.lane() == null) {
+        if (page.lane() == LolalyticsLane.MAIN) {
             throw new ApiException(404, "Keine Lane für diesen Champion bei Lolalytics, bitte eine Rolle wählen.");
         }
         LolalyticsPairs teammates = client.teammates(page.slug(), segment, page.lane(), readFor(period));
-        return StatsDto.pairings(teammates, page.lane(), page.games());
+        return StatsDto.pairings(teammates, page.lane().param(), page.games());
     }
 
     /**
@@ -174,7 +164,7 @@ final class StatsEndpoint {
             throw new ApiException(400, "Ungültige Rolle");
         }
         LolalyticsPeriod period = LolalyticsPeriod.LAST_30_DAYS;
-        String lane = LolalyticsClient.lane(role);
+        LolalyticsLane lane = LolalyticsLane.of(role);
         GameData data = ctx.awaitData();
         LolalyticsFullTierList list = client.fullTierList(segment, lane, period, readFor(period));
         ChampionPages pages = new ChampionPages(list);
@@ -188,16 +178,6 @@ final class StatsEndpoint {
     /** Der Lolalytics-Client oder 412, wenn Lolalytics abgeschaltet ist. */
     LolalyticsClient client() {
         return ctx.lolalytics().orElseThrow(() -> new ApiException(412, "Lolalytics ist in den Optionen deaktiviert."));
-    }
-
-    static LolalyticsPeriod period(String value) {
-        return "patch".equals(value) ? LolalyticsPeriod.CURRENT_PATCH : LolalyticsPeriod.LAST_30_DAYS;
-    }
-
-    /** Unbekannte Werte ergeben den Standard-Rang-Bereich bzw. alle Server. */
-    static LolalyticsSegment segment(String tier, String region) {
-        return new LolalyticsSegment(tier != null && LOLALYTICS_STAT_TIERS.contains(tier) ? tier : LolalyticsClient.DEFAULT_TIER,
-                region);
     }
 
     private static ChampionPages.Page page(LolalyticsFullTierList list, int championKey, Role role) {

@@ -169,11 +169,30 @@ const cacheListeners = new Set(); // siehe useCached
 let cacheGeneration = 0;
 // Lolalytics-Antworten (Nutzervorgabe) und die Einstellungen werden bei neuen Spieldaten nicht von selbst neu angefragt.
 const NO_REFRESH = /^\/api\/(stats\/|settings)/;
+const MATCH_URL = '/api/summoner/match/'; // enthält Wertungen, die von nachgeladenen Timelines abhängen
 const NO_URL = Symbol('keine URL'); // Startwert für „letzte URL“ in useFetch
 
 export function clearResponseCache() {
   responseCache.clear();
   cacheGeneration += 1;
+}
+
+/**
+ * Verwirft gemerkte Antworten, deren URL so beginnt. Laufende Anfragen dazu werden nicht mehr gemerkt, neue Nutzer fragen
+ * selbst an.
+ */
+function forgetResponses(prefix) {
+  [...responseCache.keys()].filter((url) => url.startsWith(prefix)).forEach((url) => responseCache.delete(url));
+  [...inflight].filter(([url]) => url.startsWith(prefix)).forEach(([url, entry]) => {
+    entry.outdated = true;
+    inflight.delete(url);
+  });
+}
+
+/** Das Backend hat Timelines nachgeladen: Wertungen und Zeitpunkte neu holen, auch die eines aufgeklappten Matches. */
+export function momentsLoaded() {
+  forgetResponses(MATCH_URL);
+  store.set({ momentsVersion: store.get().momentsVersion + 1 });
 }
 
 /** Legt eine Antwort ab; ist der Speicher voll, fällt die am längsten nicht gebrauchte heraus (LRU). */
@@ -213,11 +232,11 @@ function sharedGet(url) {
         inflight.delete(url);
       }
     };
-    entry = { controller, generation, users: 0 };
+    entry = { controller, generation, users: 0, outdated: false };
     entry.promise = api.get(url, controller.signal).then((data) => {
       done();
       // Eine Antwort von vor dem Leeren (alte Spieldaten) nicht mehr ablegen; Lolalytics-Antworten wie bisher schon.
-      if (generation === cacheGeneration || NO_REFRESH.test(url)) {
+      if (!entry.outdated && (generation === cacheGeneration || NO_REFRESH.test(url))) {
         remember(url, data);
       }
       return data;
@@ -303,6 +322,7 @@ export function useCached(url) {
  */
 export function useFetch(url, { keep = false } = {}) {
   const version = useStore((s) => (url && !NO_REFRESH.test(url) ? s.data?.version ?? 0 : 0));
+  const moments = useStore((s) => (url?.startsWith(MATCH_URL) ? s.momentsVersion : 0));
   const [state, setState] = useState(() => settledState(url) || { url, data: null, error: null, loading: true });
   const lastUrl = useRef(NO_URL);
   // Neue URL: Der Stand gilt schon in diesem Rendern (Treffer aus dem Speicher sofort, sonst „lädt“), nicht erst nach
@@ -314,7 +334,7 @@ export function useFetch(url, { keep = false } = {}) {
     cached(url); // angezeigte Antworten gelten als gebraucht und fallen zuletzt aus dem Speicher
   }
   useEffect(() => {
-    // Gleiche URL wie beim letzten Lauf: Nur die Spieldaten sind neu, die alte Antwort bleibt bis zur neuen stehen.
+    // Gleiche URL wie beim letzten Lauf: Nur Spieldaten oder Timelines sind neu, die alte Antwort bleibt bis zur neuen stehen.
     const refresh = lastUrl.current === url;
     lastUrl.current = url;
     const settled = settledState(url);
@@ -340,7 +360,7 @@ export function useFetch(url, { keep = false } = {}) {
       cancelled = true;
       release();
     };
-  }, [url, version]);
+  }, [url, version, moments]);
   return current;
 }
 

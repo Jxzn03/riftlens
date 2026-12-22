@@ -9,7 +9,6 @@ import java.net.ConnectException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -21,7 +20,7 @@ import java.util.concurrent.CountDownLatch;
  */
 public final class FakeHttpFetcher implements HttpFetcher {
 
-    private final Map<String, HttpResult> responses = new LinkedHashMap<>();
+    private final Map<String, HttpResult> responses = new ConcurrentHashMap<>();
     private final List<String> requests = Collections.synchronizedList(new ArrayList<>());
     private volatile boolean offline;
     private final Map<String, CountDownLatch> holds = new ConcurrentHashMap<>();
@@ -34,6 +33,15 @@ public final class FakeHttpFetcher implements HttpFetcher {
     public FakeHttpFetcher respond(String url, HttpResult result) {
         responses.put(url, result);
         return this;
+    }
+
+    /** Hinterlegt die Data-Dragon-Fixtures (Listen und Details von Ahri) unter der Adresse von {@code patch}. */
+    public FakeHttpFetcher respondDataDragon(String base, String patch) {
+        String data = base + "/cdn/" + patch + "/data/en_US/";
+        for (String file : List.of("champion.json", "item.json", "runesReforged.json", "summoner.json")) {
+            respond(data + file, Fixtures.read("ddragon/" + file));
+        }
+        return respond(data + "champion/Ahri.json", Fixtures.read("ddragon/champion-Ahri.json"));
     }
 
     /** Hält Abrufe dieser URL an, bis der zurückgegebene Latch heruntergezählt ist (prüft, wer auf einen Abruf wartet). */

@@ -55,11 +55,17 @@ public final class UpdateService implements AutoCloseable {
     private final UpdateWorkspace workspace;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("lt-update").factory());
 
+    /**
+     * @param at      wann gesucht wurde
+     * @param blocker warum sich das Release nicht automatisch installieren lässt, sonst leer
+     */
+    private record Check(GitHubRelease latest, Instant at, Optional<String> blocker) {
+    }
+
     private volatile Runnable restart = () -> { };
     private Phase phase = Phase.IDLE;
-    private GitHubRelease latest;
-    private String installHint;
-    private Instant checkedAt;
+    /** Ergebnis der letzten Suche; {@code null}, solange keine gelungen ist. */
+    private Check lastCheck;
     private Failure failure;
     private double progress;
     private final UpdateWorkspace.Outcome lastResult;
@@ -144,12 +150,14 @@ public final class UpdateService implements AutoCloseable {
         if (settings.offline()) {
             throw new IllegalStateException("Offline-Modus aktiv, kein Download möglich");
         }
-        installHint = hint(latest);
-        if (installHint != null) {
+        // Beim Klick erneut prüfen: Ordner und Rechte können sich seit der Suche geändert haben.
+        GitHubRelease release = lastCheck.latest();
+        Optional<String> blocker = Optional.ofNullable(hint(release));
+        lastCheck = new Check(release, lastCheck.at(), blocker);
+        if (blocker.isPresent()) {
             publishLocked();
-            throw new IllegalStateException(installHint);
+            throw new IllegalStateException(blocker.get());
         }
-        GitHubRelease release = latest;
         progress = 0;
         begin(Phase.DOWNLOADING);
         worker.execute(() -> runInstall(release));
@@ -174,9 +182,7 @@ public final class UpdateService implements AutoCloseable {
             GitHubRelease release = GitHubClient.latest(http, settings.updatePrereleaseEnabled());
             String hint = isNewer(release) ? hint(release) : null;
             synchronized (this) {
-                latest = release;
-                installHint = hint;
-                checkedAt = Instant.now();
+                lastCheck = new Check(release, Instant.now(), Optional.ofNullable(hint));
                 phase = Phase.IDLE;
                 publishLocked();
             }
@@ -186,7 +192,7 @@ public final class UpdateService implements AutoCloseable {
     }
 
     private boolean available() {
-        return latest != null && isNewer(latest);
+        return lastCheck != null && isNewer(lastCheck.latest());
     }
 
     private boolean isNewer(GitHubRelease release) {
@@ -333,9 +339,10 @@ public final class UpdateService implements AutoCloseable {
         m.put("current", currentText);
         m.put("phase", phase.name().toLowerCase(Locale.ROOT));
         m.put("autoCheck", settings.updateCheckEnabled());
-        m.put("checkedAt", checkedAt == null ? null : checkedAt.toString());
+        m.put("checkedAt", lastCheck == null ? null : lastCheck.at().toString());
         Map<String, Object> release = null;
-        if (latest != null) {
+        if (lastCheck != null) {
+            GitHubRelease latest = lastCheck.latest();
             release = new LinkedHashMap<>();
             release.put("version", latest.version().toString());
             release.put("name", latest.name());
@@ -346,8 +353,9 @@ public final class UpdateService implements AutoCloseable {
         m.put("latest", release);
         boolean available = available();
         m.put("available", available);
+        String installHint = available ? lastCheck.blocker().orElse(null) : null;
         m.put("canInstall", available && installHint == null);
-        m.put("installHint", available ? installHint : null);
+        m.put("installHint", installHint);
         m.put("progress", progress);
         m.put("error", failure == null ? null : failure.text());
         m.put("errorKind", failure == null ? null : failure.action().name().toLowerCase(Locale.ROOT));

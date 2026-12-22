@@ -2,9 +2,15 @@ package com.leaguetool.web;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.leaguetool.data.GameData;
+import com.leaguetool.data.lolalytics.LolalyticsClient;
+import com.leaguetool.data.lolalytics.LolalyticsPeriod;
+import com.leaguetool.data.lolalytics.LolalyticsSegment;
+import com.leaguetool.model.Champion;
 import com.leaguetool.util.Json;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 
 /** Kleine Helfer zum Einlesen von Anfrage-Werten; Fehler werden zu {@link ApiException} mit festem Status. */
@@ -13,7 +19,28 @@ final class Input {
     /** Form der IDs von Archiv-Einträgen und Fearless-Serien (UUID). */
     static final String ID_PATTERN = "[0-9a-f-]{36}";
 
+    /** Wählbare Rang-Bereiche der Lolalytics-Statistik; alles andere ergibt den Standard. */
+    private static final List<String> LOLALYTICS_STAT_TIERS = List.of("all", "iron", "bronze", "silver", "gold", "gold_plus",
+            "platinum", "platinum_plus", "emerald", "emerald_plus", "diamond", "diamond_plus", "d2_plus", "master_plus",
+            "grandmaster", "challenger");
+
     private Input() {
+    }
+
+    static LolalyticsPeriod lolalyticsPeriod(String value) {
+        return "patch".equals(value) ? LolalyticsPeriod.CURRENT_PATCH : LolalyticsPeriod.LAST_30_DAYS;
+    }
+
+    /** Unbekannte Werte ergeben den Standard-Rang-Bereich bzw. alle Server. */
+    static LolalyticsSegment lolalyticsSegment(String tier, String region) {
+        return new LolalyticsSegment(tier != null && LOLALYTICS_STAT_TIERS.contains(tier) ? tier : LolalyticsClient.DEFAULT_TIER,
+                region);
+    }
+
+    /** Champion zum Zahlenschlüssel aus der Anfrage; kein Champion → 400. */
+    static Champion champion(String key, GameData data) {
+        return data.championByKey(intValue(key, 400, "Unbekannter Champion"))
+                .orElseThrow(() -> new ApiException(400, "Unbekannter Champion"));
     }
 
     /** Enum-Wert zum Namen; unbekannter Name → 400 mit {@code message}. */

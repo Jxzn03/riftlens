@@ -1,21 +1,20 @@
 package com.leaguetool.stats.lolalytics;
 
 import com.leaguetool.data.lolalytics.LolalyticsBuild;
-import com.leaguetool.data.lolalytics.LolalyticsPairs;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.leaguetool.data.lolalytics.LolalyticsBuild.ShardRow;
+import com.leaguetool.data.lolalytics.LolalyticsPairs;
 import com.leaguetool.model.Rune;
+import org.junit.jupiter.api.Test;
 
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class LolalyticsRunePagesTest {
 
@@ -185,7 +184,7 @@ class LolalyticsRunePagesTest {
         double base = LolalyticsRunePages.of(build(page), page).winRate();
         double shardShift = LolalyticsRunePages.of(build(betterShard, page), page).winRate() - base;
         LolalyticsBuild runeBuild = build(page);
-        Map<Integer, LolalyticsBuild.Entry> sub = new java.util.HashMap<>(runeBuild.runes().secondary());
+        Map<Integer, LolalyticsBuild.Entry> sub = new HashMap<>(runeBuild.runes().secondary());
         sub.put(8473, entry(8473, 0.545, 758_594));
         LolalyticsBuild betterRune = build(runeBuild.games(), runeBuild.winRate(), new LolalyticsBuild.Runes(
                 runeBuild.runes().primary(), sub, byRow(PLAIN_SHARDS), List.of(page)));

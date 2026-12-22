@@ -9,6 +9,7 @@ import com.leaguetool.calc.StatType;
 import com.leaguetool.data.GameData;
 import com.leaguetool.data.PatchTracker;
 import com.leaguetool.calc.sync.UpdateReport;
+import com.leaguetool.data.wiki.PartStyle;
 import com.leaguetool.data.wiki.WikiPatchNotes;
 import com.leaguetool.model.Ability;
 import com.leaguetool.model.AbilitySlot;
@@ -51,9 +52,10 @@ final class Dto {
 
     /** Ein Papierkorb-Eintrag: {@code item} plus Lösch- und Ablaufzeitpunkt (Draft-Archiv und Fearless-Serien). */
     static Map<String, Object> trashed(Map<String, Object> item, Instant deletedAt, Instant expiresAt) {
-        item.put("deletedAt", deletedAt.toString());
-        item.put("expiresAt", expiresAt.toString());
-        return item;
+        Map<String, Object> trashed = new LinkedHashMap<>(item);
+        trashed.put("deletedAt", deletedAt.toString());
+        trashed.put("expiresAt", expiresAt.toString());
+        return trashed;
     }
 
     // ------------------------------------------------------------------ Bilder
@@ -105,12 +107,13 @@ final class Dto {
      * @param abilityIcon Icon-URL zu „Champion|Fähigkeit“ oder {@code null}
      */
     static Map<String, Object> patchNotes(String patch, String version, List<WikiPatchNotes.Section> sections, boolean stale,
-                                          Function<String, String> abilityIcon) {
+                                          Function<String, String> abilityIcon, String current, List<String> patches) {
         return obj("patch", patch, "version", version, "stale", stale,
                 "sections", sections.stream().map(s -> obj("title", s.title(), "kind", s.kind(), "groups", s.groups().stream()
                         .map(g -> obj("heading", g.heading(), "kind", g.kind(), "ref", g.ref(),
                                 "lines", patchLines(g.lines(), abilityIcon)))
-                        .toList())).toList());
+                        .toList())).toList(),
+                "current", current, "patches", patches);
     }
 
     /** Patch-Historie eines Champions, neuester Patch zuerst; {@code current} = aktueller Patch ({@code V26.23}). */
@@ -126,7 +129,7 @@ final class Dto {
         return lines.stream().map(l -> obj("depth", l.depth(), "text", l.text(), "trend", l.trend(),
                 "parts", l.parts().stream().map(p -> {
                     Map<String, Object> part = obj("text", p.text(), "style", p.style(), "ref", p.ref());
-                    if ("ability".equals(p.style()) && p.ref() != null) {
+                    if (p.style() == PartStyle.ABILITY && p.ref() != null) {
                         part.put("icon", abilityIcon.apply(p.ref()));
                     }
                     return part;

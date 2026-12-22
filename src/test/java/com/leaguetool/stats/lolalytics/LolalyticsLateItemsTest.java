@@ -2,10 +2,10 @@ package com.leaguetool.stats.lolalytics;
 
 import com.leaguetool.data.lolalytics.LolalyticsBuild;
 import com.leaguetool.data.lolalytics.LolalyticsPairs;
-
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -15,9 +15,9 @@ class LolalyticsLateItemsTest {
 
     private static LolalyticsBuild withSlots(LolalyticsBuild.ItemSlot... slots) {
         return new LolalyticsBuild(CHAMPION_GAMES, 0.5, 0.1, 0.1, List.of(), List.of(), List.of(),
-                new LolalyticsBuild.Runes(java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), List.of()),
+                new LolalyticsBuild.Runes(Map.of(), Map.of(), Map.of(), List.of()),
                 new LolalyticsBuild.Skills(List.of(), List.of(), List.of()), List.of(),
-                new LolalyticsPairs(java.util.Map.of()), null, List.of(), List.of(slots));
+                new LolalyticsPairs(Map.of()), null, List.of(), List.of(slots));
     }
 
     private static LolalyticsBuild.Entry timed(int item, int games, int minute) {

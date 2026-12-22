@@ -1,6 +1,6 @@
 package com.leaguetool.stats.lolalytics;
 
-import com.leaguetool.data.lolalytics.LolalyticsClient;
+import com.leaguetool.data.lolalytics.LolalyticsLane;
 import com.leaguetool.data.lolalytics.LolalyticsFullTierList;
 import com.leaguetool.data.lolalytics.LolalyticsFullTierList.Row;
 import com.leaguetool.model.Role;
@@ -9,7 +9,6 @@ import org.junit.jupiter.api.Test;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ChampionPagesTest {
@@ -25,26 +24,26 @@ class ChampionPagesTest {
     void ohneRolleGiltDieHauptlaneDerListe() {
         ChampionPages.Page page = pages.of(1, null).orElseThrow();
         assertEquals("ahri", page.slug());
-        assertEquals("middle", page.lane());
+        assertEquals(LolalyticsLane.MIDDLE, page.lane());
         assertEquals(1234, page.games());
     }
 
     @Test
     void gewaehlteRolleGehtVor() {
-        assertEquals(LolalyticsClient.lane(Role.values()[0]), pages.of(1, Role.values()[0]).orElseThrow().lane());
+        assertEquals(LolalyticsLane.of(Role.values()[0]), pages.of(1, Role.values()[0]).orElseThrow().lane());
     }
 
     @Test
     void keineGueltigeHauptlaneErgibtKeineLane() {
         ChampionPages.Page page = pages.of(2, null).orElseThrow();
-        assertNull(page.lane());
+        assertEquals(LolalyticsLane.MAIN, page.lane());
         assertEquals("all", page.opponentLane());
     }
 
     @Test
     void championOhneZeileHatNullSpieleUndLeereGegnerLane() {
         ChampionPages.Page page = pages.of(3, null).orElseThrow();
-        assertNull(page.lane());
+        assertEquals(LolalyticsLane.MAIN, page.lane());
         assertEquals("", page.opponentLane());
         assertEquals(0, page.games());
     }

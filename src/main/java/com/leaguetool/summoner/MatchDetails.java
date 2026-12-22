@@ -173,14 +173,19 @@ public final class MatchDetails {
     }
 
     /**
-     * Ergänzt die Zeitpunkte für die Rekorde ({@link MatchMoments}), soweit ohne Warten zu haben. Riot wird nur für
-     * bewertete Spiele mit Lanes gefragt; bei anderen genügt eine gespeicherte Timeline.
+     * Ergänzt die Zeitpunkte für die Rekorde ({@link MatchMoments}) und den Spielstand für die Wertung
+     * ({@link MonsterChances}), soweit ohne Warten zu haben. Riot wird nur für bewertete Spiele mit Lanes gefragt; bei
+     * anderen genügt eine gespeicherte Timeline.
      */
     private JsonNode withMoments(String id, JsonNode stored) throws IOException {
-        if (!MatchMoments.missing(stored)) {
+        boolean missing = MatchMoments.missing(stored);
+        if (!missing && (stored.has(MonsterChances.FIELD) || !hasLanes(id, stored))) {
             return stored;
         }
         Optional<MatchTimeline.View> timeline = MatchTimeline.read(cache, id);
+        if (timeline.isEmpty() && !missing) {
+            return stored; // Zeitpunkte aus einer älteren Version: Nur für den Spielstand der Wertung kein neuer Abruf.
+        }
         if (timeline.isEmpty() && (riot == null || !hasLanes(id, stored) || riot.throttled(1))) {
             return stored;
         }

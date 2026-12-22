@@ -15,8 +15,9 @@ Teil der Nutzer-Doku zum Summoner-Tab ([`nutzung-summoner.md`](nutzung-summoner.
   begrenzt (Teilnehmer 5000 Matches, Historien 40 Spieler, eigene Konten bleiben immer):
   [`nutzung-speicher.md`](nutzung-speicher.md).
 - Die Timeline eines Matches kostet einmal eine Anfrage: beim ersten Aufklappen (Zeitpunkte für
-  die Rekorde), bei eigenen Konten für die neuesten 20 Spiele nach der Abfrage im Hintergrund, sonst beim Öffnen von „Timeline“, „Build“ oder
-  „CS“. Für die Rekorde wird nie auf das Rate-Limit gewartet. Sie liegt dann in
+  die Rekorde, Spielstand für die Wertung) und bei eigenen Konten und Favoriten für die neuesten 20 Spiele nach der
+  Abfrage im Hintergrund, beides nur bei gewerteten Spielen mit Lanes (nicht Swiftplay); sonst erst in einem Reiter,
+  der sie braucht (z. B. „Timeline“ oder „Build“). Ungefragt wird dafür nie auf das Rate-Limit gewartet. Sie liegt dann in
   `cache/_global/riot/timeline/<matchId>.json.gz` (höchstens 500 Matches), die Zeitpunkte dauerhaft bei den Teilnehmern.
 - Mit einem Dev- oder Personal-Key gelten 100 Anfragen in 2 Minuten. Der erste Abruf dauert dadurch bei 500 Matches
   etwa 10, bei 1000 etwa 20 Minuten; für 1000 erscheint ein eigener Warnhinweis. Die Anzeige schätzt die Restzeit.

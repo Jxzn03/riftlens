@@ -29,40 +29,54 @@ import java.util.function.Predicate;
  * Auswertung einer Champion-Seite für die Match-Statistik: Boxen der Ranglisten, Counters, Skillung, Items und
  * Runenempfehlung.
  *
- * @param games         Spiele des Champions im Filter; Bezugsgröße der Pickraten in den Ranglisten
- * @param winRate       Winrate des Champions, wie geliefert
- * @param starters      Startitems
- * @param boots         erste fertige Boots
- * @param coreBuilds    die ersten drei Items (Kaufreihenfolge, Pfade ohne Boots zusammengefasst)
- * @param skillOrders   Max-Reihenfolge Q/W/E
- * @param spellCombos   Summoner-Spell-Paare
- * @param estimates     geschätzte Werte je Runenseite aus {@code runePages}
- * @param blind         Blind-Pick-Sicherheit des Champions; {@code null} bei zu wenigen Matchups mit Delta 2
- * @param lateItemsMinute durchschnittliche Kaufminute der späten Items, {@code null} ohne Angabe
- * @param combos        Kombinationen je angezeigtem ersten Item, für den Filter der Oberfläche
- * @param coreWinRate   Winrate aller Core-Builds ohne Snowballing-Items; liegt über der des Champions, weil nur Spiele mit
- *                      drei fertigen Items zählen. {@code null} ohne Builds
- * @param minGames      Mindest-Stichprobe aller Ranglisten
+ * @param games       Spiele des Champions im Filter; Bezugsgröße der Pickraten in den Ranglisten
+ * @param winRate     Winrate des Champions, wie geliefert
+ * @param spellCombos Summoner-Spell-Paare
+ * @param minGames    Mindest-Stichprobe aller Ranglisten
  */
 public record LolalyticsReport(int games, double winRate, double pickRate, double banRate,
-                               RankingBox<List<Integer>> coreBuilds,
-                               RankingBox<Integer> boots,
-                               RankingBox<List<Integer>> starters,
-                               RankingBox<RunePageKey> runePages,
-                               RankingBox<List<AbilitySlot>> skillOrders,
+                               Items items,
+                               Runes runes,
+                               Skills skills,
                                RankingBox<List<Integer>> spellCombos,
-                               Map<RunePageKey, LolalyticsRunePages.Estimate> estimates,
-                               Optional<RecommendedPage> recommendedPage,
-                               LolalyticsCounters counters,
-                               LolalyticsBlindPick blind,
-                               SkillPath.Choice skillPath,
-                               LolalyticsLateItems.Selection lateItems,
-                               Integer lateItemsMinute,
-                               EarlyItems firstItems,
-                               EarlyItems secondItems,
-                               Map<Integer, Combos> combos,
-                               Double coreWinRate,
+                               Matchups matchups,
                                int minGames) {
+
+    /**
+     * @param coreBuilds      die ersten drei Items (Kaufreihenfolge, Pfade ohne Boots zusammengefasst)
+     * @param coreWinRate     Winrate aller Core-Builds ohne Snowballing-Items; liegt über der des Champions, weil nur
+     *                        Spiele mit drei fertigen Items zählen. {@code null} ohne Builds
+     * @param boots           erste fertige Boots
+     * @param starters        Startitems
+     * @param first           erstes Item
+     * @param second          zweites Item
+     * @param late            Items nach dem Core-Build
+     * @param lateItemsMinute durchschnittliche Kaufminute der späten Items, {@code null} ohne Angabe
+     * @param combos          Kombinationen je angezeigtem ersten Item, für den Filter der Oberfläche
+     */
+    public record Items(RankingBox<List<Integer>> coreBuilds, Double coreWinRate, RankingBox<Integer> boots,
+                        RankingBox<List<Integer>> starters, EarlyItems first, EarlyItems second,
+                        LolalyticsLateItems.Selection late, Integer lateItemsMinute, Map<Integer, Combos> combos) {
+    }
+
+    /**
+     * @param estimates   geschätzte Werte je Runenseite aus {@code pages}
+     * @param recommended Empfehlung zur meistgespielten Seite
+     */
+    public record Runes(RankingBox<RunePageKey> pages, Map<RunePageKey, LolalyticsRunePages.Estimate> estimates,
+                        Optional<RecommendedPage> recommended) {
+    }
+
+    /**
+     * @param orders Max-Reihenfolge Q/W/E
+     * @param path   empfohlene Skillung je Level
+     */
+    public record Skills(RankingBox<List<AbilitySlot>> orders, SkillPath.Choice path) {
+    }
+
+    /** @param blind Blind-Pick-Sicherheit des Champions; {@code null} bei zu wenigen Matchups mit Delta 2 */
+    public record Matchups(LolalyticsCounters counters, LolalyticsBlindPick blind) {
+    }
 
     /** So viele Einträge zeigt eine Box. */
     private static final int TOP = 3;
@@ -117,45 +131,44 @@ public record LolalyticsReport(int games, double winRate, double pickRate, doubl
         }
         int min = LolalyticsMinGames.rankings(b.games());
         IntPredicate isBoots = id -> data.item(id).filter(Item::isBoots).isPresent();
-        RankingBox<List<Integer>> coreBuilds = coreBuilds(b, isBoots, min);
-        EarlyItems firstItems = earlyItems(b, 1, isBoots, min);
+        LolalyticsCoreBuilds cores = new LolalyticsCoreBuilds(b.coreBuilds(), isBoots);
+        RankingBox<List<Integer>> coreBuilds = coreBuilds(cores, min);
+        EarlyItems firstItems = earlyItems(b, cores, 1, min);
         StatRanking<List<AbilitySlot>> skillOrders = ranking(b.skills().orders(), LolalyticsReport::maxOrder, min);
-        return new LolalyticsReport(b.games(), b.winRate(), b.pickRate(), b.banRate(),
-                coreBuilds,
+        Items items = new Items(coreBuilds,
+                averageWinRate(cores.paths(), cores::isSnowball),
                 RankingBox.of(StatRanking.of(boots, min), TWO_COLUMN_SLOTS, true),
                 RankingBox.of(ranking(b.starters(), LolalyticsRows::ids, min), TWO_COLUMN_SLOTS, true),
-                RankingBox.of(StatRanking.of(pages.values(), min), TOP, false),
-                RankingBox.of(skillOrders, TOP, false),
-                RankingBox.of(ranking(b.spells(), LolalyticsRows::ids, min), TOP, true),
-                estimates,
-                recommendedPage(b, data, min),
-                LolalyticsCounters.of(b.matchups(), opponentLane, LolalyticsMinGames.matchups(b.games()), b.winRate()),
-                // Eigene, strengere Grenze: Die Einstufung des Blind-Picks ist darauf geeicht (wie in der Pool-Analyse).
-                LolalyticsBlindPick.of(b.matchups(), opponentLane, min, b.winRate()),
+                firstItems,
+                earlyItems(b, cores, 2, min),
+                lateItems(b, firstItemOfFirstRow(coreBuilds, cores)),
+                LolalyticsLateItems.averageMinute(b),
+                combos(b, cores, firstItems, data));
+        Runes runes = new Runes(RankingBox.of(StatRanking.of(pages.values(), min), TOP, false), estimates,
+                recommendedPage(b, data, min));
+        Skills skills = new Skills(RankingBox.of(skillOrders, TOP, false),
                 SkillPath.best(skillOrders,
                         ranking(b.skills().paths(), LolalyticsReport::skillDigits, min),
-                        ranking(b.skills().starts(), LolalyticsReport::skillDigits, min)),
-                lateItems(b, firstItemOfFirstRow(coreBuilds, isBoots)),
-                LolalyticsLateItems.averageMinute(b),
-                firstItems,
-                earlyItems(b, 2, isBoots, min),
-                combos(b, firstItems, data, isBoots),
-                averageWinRate(LolalyticsCoreBuilds.merge(b.coreBuilds(), isBoots), ids -> LolalyticsCoreBuilds.isSnowball(ids, isBoots)),
-                min);
+                        ranking(b.skills().starts(), LolalyticsReport::skillDigits, min)));
+        Matchups matchups = new Matchups(
+                LolalyticsCounters.of(b.matchups(), opponentLane, LolalyticsMinGames.matchups(b.games()), b.winRate()),
+                // Eigene, strengere Grenze: Die Einstufung des Blind-Picks ist darauf geeicht (wie in der Pool-Analyse).
+                LolalyticsBlindPick.of(b.matchups(), opponentLane, min, b.winRate()));
+        return new LolalyticsReport(b.games(), b.winRate(), b.pickRate(), b.banRate(), items, runes, skills,
+                RankingBox.of(ranking(b.spells(), LolalyticsRows::ids, min), TOP, true), matchups, min);
     }
 
     /**
      * Core-Build nach Legendary-Pfad (Boots zusammengefasst), zuerst der beste Pfad je erstem Item; siehe
      * {@link LolalyticsCoreBuilds}.
      */
-    private static RankingBox<List<Integer>> coreBuilds(LolalyticsBuild b, IntPredicate isBoots, int min) {
-        Predicate<List<Integer>> snowball = ids -> LolalyticsCoreBuilds.isSnowball(ids, isBoots);
-        StatRanking<List<Integer>> paths = StatRanking.of(LolalyticsCoreBuilds.merge(b.coreBuilds(), isBoots), min,
-                snowball);
+    private static RankingBox<List<Integer>> coreBuilds(LolalyticsCoreBuilds cores, int min) {
+        Predicate<List<Integer>> snowball = cores::isSnowball;
+        StatRanking<List<Integer>> paths = StatRanking.of(cores.paths(), min, snowball);
         // Pfade mit Snowballing-Item (z. B. Mejai's) nehmen keinen der vier Plätze, sie folgen dahinter.
         List<StatLine<List<Integer>>> normal = paths.best().stream().filter(l -> !snowball.test(l.key())).toList();
-        List<StatLine<List<Integer>>> shown = new ArrayList<>(LolalyticsCoreBuilds.forDisplay(normal,
-                paths.top().map(StatLine::key).orElse(null), isBoots, CORE_SLOTS));
+        List<StatLine<List<Integer>>> shown = new ArrayList<>(cores.forDisplay(normal,
+                paths.top().map(StatLine::key).orElse(null), CORE_SLOTS));
         paths.best().stream().filter(l -> snowball.test(l.key())).forEach(shown::add);
         return RankingBox.of(paths, shown, CORE_SLOTS, true, snowball);
     }
@@ -164,12 +177,12 @@ public record LolalyticsReport(int games, double winRate, double pickRate, doubl
      * Erstes oder zweites Item (ohne Boots). Liefert die Seite den Itemplatz nicht (oder stammt der Cache-Eintrag von
      * vorher), wird er aus den Core-Builds abgeleitet.
      */
-    private static EarlyItems earlyItems(LolalyticsBuild b, int slot, IntPredicate isBoots, int min) {
+    private static EarlyItems earlyItems(LolalyticsBuild b, LolalyticsCoreBuilds cores, int slot, int min) {
         List<LolalyticsBuild.Entry> entries = b.itemSlots().stream().filter(s -> s.slot() == slot)
                 .flatMap(s -> s.entries().stream()).toList();
         boolean derived = entries.isEmpty();
         List<StatLine<Integer>> lines = derived
-                ? LolalyticsCoreBuilds.itemAt(b.coreBuilds(), isBoots, slot - 1, b.games())
+                ? cores.itemAt(slot - 1, b.games())
                 : lines(entries, Integer::valueOf);
         Predicate<Integer> snowball = slot == 2 ? SnowballItems::isAsSecond : SnowballItems::is;
         StatRanking<Integer> items = StatRanking.of(lines, min, snowball);
@@ -179,14 +192,15 @@ public record LolalyticsReport(int games, double winRate, double pickRate, doubl
     }
 
     /** Kombinationen für jedes angezeigte erste Item; Items ohne passenden Build fehlen. */
-    private static Map<Integer, Combos> combos(LolalyticsBuild b, EarlyItems firstItems, GameData data, IntPredicate isBoots) {
+    private static Map<Integer, Combos> combos(LolalyticsBuild b, LolalyticsCoreBuilds cores, EarlyItems firstItems,
+                                               GameData data) {
         Map<Integer, Combos> combos = new LinkedHashMap<>();
-        Predicate<List<Integer>> snowball = ids -> LolalyticsCoreBuilds.isSnowball(ids, isBoots);
-        Map<Integer, Double> missing = secondItemFactors(b, isBoots);
+        Predicate<List<Integer>> snowball = cores::isSnowball;
+        Map<Integer, Double> missing = secondItemFactors(b, cores);
         for (RankingBox.Row<Integer> row : firstItems.box().rows()) {
             int games = row.line().games();
             int min = LolalyticsMinGames.combos(games);
-            LolalyticsCoreBuilds.after(row.line().key(), b.coreBuilds(), isBoots, games).ifPresent(f -> {
+            cores.after(row.line().key(), games).ifPresent(f -> {
                 StatRanking<List<Integer>> builds = StatRanking.of(f.builds(), min, snowball);
                 StatRanking<Integer> second = secondItems(f.second(), min, missing);
                 List<StatLine<Integer>> boots = f.boots().stream()
@@ -222,12 +236,12 @@ public record LolalyticsReport(int games, double winRate, double pickRate, doubl
      * viele kleine Zeilen und verlieren dabei mehr (Aatrox: Endless Hunger 64 %, Sundered Sky 13 %), ohne Ausgleich
      * erreichten sie nach keinem ersten Item die Mindest-Stichprobe. Ohne Liste für den Itemplatz leer.
      */
-    private static Map<Integer, Double> secondItemFactors(LolalyticsBuild b, IntPredicate isBoots) {
+    private static Map<Integer, Double> secondItemFactors(LolalyticsBuild b, LolalyticsCoreBuilds cores) {
         Map<Integer, Integer> slotGames = new HashMap<>();
         b.itemSlots().stream().filter(s -> s.slot() == 2).flatMap(s -> s.entries().stream())
                 .forEach(e -> LolalyticsRows.id(e.key()).ifPresent(id -> slotGames.merge(id, e.games(), Integer::sum)));
         Map<Integer, Double> factors = new HashMap<>();
-        for (StatLine<Integer> line : LolalyticsCoreBuilds.itemAt(b.coreBuilds(), isBoots, 1, b.games())) {
+        for (StatLine<Integer> line : cores.itemAt(1, b.games())) {
             factors.put(line.key(), Math.max(1, (double) slotGames.getOrDefault(line.key(), 0) / line.games()));
         }
         return factors;
@@ -258,9 +272,9 @@ public record LolalyticsReport(int games, double winRate, double pickRate, doubl
     }
 
     /** Erstes Item (ohne Boots) des obersten angezeigten Builds; leer ohne Builds. */
-    private static Set<Integer> firstItemOfFirstRow(RankingBox<List<Integer>> builds, IntPredicate isBoots) {
+    private static Set<Integer> firstItemOfFirstRow(RankingBox<List<Integer>> builds, LolalyticsCoreBuilds cores) {
         return builds.rows().stream().findFirst()
-                .flatMap(row -> row.line().key().stream().filter(id -> !isBoots.test(id)).findFirst())
+                .flatMap(row -> cores.legendaries(row.line().key()).stream().findFirst())
                 .map(Set::of).orElse(Set.of());
     }
 

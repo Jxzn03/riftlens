@@ -1,5 +1,7 @@
 package com.leaguetool.update;
 
+import com.leaguetool.util.FileTrees;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -11,7 +13,6 @@ import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.security.PublicKey;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
@@ -102,11 +103,13 @@ final class UpdatePackage {
             throw e;
         }
         String actual = HexFormat.of().formatHex(sha.digest());
-        if (total != asset.size() || (asset.sha256() != null && !actual.equals(asset.sha256()))) {
+        if (total != asset.size()) {
             Files.deleteIfExists(part);
-            throw new IOException(total != asset.size()
-                    ? "Download unvollständig (" + total + " von " + asset.size() + " Bytes)"
-                    : "Prüfsumme des Downloads stimmt nicht – Update abgebrochen");
+            throw new IOException("Download unvollständig (" + total + " von " + asset.size() + " Bytes)");
+        }
+        if (asset.sha256() != null && !actual.equals(asset.sha256())) {
+            Files.deleteIfExists(part);
+            throw new IOException("Prüfsumme des Downloads stimmt nicht – Update abgebrochen");
         }
         Files.move(part, target, StandardCopyOption.REPLACE_EXISTING);
         return actual;
@@ -129,7 +132,7 @@ final class UpdatePackage {
      * @return der entpackte App-Ordner {@code staging/RiftLens}
      */
     static Path extract(Path zip, Path staging) throws IOException {
-        deleteTree(staging);
+        FileTrees.delete(staging);
         Files.createDirectories(staging);
         Path root = staging.toAbsolutePath().normalize();
         long extracted = 0;
@@ -214,17 +217,4 @@ final class UpdatePackage {
         }
         return copied;
     }
-
-    /** Löscht einen Ordner samt Inhalt; fehlt er, passiert nichts. */
-    static void deleteTree(Path dir) throws IOException {
-        if (!Files.exists(dir)) {
-            return;
-        }
-        try (var walk = Files.walk(dir)) {
-            for (Path p : walk.sorted(Comparator.reverseOrder()).toList()) {
-                Files.deleteIfExists(p);
-            }
-        }
-    }
-
 }

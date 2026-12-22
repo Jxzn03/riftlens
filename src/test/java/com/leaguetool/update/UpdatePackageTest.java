@@ -4,20 +4,20 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 
+import static com.leaguetool.update.TestReleases.appJar;
+import static com.leaguetool.update.TestReleases.asset;
+import static com.leaguetool.update.TestReleases.releaseZip;
+import static com.leaguetool.update.TestReleases.sha256;
+import static com.leaguetool.update.TestReleases.zip;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -27,41 +27,6 @@ class UpdatePackageTest {
 
     @TempDir
     Path tmp;
-
-    static byte[] zip(Map<String, byte[]> entries) throws IOException {
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (ZipOutputStream out = new ZipOutputStream(bytes)) {
-            for (Map.Entry<String, byte[]> e : entries.entrySet()) {
-                out.putNextEntry(new ZipEntry(e.getKey()));
-                out.write(e.getValue());
-                out.closeEntry();
-            }
-        }
-        return bytes.toByteArray();
-    }
-
-    /** Jar mit {@code version.properties}, wie es Maven baut. */
-    static byte[] appJar(String version) throws IOException {
-        return zip(Map.of("com/leaguetool/version.properties", ("version=" + version + "\n").getBytes(StandardCharsets.ISO_8859_1)));
-    }
-
-    /** Release-ZIP im Aufbau von {@code build_release.ps1}. */
-    static byte[] releaseZip(String version) throws IOException {
-        Map<String, byte[]> entries = new LinkedHashMap<>();
-        entries.put("RiftLens/RiftLens.exe", new byte[] {'M', 'Z'});
-        entries.put("RiftLens/app/league-tool-modern.jar", appJar(version));
-        entries.put("RiftLens/runtime/release", "JAVA_VERSION=\"23\"".getBytes(StandardCharsets.UTF_8));
-        return zip(entries);
-    }
-
-    static String sha256(byte[] data) throws Exception {
-        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data));
-    }
-
-    static GitHubRelease.Asset asset(byte[] data, String sha) {
-        String url = GitHubRelease.DOWNLOAD_PREFIX + "v2.1.0/RiftLens-2.1.0-win64.zip";
-        return new GitHubRelease.Asset("RiftLens-2.1.0-win64.zip", url, data.length, sha, url + ".sig");
-    }
 
     @Test
     void downloadChecksSizeAndChecksum() throws Exception {

@@ -123,14 +123,19 @@ public final class WikiMarkup {
      * Position der schließenden <code>}}</code> zu dem <code>{{</code> an {@code open} oder -1, wenn es keine gibt.
      */
     static int findClosing(String text, int open) {
+        return findMatching(text, open, '{', '}');
+    }
+
+    /** Wie {@link #findClosing} für beliebige verschachtelte Doppelklammern. */
+    private static int findMatching(String text, int open, char opening, char closing) {
         int depth = 0;
         int j = open;
         int n = text.length();
         while (j < n - 1) {
-            if (text.charAt(j) == '{' && text.charAt(j + 1) == '{') {
+            if (text.charAt(j) == opening && text.charAt(j + 1) == opening) {
                 depth++;
                 j += 2;
-            } else if (text.charAt(j) == '}' && text.charAt(j + 1) == '}') {
+            } else if (text.charAt(j) == closing && text.charAt(j + 1) == closing) {
                 depth--;
                 if (depth == 0) {
                     return j;
@@ -313,6 +318,13 @@ public final class WikiMarkup {
                 }
                 return sb.toString();
             }
+            case "rd" -> {
+                // {{rd|Nahkampf|Fernkampf}}: überall beide Werte
+                if (pos.size() >= 2) {
+                    return pos.get(0) + " melee / " + pos.get(1) + " ranged";
+                }
+                return pos.isEmpty() ? "" : pos.get(0);
+            }
             case "dv" -> {
                 return String.join(" / ", pos);
             }
@@ -483,7 +495,7 @@ public final class WikiMarkup {
                 break;
             }
             out.append(text, i, open);
-            int close = findLinkClosing(text, open);
+            int close = findMatching(text, open, '[', ']');
             if (close < 0) {
                 out.append("[[");
                 i = open + 2;
@@ -501,25 +513,5 @@ public final class WikiMarkup {
             i = close + 2;
         }
         return out.toString();
-    }
-
-    private static int findLinkClosing(String text, int open) {
-        int depth = 0;
-        int j = open;
-        while (j < text.length() - 1) {
-            if (text.charAt(j) == '[' && text.charAt(j + 1) == '[') {
-                depth++;
-                j += 2;
-            } else if (text.charAt(j) == ']' && text.charAt(j + 1) == ']') {
-                depth--;
-                if (depth == 0) {
-                    return j;
-                }
-                j += 2;
-            } else {
-                j++;
-            }
-        }
-        return -1;
     }
 }

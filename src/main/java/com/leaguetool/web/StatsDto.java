@@ -9,6 +9,7 @@ import com.leaguetool.data.lolalytics.LolalyticsFullTierList;
 import com.leaguetool.stats.lolalytics.LolalyticsLateItems;
 import com.leaguetool.stats.lolalytics.LolalyticsMinGames;
 import com.leaguetool.stats.lolalytics.LolalyticsPairings;
+import com.leaguetool.data.lolalytics.LolalyticsLane;
 import com.leaguetool.data.lolalytics.LolalyticsPairs;
 import com.leaguetool.stats.lolalytics.LolalyticsReport;
 import com.leaguetool.stats.lolalytics.LolalyticsRunePages;
@@ -21,12 +22,10 @@ import com.leaguetool.stats.WilsonScore;
 import com.leaguetool.stats.WinStats;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 
 import static com.leaguetool.util.Json.obj;
 
@@ -88,15 +87,6 @@ final class StatsDto {
 
     // ------------------------------------------------------------------ Lolalytics
 
-    /** Lolalytics-Lane → Beschriftung der Rolle (z. B. {@code middle} → „Mid“). */
-    private static final Map<String, String> LANE_LABELS = Arrays.stream(Role.values())
-            .collect(Collectors.toUnmodifiableMap(LolalyticsClient::lane, Role::label));
-
-    /** Beschriftung einer Lolalytics-Lane oder {@code null}, wenn sie keiner Rolle entspricht. */
-    static String laneLabel(String lane) {
-        return lane == null ? null : LANE_LABELS.get(lane);
-    }
-
     /** Zeile der Champions-Tabelle. */
     static Map<String, Object> lolalyticsChampionStat(LolalyticsFullTierList.Row row, Double strength) {
         Map<String, Object> m = exactWin(row.games(), row.winRate());
@@ -106,39 +96,44 @@ final class StatsDto {
         m.put("strength", strength);
         m.put("tier", row.tier());
         m.put("tierRank", row.tierRank() == 0 ? null : row.tierRank());
-        m.put("lane", LANE_LABELS.getOrDefault(row.lane(), row.lane()));
+        m.put("lane", LolalyticsLane.labelOrSelf(row.lane()));
         return m;
     }
 
     /** Match-Statistik eines Champions ({@link LolalyticsReport}). */
-    static Map<String, Object> lolalyticsReport(LolalyticsBuild b, GameData data, String opponentLane) {
+    static Map<String, Object> lolalyticsReport(LolalyticsBuild b, GameData data, String opponentLane, boolean outdated) {
         LolalyticsReport r = LolalyticsReport.of(b, data, opponentLane);
         Map<String, Object> json = exactWin(r.games(), r.winRate());
         json.put("pickRate", r.pickRate());
         json.put("banRate", r.banRate());
+        LolalyticsReport.Items items = r.items();
         // average: Winrate aller Zeilen der Box; Builds und spätere Items liegen im Schnitt über der Winrate des Champions.
-        Map<String, Object> coreBuilds = ranking(r.coreBuilds(), ids -> ids);
-        coreBuilds.put("average", r.coreWinRate());
+        Map<String, Object> coreBuilds = ranking(items.coreBuilds(), ids -> ids);
+        coreBuilds.put("average", items.coreWinRate());
         json.put("coreBuilds", coreBuilds);
-        json.put("boots", ranking(r.boots(), List::of));
-        json.put("starters", ranking(r.starters(), ids -> ids));
-        Map<String, Object> runePages = ranking(r.runePages(), key -> runePage(key, r.estimates().get(key)));
-        r.recommendedPage().ifPresent(page -> runePages.put("recommended", recommendedRunePage(page)));
+        json.put("boots", ranking(items.boots(), List::of));
+        json.put("starters", ranking(items.starters(), ids -> ids));
+        Map<String, Object> runePages = ranking(r.runes().pages(), key -> runePage(key, r.runes().estimates().get(key)));
+        r.runes().recommended().ifPresent(page -> runePages.put("recommended", recommendedRunePage(page)));
         json.put("runePages", runePages);
-        json.put("skillOrders", ranking(r.skillOrders(), StatsDto::slots));
+        json.put("skillOrders", ranking(r.skills().orders(), StatsDto::slots));
         json.put("spellCombos", ranking(r.spellCombos(), ids -> ids));
-        json.put("counters", counters(r.counters(), r.blind()));
-        json.put("skillPath", slots(r.skillPath().levels()));
-        json.put("skillPathMeasured", r.skillPath().measured());   // von Lolalytics gemessene Level, Rest abgeleitet
-        json.put("lateItems", lateItems(r.lateItems().frequent()));
-        json.put("rareLateItems", lateItems(r.lateItems().rareStrong()));
-        json.put("firstItems", earlyItems(r.firstItems()));
-        json.put("secondItems", earlyItems(r.secondItems()));
+        json.put("counters", counters(r.matchups().counters(), r.matchups().blind()));
+        json.put("skillPath", slots(r.skills().path().levels()));
+        json.put("skillPathMeasured", r.skills().path().measured());   // von Lolalytics gemessene Level, Rest abgeleitet
+        json.put("lateItems", lateItems(items.late().frequent()));
+        json.put("rareLateItems", lateItems(items.late().rareStrong()));
+        json.put("firstItems", earlyItems(items.first()));
+        json.put("secondItems", earlyItems(items.second()));
         Map<String, Object> combos = new LinkedHashMap<>();
-        r.combos().forEach((item, c) -> combos.put(String.valueOf(item), combos(c)));
+        items.combos().forEach((item, c) -> combos.put(String.valueOf(item), combos(c)));
         json.put("combos", combos);
-        json.put("lateItemsMinute", r.lateItemsMinute());
+        json.put("lateItemsMinute", items.lateItemsMinute());
         json.put("minGames", r.minGames());   // Mindest-Stichprobe aller Ranglisten, Anzeige im Kartenkopf
+        if (outdated) {
+            // Die Oberfläche fragt danach mit cachedOnly=1 nach, bis die Erneuerung im Hintergrund fertig ist.
+            json.put("outdated", true);
+        }
         return json;
     }
 
@@ -184,7 +179,7 @@ final class StatsDto {
 
     /** Counters aus Sicht des Gegners: beste und schlechteste Picks gegen den Champion (siehe {@link LolalyticsCounters}). */
     private static Map<String, Object> counters(LolalyticsCounters c, LolalyticsBlindPick blind) {
-        return obj("lane", LANE_LABELS.getOrDefault(c.lane(), c.lane()), "minGames", c.minGames(), "damping", c.damping(),
+        return obj("lane", LolalyticsLane.labelOrSelf(c.lane()), "minGames", c.minGames(), "damping", c.damping(),
                 "best", counterLines(c.best()), "worst", counterLines(c.worst()), "delta", counterLines(c.delta()),
                 "blind", blindPick(blind));
     }
@@ -223,7 +218,7 @@ final class StatsDto {
                     "best", pairingLines(p.best()), "worst", pairingLines(p.worst()), "all", pairingLines(p.all()),
                     "synergyBest", pairingLines(p.synergyBest()), "synergyWorst", pairingLines(p.synergyWorst())));
         }
-        return obj("lane", LANE_LABELS.getOrDefault(lane, lane), "minGames", min, "defaultLane", LolalyticsPairings.partnerLane(lane), "lanes", lanes);
+        return obj("lane", LolalyticsLane.labelOrSelf(lane), "minGames", min, "defaultLane", LolalyticsPairings.partnerLane(lane), "lanes", lanes);
     }
 
     private static List<Map<String, Object>> pairingLines(List<LolalyticsPairings.Line> lines) {

@@ -11,7 +11,7 @@ import java.util.Objects;
 
 /**
  * Ordnet ein Team von Top über Jungle, Mid und ADC bis Support. Es zählt die feste Rolle, sonst die Rolle, die das Brett
- * beim Abschließen angezeigt hat ({@code shownRoles}). Keine neue Vorhersage, keine Daten von Lolalytics. Umsortiert wird
+ * beim Abschließen angezeigt hat ({@link Draft#shownRoles}). Keine neue Vorhersage, keine Daten von Lolalytics. Umsortiert wird
  * nur, wenn so jeder Champion eine eigene Rolle hat; sonst bleibt die gespeicherte Reihenfolge. Reine Anzeige: Rollen
  * bleiben, wie sie sind.
  */
@@ -20,7 +20,7 @@ public final class RoleOrder {
     private RoleOrder() {
     }
 
-    public static List<Slot> sort(List<Slot> team, Map<Integer, Role> shownRoles) {
+    static List<Slot> sort(List<Slot> team, Map<Integer, Role> shownRoles) {
         List<Role> roles = team.stream()
                 .map(slot -> slot.forcedRole() != null ? slot.forcedRole() : shownRoles.get(slot.champion())).toList();
         if (!roles.stream().allMatch(Objects::nonNull) || roles.stream().distinct().count() != team.size()) {
@@ -31,7 +31,8 @@ public final class RoleOrder {
         return sorted;
     }
 
-    public static Draft sort(Draft draft, Map<Integer, Role> shownRoles) {
-        return new Draft(sort(draft.ally(), shownRoles), sort(draft.enemy(), shownRoles), draft.bans());
+    public static Draft sort(Draft draft) {
+        return new Draft(sort(draft.ally(), draft.shownRoles()), sort(draft.enemy(), draft.shownRoles()), draft.bans(),
+                draft.shownRoles());
     }
 }

@@ -1,5 +1,6 @@
 package com.leaguetool.cache;
 
+import com.leaguetool.util.FileTrees;
 import com.leaguetool.util.AtomicFiles;
 import com.leaguetool.util.Patches;
 
@@ -129,7 +130,7 @@ public final class FileCache {
         List<String> older = cachedPatches().stream().filter(p -> Patches.NEWEST_FIRST.compare(p, current) > 0).toList();
         List<String> removed = new ArrayList<>();
         for (String patch : older.subList(Math.min(Math.max(0, keepOlder), older.size()), older.size())) {
-            deleteTree(root.resolve(patch));
+            FileTrees.deleteQuietly(root.resolve(patch));
             removed.add(patch);
         }
         return removed;
@@ -204,19 +205,6 @@ public final class FileCache {
             }
         } catch (IOException | RuntimeException ignored) {
             // nur eine Rangfolge fürs Aufräumen
-        }
-    }
-
-    private static void deleteTree(Path dir) throws IOException {
-        try (var paths = Files.walk(dir)) {
-            // Tiefste Pfade zuerst, damit die Ordner beim Löschen leer sind.
-            for (Path p : paths.sorted(Comparator.reverseOrder()).toList()) {
-                try {
-                    Files.deleteIfExists(p);
-                } catch (IOException ignored) {
-                    // gesperrte Datei (Windows) oder nicht leerer Ordner: beim nächsten Start erneut versuchen
-                }
-            }
         }
     }
 

@@ -3,6 +3,8 @@ package com.leaguetool.data.wiki;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.leaguetool.data.http.SingleFlight;
+import com.leaguetool.util.IoFunction;
 import com.leaguetool.cache.FileCache;
 import com.leaguetool.data.http.HttpFetcher;
 import com.leaguetool.model.AbilitySlot;
@@ -24,10 +26,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.ToLongFunction;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -95,7 +97,7 @@ public final class WikiClient {
     private final Map<String, Memo<?>> memos = new ConcurrentHashMap<>();
     private final Executor refreshExecutor;
     /** Höchstens eine Erneuerung der Championdaten zugleich. */
-    private final AtomicBoolean refreshing = new AtomicBoolean();
+    private final SingleFlight refreshes = new SingleFlight();
 
     /**
      * Ergebnis eines Ladevorgangs samt Veraltet-Status genau dieses Vorgangs.
@@ -156,13 +158,8 @@ public final class WikiClient {
         if (seen == null) {
             return loadChampionData();
         }
-        if (!valid(CHAMPION_DATA_KEY, seen, MAX_AGE) && refreshing.compareAndSet(false, true)) {
-            try {
-                refreshExecutor.execute(this::refreshChampionData);
-            } catch (RuntimeException e) {
-                refreshing.set(false);
-                throw e;
-            }
+        if (!valid(CHAMPION_DATA_KEY, seen, MAX_AGE)) {
+            refreshes.submit(CHAMPION_DATA_KEY, refreshExecutor, this::refreshChampionData);
         }
         return seen.loaded().value();
     }
@@ -178,8 +175,6 @@ public final class WikiClient {
             loadChampionData();
         } catch (IOException | RuntimeException e) {
             // der alte Stand bleibt im Speicher; die nächste Anfrage versucht es erneut
-        } finally {
-            refreshing.set(false);
         }
     }
 
@@ -320,11 +315,6 @@ public final class WikiClient {
     private record ParsedAbilities(List<WikiAbility> abilities, boolean complete) {
     }
 
-    @FunctionalInterface
-    private interface IoFunction<T, R> {
-        R apply(T value) throws IOException;
-    }
-
     /**
      * Lädt einen Eintrag über {@link #load} und hält das Ergebnis im Speicher. Ein vollständiger Stand gilt dort,
      * solange die Cache-Datei frisch ist und dieselbe Änderungszeit hat wie beim Parsen; ein mangels Netz veralteter
@@ -451,9 +441,8 @@ public final class WikiClient {
             return Optional.empty();
         }
         Map<String, Long> current = new HashMap<>();
-        for (int i = 0; i < titles.size(); i += MAX_TITLES_PER_QUERY) {
-            String json = http.getTextCompressed(infoUrl(titles.subList(i, Math.min(titles.size(),
-                    i + MAX_TITLES_PER_QUERY))));
+        for (List<String> chunk : chunks(titles)) {
+            String json = http.getTextCompressed(infoUrl(chunk));
             Map<String, Long> part = currentRevisions(json);
             if (part.isEmpty()) {
                 return Optional.empty();
@@ -463,18 +452,32 @@ public final class WikiClient {
         return current.equals(stored) ? cached : Optional.empty();
     }
 
-    /** Seitentitel → Revisionsnummer ({@link #MISSING} für fehlende Seiten); leer, wenn eine Nummer fehlt. */
+    /** Revisionen eines gespeicherten Stands ({@code prop=revisions}). */
     private static Map<String, Long> storedRevisions(String json) {
+        return revisions(json, true, page -> page.path("revisions").path(0).path("revid").asLong(-1));
+    }
+
+    /** Revisionen aus einer {@code prop=info}-Antwort. */
+    private static Map<String, Long> currentRevisions(String json) {
+        return revisions(json, false, page -> page.path("lastrevid").asLong(-1));
+    }
+
+    /**
+     * Seitentitel → Revisionsnummer ({@link #MISSING} für fehlende Seiten); leer, wenn eine Nummer fehlt.
+     *
+     * @param rejectInvalid eine als {@code invalid} gemeldete Seite macht den ganzen Stand unbrauchbar
+     * @param revision      Nummer einer vorhandenen Seite, negativ wenn unbrauchbar
+     */
+    private static Map<String, Long> revisions(String json, boolean rejectInvalid, ToLongFunction<JsonNode> revision) {
         Map<String, Long> out = new HashMap<>();
         try {
             for (JsonNode page : Json.MAPPER.readTree(json).path("query").path("pages")) {
-                long revision = page.path("missing").asBoolean(false) ? MISSING
-                        : page.path("revisions").path(0).path("revid").asLong(-1);
+                long number = page.path("missing").asBoolean(false) ? MISSING : revision.applyAsLong(page);
                 String title = page.path("title").asText("");
-                if (revision < 0 || title.isEmpty() || page.path("invalid").asBoolean(false)) {
+                if (number < 0 || title.isEmpty() || rejectInvalid && page.path("invalid").asBoolean(false)) {
                     return Map.of();
                 }
-                out.put(title, revision);
+                out.put(title, number);
             }
         } catch (IOException e) {
             return Map.of();
@@ -482,22 +485,13 @@ public final class WikiClient {
         return out;
     }
 
-    /** Wie {@link #storedRevisions}, aus einer {@code prop=info}-Antwort ({@code lastrevid}). */
-    private static Map<String, Long> currentRevisions(String json) {
-        Map<String, Long> out = new HashMap<>();
-        try {
-            for (JsonNode page : Json.MAPPER.readTree(json).path("query").path("pages")) {
-                long revision = page.path("missing").asBoolean(false) ? MISSING : page.path("lastrevid").asLong(-1);
-                String title = page.path("title").asText("");
-                if (revision < 0 || title.isEmpty()) {
-                    return Map.of();
-                }
-                out.put(title, revision);
-            }
-        } catch (IOException e) {
-            return Map.of();
+    /** Titel in Blöcken, die eine Abfrage annimmt. */
+    private static List<List<String>> chunks(List<String> titles) {
+        List<List<String>> chunks = new ArrayList<>();
+        for (int i = 0; i < titles.size(); i += MAX_TITLES_PER_QUERY) {
+            chunks.add(titles.subList(i, Math.min(titles.size(), i + MAX_TITLES_PER_QUERY)));
         }
-        return out;
+        return chunks;
     }
 
     // ---------------------------------------------------------------- Fähigkeiten
@@ -529,8 +523,7 @@ public final class WikiClient {
         ArrayNode normalized = query.putArray("normalized");
         ArrayNode redirects = query.putArray("redirects");
         ArrayNode pages = query.putArray("pages");
-        for (int i = 0; i < titles.size(); i += MAX_TITLES_PER_QUERY) {
-            List<String> chunk = titles.subList(i, Math.min(titles.size(), i + MAX_TITLES_PER_QUERY));
+        for (List<String> chunk : chunks(titles)) {
             JsonNode q = queryNode(http.getTextCompressed(queryUrl(chunk)));
             q.path("normalized").forEach(normalized::add);
             q.path("redirects").forEach(redirects::add);

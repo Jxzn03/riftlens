@@ -3,6 +3,7 @@ package com.leaguetool.stats;
 import com.leaguetool.model.AbilitySlot;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 import java.util.List;
 
 import static com.leaguetool.model.AbilitySlot.E;
@@ -42,7 +43,7 @@ class SkillPathTest {
 
     @SafeVarargs
     private static StatRanking<List<AbilitySlot>> ranking(List<AbilitySlot>... keys) {
-        return StatRanking.of(java.util.Arrays.stream(keys).map(k -> new StatLine<>(k, 1000, 500, 0.5)).toList(), 100);
+        return StatRanking.of(Arrays.stream(keys).map(k -> new StatLine<>(k, 1000, 500, 0.5)).toList(), 100);
     }
 
     @Test

@@ -5,6 +5,7 @@ import com.leaguetool.data.lolalytics.LolalyticsClient;
 import com.leaguetool.data.lolalytics.LolalyticsPages;
 import com.leaguetool.data.lolalytics.LolalyticsPeriod;
 import com.leaguetool.data.lolalytics.LolalyticsSegment;
+import com.leaguetool.data.lolalytics.LolalyticsUrls;
 import com.leaguetool.draft.DraftEvaluator.Evaluation;
 import com.leaguetool.draft.DraftEvaluator.Filter;
 import com.leaguetool.draft.DraftEvaluator.Query;
@@ -54,7 +55,7 @@ class DraftEvaluatorTest {
         client.setRefreshExecutor(Runnable::run);
         for (Role role : Role.values()) {
             String lane = LolalyticsClient.lane(role);
-            http.respond("https://lolalytics.com/lol/tierlist/?tier=" + TIER + "&lane=" + lane + "&patch=30",
+            http.respond(LolalyticsUrls.tierList(TIER, lane),
                     LolalyticsPages.laneTierList(lane, 52, new double[][] {{1, 53, 80_000}, {2, 51, 60_000}}));
         }
     }

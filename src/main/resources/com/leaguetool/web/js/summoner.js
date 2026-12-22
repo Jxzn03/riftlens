@@ -758,7 +758,6 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
   </div>`;
 }
 
-
 /** Eine Zeile der Match-Liste; ein Klick auf die Zeile (außer auf Symbole) oder den Pfeil klappt alle Teilnehmer auf. */
 function MatchRow({ match: m, data, account, onSearch, rating, onRating }) {
   const advancedTips = useAdvancedTips(); // Rechenweg in der Zeile nur dann (Nutzerwunsch), in der Tabelle immer
@@ -790,7 +789,7 @@ function MatchRow({ match: m, data, account, onSearch, rating, onRating }) {
       <${SpellIcons} data=${data} keys=${m.spells} size=${19} />
       <div class="match-info"><strong>${m.mode}</strong><small class="muted">${[m.position, ago(m.endedAt), account].filter(Boolean).join(' · ')}</small></div>
       <div class="match-kda"><strong>${m.kills} / ${m.deaths} / ${m.assists}</strong><small class="muted">${kda(m.kills, m.deaths, m.assists)} KDA · ${m.cs} CS</small></div>
-      <span class="match-score">${m.remake ? null : html`<${Rating} rating=${rating} quiet=${!advancedTips} onOpen=${() => { showRatingTimeline(); setTab('score'); }} />`}</span>
+      <span class="match-score">${m.remake ? null : html`<${Rating} rating=${rating} mode=${m.mode} quiet=${!advancedTips} onOpen=${() => { showRatingTimeline(); setTab('score'); }} />`}</span>
       <span class="match-items"><${ItemIcons} data=${data} ids=${m.items} size=${26} /></span>
       <button type="button" class="match-toggle" aria-expanded=${open} aria-label=${open ? 'Teilnehmer ausblenden' : 'Alle Teilnehmer anzeigen'}
         title=${open ? 'Teilnehmer ausblenden' : 'Alle Teilnehmer anzeigen'}><${Icon} name="chevron" size=${16} /></button>

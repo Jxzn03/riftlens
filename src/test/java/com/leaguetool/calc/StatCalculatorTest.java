@@ -1,27 +1,13 @@
 package com.leaguetool.calc;
 
-import com.leaguetool.model.BaseStats;
 import org.junit.jupiter.api.Test;
 
+import static com.leaguetool.calc.TestBuilds.AHRI;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class StatCalculatorTest {
 
     private static final double EPS = 1e-9;
-
-    /** Ahri laut Data Dragon (AD-Wachstum zum Testen auf 3 gesetzt). */
-    static final BaseStats AHRI = new BaseStats(
-            590, 104,
-            418, 25,
-            330,
-            21, 4.2,
-            30, 1.3,
-            550,
-            2.5, 0.6,
-            8, 0.8,
-            0, 0,
-            53, 3,
-            0.668, 2.2);
 
     @Test
     void growthMultiplierIsZeroAtLevelOneAndSeventeenAtLevelEighteen() {

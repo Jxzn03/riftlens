@@ -35,7 +35,8 @@ import java.util.regex.Pattern;
  */
 public final class ItemStatParser {
 
-    private static final Pattern STATS_BLOCK = Pattern.compile("(?is)<stats>(.*?)</stats>");
+    /** Der {@code <stats>}-Block einer Item-Beschreibung, Gruppe 1 = Inhalt. */
+    public static final Pattern STATS_BLOCK = Pattern.compile("(?is)<stats>(.*?)</stats>");
     private static final Pattern LINE = Pattern.compile("^([+-]?\\d+(?:\\.\\d+)?)\\s*(%)?\\s*(\\S.*)$");
 
     /** Englischer Stat-Name (klein, normalisiert) → Typ ohne bzw. mit "%". */

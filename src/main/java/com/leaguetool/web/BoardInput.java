@@ -36,7 +36,8 @@ final class BoardInput {
             throw new ApiException(400, incompleteMessage);
         }
         requireDistinct(ally, enemy);
-        return new Draft(ally, enemy, new ArrayList<>(bans(body.path("bans"), data)));
+        return new Draft(ally, enemy, new ArrayList<>(bans(body.path("bans"), data)),
+                shownRoles(body.path("shownRoles"), ally, enemy));
     }
 
     /** Die Bans in der Reihenfolge der Anfrage. */

@@ -7,8 +7,11 @@ import java.io.IOException;
 import java.net.ConnectException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -34,8 +37,8 @@ class FileCacheTest {
         FileCache cache = new FileCache(tmp);
         cache.writeText(FileCache.GLOBAL, "wiki/x.json", "alt");
         Files.setLastModifiedTime(cache.pathFor(FileCache.GLOBAL, "wiki/x.json"),
-                java.nio.file.attribute.FileTime.from(java.time.Instant.now().minusSeconds(3600)));
-        java.time.Instant patchChange = java.time.Instant.now().minusSeconds(60);
+                FileTime.from(Instant.now().minusSeconds(3600)));
+        Instant patchChange = Instant.now().minusSeconds(60);
 
         assertTrue(cache.isFresh(FileCache.GLOBAL, "wiki/x.json", Duration.ofDays(3), null));
         assertFalse(cache.isFresh(FileCache.GLOBAL, "wiki/x.json", Duration.ofDays(3), patchChange));
@@ -99,7 +102,7 @@ class FileCacheTest {
     void entryDeletedWhileReadingIsFetchedInsteadOfFailing() throws Exception {
         FileCache cache = new FileCache(tmp);
         Path file = cache.pathFor(FileCache.GLOBAL, "race.json");
-        java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean();
+        AtomicBoolean stop = new AtomicBoolean();
         // Ein zweiter Thread löscht den Eintrag laufend (wie DDragonClient beim Aufräumen).
         Thread deleter = Thread.ofPlatform().daemon().start(() -> {
             while (!stop.get()) {
@@ -184,15 +187,15 @@ class FileCacheTest {
     }
 
     /** Schreibt einen Eintrag mit festem Änderungszeitpunkt (Sekunden nach {@code base}). */
-    private static void write(FileCache cache, String key, int bytes, java.time.Instant base, int seconds) throws IOException {
+    private static void write(FileCache cache, String key, int bytes, Instant base, int seconds) throws IOException {
         Path p = cache.writeBytes(FileCache.GLOBAL, key, new byte[bytes]);
-        Files.setLastModifiedTime(p, java.nio.file.attribute.FileTime.from(base.plusSeconds(seconds)));
+        Files.setLastModifiedTime(p, FileTime.from(base.plusSeconds(seconds)));
     }
 
     @Test
     void pruneKeepsNewestWithinCountAndSize() throws IOException {
         FileCache cache = new FileCache(tmp);
-        java.time.Instant base = java.time.Instant.parse("2026-12-01T00:00:00Z");
+        Instant base = Instant.parse("2026-12-01T00:00:00Z");
         write(cache, "riot/participants/A.json.gz", 10, base, 1);
         write(cache, "riot/participants/B.json.gz", 10, base, 2);
         write(cache, "riot/participants/sub/C.json.gz", 10, base, 3);
@@ -217,7 +220,7 @@ class FileCacheTest {
     @Test
     void pruneSkipsProtectedEntriesAndTouchRanksFirst() throws IOException {
         FileCache cache = new FileCache(tmp);
-        java.time.Instant base = java.time.Instant.parse("2026-12-01T00:00:00Z");
+        Instant base = Instant.parse("2026-12-01T00:00:00Z");
         write(cache, "riot/history/own.json.gz", 10, base, 1);
         write(cache, "riot/history/old.json.gz", 10, base, 2);
         write(cache, "riot/history/new.json.gz", 10, base, 3);

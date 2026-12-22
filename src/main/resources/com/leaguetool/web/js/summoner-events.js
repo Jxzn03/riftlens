@@ -69,6 +69,9 @@ export function eventText(match, data, event) {
   return `${event.team === 100 ? 'Blau' : 'Rot'}: ${eventName(event)}`;
 }
 
+/** Kill ohne Assist durch einen Champion; der Tod durch Turm, Vasallen oder Monster hat keinen Killer. */
+const isSolo = (e) => e.killer !== null && e.killer !== undefined && !e.assists?.length;
+
 /** Was ein Kampf gebracht hat: Kills beider Teams, Objectives und die Siegchance des Teams, das gewonnen hat (Art: siehe `FightKinds`). */
 function FightRow({ timeline, fight }) {
   const parts = fight.events.map((index) => timeline.events[index]);
@@ -81,8 +84,8 @@ function FightRow({ timeline, fight }) {
   });
   // Titel: Art des Kampfes (Backend, `FightKinds`), mit Objective „Teamfight um Baron Nashor“; ein einzelner Turm neben einem Kill zählt nicht als Ziel.
   const objectives = [...new Set(parts.filter((e) => e.type !== 'kill' && (e.detail !== 'TOWER_BUILDING' || killCount > 1)).map(eventName))];
-  // Ein einfacher Kill heißt Solo-Kill, wenn kein Assist dabei war.
-  const kindName = parts.length === 1 && fight.kind === 'Kill' && !parts[0].assists?.length ? 'Solo-Kill' : fight.kind;
+  // Ein einfacher Kill heißt Solo-Kill, wenn ein Champion ihn ohne Assist geholt hat.
+  const kindName = parts.length === 1 && fight.kind === 'Kill' && isSolo(parts[0]) ? 'Solo-Kill' : fight.kind;
   const single = ['Kill', 'Solo-Kill', '2v2-Kill', 'Jungle-Kill', 'Gank', 'Roam'].includes(fight.kind);
   const title = parts.length === 1 && parts[0].firstBlood ? `First Blood · ${kindName}` : fight.kind === 'Objective' ? [...new Set(parts.map(eventName))].join(', ') : single && objectives.length ? objectives.join(', ') : objectives.length ? `${kindName} um ${objectives.join(', ')}` : kindName;
   // Die Kopfzeile zählt nur die Sprünge der Ereignisse des Kampfes; die Minute danach steht im Tooltip.
@@ -119,7 +122,7 @@ export function MatchEvents({ match, data, timeline, view, setView }) {
     if (!fight) {
       return 'Kill';
     }
-    return fight.events.length === 1 && fight.kind === 'Kill' && !e.assists?.length ? 'Solo-Kill' : fight.kind;
+    return fight.events.length === 1 && fight.kind === 'Kill' && isSolo(e) ? 'Solo-Kill' : fight.kind;
   };
   // Monster nach Art: alle Drachen zusammen („Dragon“), dazu Elder Dragon, Baron, Herald, Void-Grubs, Atakhan.
   const monsterKey = (e) => (e.detail === 'ELDER_DRAGON' ? 'Elder Dragon' : e.detail?.includes('DRAGON') ? 'Dragon' : eventName(e));
@@ -162,7 +165,7 @@ export function MatchEvents({ match, data, timeline, view, setView }) {
       const fight = fights[fightOf.get(x.index)];
       const solo = fight ? fight.events.length === 1 : true;
       const kind = x.type === 'kill' ? (fight && fight.kind !== 'Kill' && fight.kind !== 'Objective' ? fight.kind : 'Kill') : eventName(x);
-      return `${duration(x.t)} ${solo ? (x.type === 'kill' ? (kind === 'Kill' ? (x.assists?.length ? 'Kill' : 'Solo-Kill') : kind) : kind) : 'anderer Kampf'}`;
+      return `${duration(x.t)} ${solo ? (x.type === 'kill' ? (kind === 'Kill' ? (isSolo(x) ? 'Solo-Kill' : 'Kill') : kind) : kind) : 'anderer Kampf'}`;
     };
     return html`<li key=${`between-${before.index}`} class="match-interlude muted">↳ Dazwischen: ${between.map(label).join(' · ')} (siehe unten)</li>`;
   };

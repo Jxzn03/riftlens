@@ -42,7 +42,8 @@ public final class ItemPassiveTextParser {
             rule("gain " + N + "% hsp and " + N + " ap (?:for every|per) 100% base mana regen(?:eration)?",
                     m -> List.of(new Effect(StatType.HSP_PER_100_BASE_MANA_REGEN, number(m, 1)),
                             new Effect(StatType.AP_PER_100_BASE_MANA_REGEN, number(m, 2)))),
-            rule("gain " + N + " \\(\\+ " + N + "%/" + N + "% bonus ad\\) ability haste",
+            // Wiki: "13% melee / 10% ranged", Data Dragon: "13%/10%"
+            rule("gain " + N + " \\(\\+ " + N + "%(?: melee)? ?/ ?" + N + "%(?: ranged)? bonus ad\\) ability haste",
                     m -> hasteFromAd(number(m, 1), number(m, 2), number(m, 3))),
             rule("gain " + N + " \\(\\+ " + N + "% bonus ad\\) ability haste",
                     m -> hasteFromAd(number(m, 1), number(m, 2), number(m, 2))),

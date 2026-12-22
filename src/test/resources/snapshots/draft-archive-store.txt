@@ -176,7 +176,7 @@
   } ],
   "trash" : [ ]
 }
-=== result -> Entry[id=id1, savedAt=2026-11-16T18:00:00Z, patch=16.22, draft=Draft[ally=[Slot[champion=1, forcedRole=null], Slot[champion=2, forcedRole=null], Slot[champion=3, forcedRole=null], Slot[champion=4, forcedRole=null], Slot[champion=5, forcedRole=null]], enemy=[Slot[champion=6, forcedRole=null], Slot[champion=7, forcedRole=null], Slot[champion=8, forcedRole=null], Slot[champion=9, forcedRole=null], Slot[champion=10, forcedRole=null]], bans=[90]], shownRoles={1=Top}, result=WIN, ownRole=Mid]
+=== result -> Entry[id=id1, savedAt=2026-11-16T18:00:00Z, patch=16.22, draft=Draft[ally=[Slot[champion=1, forcedRole=null], Slot[champion=2, forcedRole=null], Slot[champion=3, forcedRole=null], Slot[champion=4, forcedRole=null], Slot[champion=5, forcedRole=null]], enemy=[Slot[champion=6, forcedRole=null], Slot[champion=7, forcedRole=null], Slot[champion=8, forcedRole=null], Slot[champion=9, forcedRole=null], Slot[champion=10, forcedRole=null]], bans=[90], shownRoles={1=Top}], result=WIN, ownRole=Mid]
 {
   "version" : 1,
   "entries" : [ {
@@ -261,7 +261,7 @@
   } ],
   "trash" : [ ]
 }
-=== result gleich -> Entry[id=id1, savedAt=2026-11-16T18:00:00Z, patch=16.22, draft=Draft[ally=[Slot[champion=1, forcedRole=null], Slot[champion=2, forcedRole=null], Slot[champion=3, forcedRole=null], Slot[champion=4, forcedRole=null], Slot[champion=5, forcedRole=null]], enemy=[Slot[champion=6, forcedRole=null], Slot[champion=7, forcedRole=null], Slot[champion=8, forcedRole=null], Slot[champion=9, forcedRole=null], Slot[champion=10, forcedRole=null]], bans=[90]], shownRoles={1=Top}, result=WIN, ownRole=Mid]
+=== result gleich -> Entry[id=id1, savedAt=2026-11-16T18:00:00Z, patch=16.22, draft=Draft[ally=[Slot[champion=1, forcedRole=null], Slot[champion=2, forcedRole=null], Slot[champion=3, forcedRole=null], Slot[champion=4, forcedRole=null], Slot[champion=5, forcedRole=null]], enemy=[Slot[champion=6, forcedRole=null], Slot[champion=7, forcedRole=null], Slot[champion=8, forcedRole=null], Slot[champion=9, forcedRole=null], Slot[champion=10, forcedRole=null]], bans=[90], shownRoles={1=Top}], result=WIN, ownRole=Mid]
 {
   "version" : 1,
   "entries" : [ {
@@ -346,7 +346,7 @@
   } ],
   "trash" : [ ]
 }
-=== eigene Rolle -> Entry[id=id2, savedAt=2026-11-16T18:02:00Z, patch=, draft=Draft[ally=[Slot[champion=11, forcedRole=null], Slot[champion=12, forcedRole=null], Slot[champion=13, forcedRole=null], Slot[champion=14, forcedRole=null], Slot[champion=15, forcedRole=null]], enemy=[Slot[champion=16, forcedRole=null], Slot[champion=17, forcedRole=null], Slot[champion=18, forcedRole=null], Slot[champion=19, forcedRole=null], Slot[champion=20, forcedRole=null]], bans=[]], shownRoles={}, result=null, ownRole=Top]
+=== eigene Rolle -> Entry[id=id2, savedAt=2026-11-16T18:02:00Z, patch=, draft=Draft[ally=[Slot[champion=11, forcedRole=null], Slot[champion=12, forcedRole=null], Slot[champion=13, forcedRole=null], Slot[champion=14, forcedRole=null], Slot[champion=15, forcedRole=null]], enemy=[Slot[champion=16, forcedRole=null], Slot[champion=17, forcedRole=null], Slot[champion=18, forcedRole=null], Slot[champion=19, forcedRole=null], Slot[champion=20, forcedRole=null]], bans=[], shownRoles={}], result=null, ownRole=Top]
 {
   "version" : 1,
   "entries" : [ {
@@ -432,7 +432,7 @@
   } ],
   "trash" : [ ]
 }
-=== rollen -> Entry[id=id1, savedAt=2026-11-16T18:00:00Z, patch=16.22, draft=Draft[ally=[Slot[champion=1, forcedRole=Top], Slot[champion=2, forcedRole=Jungle], Slot[champion=3, forcedRole=Mid], Slot[champion=4, forcedRole=ADC], Slot[champion=5, forcedRole=Support]], enemy=[Slot[champion=6, forcedRole=Top], Slot[champion=7, forcedRole=Jungle], Slot[champion=8, forcedRole=Mid], Slot[champion=9, forcedRole=ADC], Slot[champion=10, forcedRole=Support]], bans=[90]], shownRoles={}, result=WIN, ownRole=Mid]
+=== rollen -> Entry[id=id1, savedAt=2026-11-16T18:00:00Z, patch=16.22, draft=Draft[ally=[Slot[champion=1, forcedRole=Top], Slot[champion=2, forcedRole=Jungle], Slot[champion=3, forcedRole=Mid], Slot[champion=4, forcedRole=ADC], Slot[champion=5, forcedRole=Support]], enemy=[Slot[champion=6, forcedRole=Top], Slot[champion=7, forcedRole=Jungle], Slot[champion=8, forcedRole=Mid], Slot[champion=9, forcedRole=ADC], Slot[champion=10, forcedRole=Support]], bans=[90], shownRoles={}], result=WIN, ownRole=Mid]
 {
   "version" : 1,
   "entries" : [ {
@@ -763,7 +763,7 @@
   } ],
   "trash" : [ ]
 }
-=== rekonstruieren -> Entry[id=id3, savedAt=2026-11-01T00:00:00Z, patch=16.21, draft=Draft[ally=[Slot[champion=31, forcedRole=null], Slot[champion=32, forcedRole=null], Slot[champion=33, forcedRole=null], Slot[champion=34, forcedRole=null], Slot[champion=35, forcedRole=null]], enemy=[Slot[champion=36, forcedRole=null], Slot[champion=37, forcedRole=null], Slot[champion=38, forcedRole=null], Slot[champion=39, forcedRole=null], Slot[champion=40, forcedRole=null]], bans=[]], shownRoles={}, result=null, ownRole=null]
+=== rekonstruieren -> Entry[id=id3, savedAt=2026-11-01T00:00:00Z, patch=16.21, draft=Draft[ally=[Slot[champion=31, forcedRole=null], Slot[champion=32, forcedRole=null], Slot[champion=33, forcedRole=null], Slot[champion=34, forcedRole=null], Slot[champion=35, forcedRole=null]], enemy=[Slot[champion=36, forcedRole=null], Slot[champion=37, forcedRole=null], Slot[champion=38, forcedRole=null], Slot[champion=39, forcedRole=null], Slot[champion=40, forcedRole=null]], bans=[], shownRoles={}], result=null, ownRole=null]
 {
   "version" : 1,
   "entries" : [ {

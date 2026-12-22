@@ -32,9 +32,9 @@ class LolalyticsReportTest {
     @Test
     void blindPickNeedsMoreGamesPerMatchupThanTheCounters() {
         LolalyticsReport few = report(700);
-        assertEquals(10, few.counters().delta().size());
-        assertNull(few.blind(), "unter der Grenze der Ranglisten");
-        assertNotNull(report(1000).blind());
+        assertEquals(10, few.matchups().counters().delta().size());
+        assertNull(few.matchups().blind(), "unter der Grenze der Ranglisten");
+        assertNotNull(report(1000).matchups().blind());
     }
 
     private static LolalyticsBuild.Entry entry(String key, double winRate, int games) {
@@ -53,7 +53,7 @@ class LolalyticsReportTest {
                 new LolalyticsBuild.Skills(List.of(), List.of(), List.of()), List.of(),
                 new LolalyticsPairs(Map.of()), new LolalyticsBuild.Damage(0, 0, 0), List.of(), slots);
         return LolalyticsReport.of(build, new GameData("16.22.1", false, List.of(), List.of(), List.of(), List.of()), "top")
-                .combos().get(1);
+                .items().combos().get(1);
     }
 
     private static List<Integer> aboveMin(LolalyticsReport.Combos combos) {

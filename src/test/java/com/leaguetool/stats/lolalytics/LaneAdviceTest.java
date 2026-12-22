@@ -41,7 +41,7 @@ class LaneAdviceTest {
         LolalyticsBuild matchup = withRunes(build(5000, 0.5), Map.of(8112, new Entry("8112", 0.48, 0.5, 2500),
                 8230, new Entry("8230", 0.56, 0.5, 2500)), Map.of(), usual);
         LaneAdvice.Advice advice = LaneAdvice.of(general, matchup, LaneAdviceTest::rune);
-        assertEquals("8230", advice.keystone().orElseThrow().best());
+        assertEquals(8230, advice.keystone().orElseThrow().best());
         assertTrue(advice.assembled());
         assertEquals(List.of(8230, 8221, 8212, 8213), advice.page().orElseThrow().primary());
         assertEquals(List.of(8411, 8413), advice.page().orElseThrow().sub());
@@ -75,14 +75,14 @@ class LaneAdviceTest {
         assertEquals(usual, advice.standardPage().orElseThrow());
     }
 
-    private static LaneAdvice.Choice skills(LolalyticsBuild matchup) {
+    private static LaneAdvice.Choice<String> skills(LolalyticsBuild matchup) {
         LolalyticsBuild general = build(100_000, 0.5, new Entry("QWE", 0.5, 0.8, 80_000), new Entry("QEW", 0.5, 0.2, 20_000));
         return LaneAdvice.of(general, matchup, LaneAdviceTest::rune).skills().orElseThrow();
     }
 
     @Test
     void aClearlyBetterOrderWithManyGamesIsRecommended() {
-        LaneAdvice.Choice choice = skills(build(5000, 0.5, new Entry("QWE", 0.49, 0.6, 3000), new Entry("QEW", 0.54, 0.4, 2000)));
+        LaneAdvice.Choice<String> choice = skills(build(5000, 0.5, new Entry("QWE", 0.49, 0.6, 3000), new Entry("QEW", 0.54, 0.4, 2000)));
         assertEquals("QWE", choice.standard());
         assertEquals("QEW", choice.best());
         assertTrue(choice.gain() > 0.03 && choice.gain() < 0.05, "gedämpfter Gewinn: " + choice.gain());
@@ -90,7 +90,7 @@ class LaneAdviceTest {
 
     @Test
     void aLuckySmallSampleKeepsTheStandard() {
-        LaneAdvice.Choice choice = skills(build(1000, 0.5, new Entry("QWE", 0.5, 0.97, 970), new Entry("QEW", 0.8, 0.03, 30)));
+        LaneAdvice.Choice<String> choice = skills(build(1000, 0.5, new Entry("QWE", 0.5, 0.97, 970), new Entry("QEW", 0.8, 0.03, 30)));
         assertEquals("QWE", choice.best());
         assertEquals(0, choice.gain());
     }
@@ -105,6 +105,6 @@ class LaneAdviceTest {
         LaneAdvice.Advice advice = LaneAdvice.of(build(10, 0.5), build(10, 0.5), LaneAdviceTest::rune);
         assertTrue(advice.skills().isEmpty());
         assertTrue(advice.page().isEmpty());
-        assertEquals("8112", advice.keystone().orElseThrow().best());
+        assertEquals(8112, advice.keystone().orElseThrow().best());
     }
 }

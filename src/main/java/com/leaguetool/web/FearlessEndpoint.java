@@ -1,5 +1,6 @@
 package com.leaguetool.web;
 
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.leaguetool.data.GameData;
 import com.leaguetool.draft.Draft;
@@ -13,7 +14,6 @@ import com.leaguetool.draft.FearlessStore;
 import com.leaguetool.draft.RoleOrder;
 import com.leaguetool.draft.RolePredictor.Slot;
 import com.leaguetool.draft.Trash;
-import com.leaguetool.model.Role;
 import com.leaguetool.util.Json;
 
 import java.io.IOException;
@@ -170,22 +170,52 @@ final class FearlessEndpoint {
     }
 
     private static Game ordered(Game game) {
-        return new Game(game.number(), game.playedAt(), game.patch(), RoleOrder.sort(game.draft(), game.shownRoles()), game.result(),
-                game.shownRoles());
+        return new Game(game.number(), game.playedAt(), game.patch(), RoleOrder.sort(game.draft()), game.result());
     }
 
-    Map<String, Object> state() throws IOException {
+    /**
+     * Stand für den Tab.
+     *
+     * @param locked je Spiel zuerst dein Team, dann der Gegner, jeweils Top bis Support (Sperrleiste im Tab)
+     */
+    private record State(Map<String, Object> active, Object locked, List<Map<String, Object>> finished, long trashDays,
+                         List<Map<String, Object>> trash, List<String> formats, int maxLabelLength, int maxGames) {
+    }
+
+    // Antworten auf Änderungen: der neue Stand und dazu, was passiert ist.
+
+    private record Restored(@JsonUnwrapped State state, int draftsRestored) {
+    }
+
+    private record GameRemoved(@JsonUnwrapped State state, boolean draftRecreated) {
+    }
+
+    private record DraftsSynced(@JsonUnwrapped State state, int draftsUpdated, boolean draftsRecreated) {
+    }
+
+    private record SeriesChanged(@JsonUnwrapped State state, boolean reopened, boolean reopenBlocked, boolean ended) {
+    }
+
+    private record GameAdded(@JsonUnwrapped State state, boolean draftRecorded, int game, boolean ended,
+                             Map<String, Object> series) {
+    }
+
+    private record DraftAdded(@JsonUnwrapped State state, int game, boolean ended) {
+    }
+
+    private record GameUndone(@JsonUnwrapped State state, Map<String, Object> undone) {
+    }
+
+    private record SeriesDeleted(@JsonUnwrapped State state, int draftsMoved) {
+    }
+
+    private State state() throws IOException {
         FearlessSeries active = archive.series().active().map(FearlessEndpoint::ordered).orElse(null);
-        return Json.obj(
-                "active", active == null ? null : series(active),
-                // Je Spiel zuerst dein Team, dann der Gegner, jeweils Top bis Support (Sperrleiste im Tab).
-                "locked", active == null ? List.of() : locked(active.locked()),
-                "finished", archive.series().finished(limit()).stream().map(s -> series(ordered(s))).toList(),
-                "trashDays", Trash.RETENTION.toDays(),
-                "trash", trash(),
-                "formats", Arrays.stream(Format.values()).map(Format::name).toList(),
-                "maxLabelLength", FearlessSeries.MAX_LABEL_LENGTH,
-                "maxGames", FearlessSeries.MAX_GAMES);
+        return new State(active == null ? null : series(active),
+                active == null ? List.of() : locked(active.locked()),
+                archive.series().finished(limit()).stream().map(s -> series(ordered(s))).toList(),
+                Trash.RETENTION.toDays(), trash(), Arrays.stream(Format.values()).map(Format::name).toList(),
+                FearlessSeries.MAX_LABEL_LENGTH, FearlessSeries.MAX_GAMES);
     }
 
     /** Papierkorb: gelöschte Serien, zuletzt gelöschte zuerst. */
@@ -203,9 +233,7 @@ final class FearlessEndpoint {
         if (restored == null) {
             throw new ApiException(404, "Serie nicht im Papierkorb");
         }
-        Map<String, Object> response = state();
-        response.put("draftsRestored", restored);
-        return response;
+        return new Restored(state(), restored);
     }
 
     /** {@code DELETE /api/fearless/trash/<id>} */
@@ -233,9 +261,7 @@ final class FearlessEndpoint {
      */
     private Object removeGame(String id, int number) throws IOException {
         FearlessArchive.Synced synced = found(checked(404, () -> archive.removeGame(id, number)));
-        Map<String, Object> response = state();
-        response.put("draftRecreated", synced.recreated());
-        return response;
+        return new GameRemoved(state(), synced.recreated());
     }
 
     /**
@@ -247,16 +273,12 @@ final class FearlessEndpoint {
     private Object replaceGame(String id, int number, JsonNode body) throws IOException {
         GameData data = ctx.awaitData();
         Draft board = BoardInput.board(body, data, "Nur vollständige Drafts zählen als Game.");
-        Map<Integer, Role> shownRoles = BoardInput.shownRoles(body.path("shownRoles"), board.ally(), board.enemy());
-        FearlessArchive.Synced synced = found(checked(() -> archive.replaceGameDraft(id, number, board, shownRoles)));
+        FearlessArchive.Synced synced = found(checked(() -> archive.replaceGameDraft(id, number, board)));
         return synced(synced);
     }
 
-    private Map<String, Object> synced(FearlessArchive.Synced synced) throws IOException {
-        Map<String, Object> response = state();
-        response.put("draftsUpdated", synced.updated());
-        response.put("draftsRecreated", synced.recreated());
-        return response;
+    private Object synced(FearlessArchive.Synced synced) throws IOException {
+        return new DraftsSynced(state(), synced.updated(), synced.recreated());
     }
 
     /**
@@ -276,11 +298,7 @@ final class FearlessEndpoint {
     private Object updateGameResult(String id, int number, JsonNode body) throws IOException {
         Result result = result(body);
         FearlessStore.ResultChange change = found(checked(() -> archive.series().updateGameResult(id, number, result)));
-        Map<String, Object> response = state();
-        response.put("reopened", change.reopened());
-        response.put("reopenBlocked", change.blocked());
-        response.put("ended", !change.series().active());
-        return response;
+        return new SeriesChanged(state(), change.reopened(), change.blocked(), !change.series().active());
     }
 
     private static Result result(JsonNode body) {
@@ -300,19 +318,13 @@ final class FearlessEndpoint {
         GameData data = ctx.awaitData();
         Draft board = BoardInput.board(body, data, "Nur vollständige Drafts zählen als Game.");
         Result result = result(body);
-        Map<Integer, Role> shownRoles = BoardInput.shownRoles(body.path("shownRoles"), board.ally(), board.enemy());
 
         FearlessSeries active = archive.series().active().orElseThrow(() -> new ApiException(409, "Es läuft keine Fearless-Serie."));
         requireFree(active, board, data);
-        FearlessArchive.Added added = checked(() -> archive.addGame(board, result, data.patch(), shownRoles, limit()));
+        FearlessArchive.Added added = checked(() -> archive.addGame(board, result, data.patch(), limit()));
         FearlessSeries updated = added.series();
-        Map<String, Object> response = state();
-        // Das Spiel steht auch unter „Drafts“ (dort als Spiel der Serie gekennzeichnet).
-        response.put("draftRecorded", added.recorded());
-        response.put("game", updated.games().size());
-        response.put("ended", !updated.active());
-        response.put("series", series(ordered(updated)));
-        return response;
+        // draftRecorded: Das Spiel steht auch unter „Drafts“ (dort als Spiel der Serie gekennzeichnet).
+        return new GameAdded(state(), added.recorded(), updated.games().size(), !updated.active(), series(ordered(updated)));
     }
 
     /**
@@ -327,10 +339,7 @@ final class FearlessEndpoint {
         FearlessSeries series = found(archive.series().series(id).orElse(null));
         requireFree(series, entry.draft(), data);
         FearlessSeries updated = found(checked(() -> archive.addDraft(id, entry)));
-        Map<String, Object> response = state();
-        response.put("game", updated.games().size());
-        response.put("ended", series.active() && !updated.active());
-        return response;
+        return new DraftAdded(state(), updated.games().size(), series.active() && !updated.active());
     }
 
     /** 400 mit den Namen, wenn Champions des Drafts in der Serie schon gespielt wurden. */
@@ -344,9 +353,7 @@ final class FearlessEndpoint {
 
     private Object undo() throws IOException {
         Game game = checked(() -> archive.series().undoLastGame(limit()));
-        Map<String, Object> response = state();
-        response.put("undone", game(ordered(game)));
-        return response;
+        return new GameUndone(state(), game(ordered(game)));
     }
 
     /**
@@ -372,12 +379,8 @@ final class FearlessEndpoint {
             FearlessSeries reordered = numbers == null ? series : series.withOrder(numbers);
             return rename ? reordered.withLabel(label) : reordered;
         })));
-        Map<String, Object> response = state();
-        response.put("ended", wasActive && !change.series().active());
-        // Mehr Spiele für eine volle, beendete Serie: Sie läuft wieder (oder nicht, weil schon eine andere läuft).
-        response.put("reopened", change.reopened());
-        response.put("reopenBlocked", change.blocked());
-        return response;
+        // reopened: Mehr Spiele für eine volle, beendete Serie lassen sie wieder laufen (oder nicht, weil eine andere läuft).
+        return new SeriesChanged(state(), change.reopened(), change.blocked(), wasActive && !change.series().active());
     }
 
     private static List<Integer> gameNumbers(JsonNode order) {
@@ -400,9 +403,7 @@ final class FearlessEndpoint {
         if (moved == null) {
             throw new ApiException(404, "Serie nicht gefunden");
         }
-        Map<String, Object> response = state();
-        response.put("draftsMoved", moved);
-        return response;
+        return new SeriesDeleted(state(), moved);
     }
 
     // ------------------------------------------------------------------ Hilfen

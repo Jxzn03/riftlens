@@ -32,7 +32,7 @@ für die Draft-Synergien behalten ihre 12 Stunden Cache.
 | `cache/_global/rune-effects/` | Stand und Verlauf der automatisch abgeglichenen Runen- und Shard-Werte |
 | `cache/_global/riot/history/…` | Match-Historie je Spieler (gzip, Summoner-Tab) |
 | `cache/_global/riot/participants/…` | Alle Teilnehmer je Match (gzip) |
-| `cache/_global/riot/timeline/…` | Timeline je geöffnetem Match (gzip) |
+| `cache/_global/riot/timeline/…` | Timeline je Match (gzip): aufgeklappte, dazu die neuesten eigener Konten und Favoriten |
 | `cache/_global/riot/ids.json` | Riot-IDs früherer Abfragen mit PUUID |
 | `cache/_global/riot/match/…` | Früherer Match-Cache; wird nur noch gelesen und in die Historie übernommen |
 | `cache/_global/item-passives/` | Stand und Verlauf der automatischen Item-Passiv-Updates |

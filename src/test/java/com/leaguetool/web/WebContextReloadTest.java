@@ -7,8 +7,8 @@ import com.leaguetool.config.AppSettings;
 import com.leaguetool.data.GameData;
 import com.leaguetool.data.wiki.WikiClient;
 import com.leaguetool.data.wiki.WikiTestPages;
+import com.leaguetool.testutil.Await;
 import com.leaguetool.testutil.FakeHttpFetcher;
-import com.leaguetool.testutil.Fixtures;
 import com.leaguetool.testutil.Json;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,8 +25,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -73,27 +74,13 @@ class WebContextReloadTest {
     }
 
     private void serve(String patch) {
-        String data = BASE + "/cdn/" + patch + "/data/en_US/";
-        fake.respond(data + "champion.json", Fixtures.read("ddragon/champion.json"))
-                .respond(data + "item.json", Fixtures.read("ddragon/item.json"))
-                .respond(data + "runesReforged.json", Fixtures.read("ddragon/runesReforged.json"))
-                .respond(data + "summoner.json", Fixtures.read("ddragon/summoner.json"));
+        fake.respondDataDragon(BASE, patch);
     }
 
     private WebContext context() {
         WebContext ctx = new WebContext(settings, fake, BASE);
         contexts.add(ctx);
         return ctx;
-    }
-
-    private static void waitFor(BooleanSupplier condition, String what) throws InterruptedException {
-        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (!condition.getAsBoolean()) {
-            if (System.nanoTime() > end) {
-                throw new AssertionError("Zeitüberschreitung: " + what);
-            }
-            Thread.sleep(10);
-        }
     }
 
     private JsonNode bootstrap(WebContext ctx) throws Exception {
@@ -106,7 +93,7 @@ class WebContextReloadTest {
         CountDownLatch latch = fake.hold(heldItems);
         WebContext ctx = context();
         CompletableFuture<GameData> first = ctx.reload();
-        waitFor(() -> fake.requests().contains(heldItems), "erster Lauf hängt in item.json");
+        Await.until("erster Lauf hängt in item.json", () -> fake.requests().contains(heldItems));
 
         // Währenddessen erscheint ein neuer Patch (z. B. nach dem Umschalten auf online) und es wird neu geladen.
         serve(NEW);
@@ -129,9 +116,9 @@ class WebContextReloadTest {
     void simultaneousFirstAccessesStartOnlyOneLoad() throws Exception {
         WebContext ctx = context();
         int threads = 16;
-        java.util.concurrent.CyclicBarrier start = new java.util.concurrent.CyclicBarrier(threads);
+        CyclicBarrier start = new CyclicBarrier(threads);
         List<CompletableFuture<GameData>> results = new ArrayList<>();
-        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(threads)) {
+        try (var pool = Executors.newFixedThreadPool(threads)) {
             for (int i = 0; i < threads; i++) {
                 results.add(CompletableFuture.supplyAsync(() -> {
                     try {
@@ -156,7 +143,7 @@ class WebContextReloadTest {
         WebContext ctx = context();
         ctx.reload().join();
         ctx.reload().join();
-        WebContext.Snapshot s = ctx.awaitSnapshot();
+        DataLoader.Snapshot s = ctx.awaitSnapshot();
         assertEquals(2, s.version());
         JsonNode boot = bootstrap(ctx);
         assertEquals(s.version(), boot.path("version").asInt());
@@ -222,13 +209,13 @@ class WebContextReloadTest {
         assertEquals(1, ctx.dataVersion());
 
         wikiAnswers.countDown();
-        waitFor(() -> ctx.dataVersion() == 2, "neuer Datenstand nach der Erneuerung");
+        Await.until("neuer Datenstand nach der Erneuerung", () -> ctx.dataVersion() == 2);
         assertEquals(35, zhonyaValue(bootstrap(ctx)));
         assertEquals(2, bootstrap(ctx).path("version").asInt());
         assertTrue(ctx.awaitSnapshot().passives().changes().stream().anyMatch(c -> c.contains("30 % → 35 %")),
                 ctx.awaitSnapshot().passives().changes().toString());
         assertEquals(2, itemDataRequests(), "genau ein Abruf für die Erneuerung");
-        waitFor(() -> events.size() == 2, "zwei data-changed");
+        Await.until("zwei data-changed", () -> events.size() == 2);
 
         // Danach ist der Stand frisch: erneutes Laden ohne Abruf und ohne weiteren Wechsel im Ergebnis.
         ctx.reload().get(10, TimeUnit.SECONDS);

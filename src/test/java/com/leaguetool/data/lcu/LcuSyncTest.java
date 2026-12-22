@@ -113,7 +113,7 @@ class LcuSyncTest {
         found = Optional.of(LOCKFILE);
         assertEquals(LcuSync.Status.IDLE, poll().status());
 
-        client.session = ChampSelectTest.json(ChampSelectTest.DRAFT);
+        client.session = TestSessions.draft();
         LcuSync.State state = poll();
         assertEquals(LcuSync.Status.CHAMP_SELECT, state.status());
         assertEquals(103, state.champSelect().ally().get(1).champion());
@@ -133,7 +133,7 @@ class LcuSyncTest {
     @Test
     void onlyChangesArePublished() {
         sync.setEnabled(true);
-        client.session = ChampSelectTest.json(ChampSelectTest.DRAFT);
+        client.session = TestSessions.draft();
         poll();
         int count = published.size();
         poll();
@@ -159,7 +159,7 @@ class LcuSyncTest {
 
     @Test
     void champSelectBelongsOnlyToTheChampSelectState() {
-        ChampSelect cs = ChampSelect.parse(ChampSelectTest.json(ChampSelectTest.DRAFT));
+        ChampSelect cs = ChampSelect.parse(TestSessions.draft());
         assertThrows(IllegalArgumentException.class,
                 () -> new LcuSync.State(LcuSync.Status.IDLE, "", cs));
         assertThrows(IllegalArgumentException.class,
@@ -181,7 +181,7 @@ class LcuSyncTest {
     @Test
     void disablingStopsAndForgetsTheConnection() {
         sync.setEnabled(true);
-        client.session = ChampSelectTest.json(ChampSelectTest.DRAFT);
+        client.session = TestSessions.draft();
         poll();
         sync.setEnabled(false);
         assertEquals(LcuSync.Status.OFF, sync.state().status());
@@ -193,7 +193,7 @@ class LcuSyncTest {
     @Test
     void onlyTheAllowedReadOnlyEndpointsAreUsed() {
         sync.setEnabled(true);
-        client.session = ChampSelectTest.json(ChampSelectTest.DRAFT);
+        client.session = TestSessions.draft();
         poll();
         assertTrue(EnumSet.allOf(LcuEndpoint.class).containsAll(client.calls));
         assertEquals(List.of("/lol-champ-select/v1/session"),
@@ -216,7 +216,7 @@ class LcuSyncTest {
             scheduler.runNext();
             assertEquals(LcuSync.IDLE_DELAY_MS, scheduler.lastDelay());
 
-            client.session = ChampSelectTest.json(ChampSelectTest.DRAFT);
+            client.session = TestSessions.draft();
             scheduler.runNext();
             assertEquals(LcuSync.CHAMP_SELECT_DELAY_MS, scheduler.lastDelay());
             assertEquals(1, scheduler.pending());

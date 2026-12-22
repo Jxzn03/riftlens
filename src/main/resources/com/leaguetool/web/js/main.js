@@ -1,6 +1,6 @@
 // Start der Oberfläche.
 import { html, render } from '/vendor/htm-preact.js';
-import { store, startRouter } from './core.js';
+import { store, startRouter, momentsLoaded } from './core.js';
 import { installTooltips } from './ui.js';
 import { App } from './shell.js';
 import { loadData, loadUiState } from './startup.js';
@@ -18,7 +18,7 @@ function connectEvents() {
     }
   });
   events.addEventListener('summoner-progress', (e) => store.set({ summonerProgress: JSON.parse(e.data) }));
-  events.addEventListener('summoner-moments', () => store.set({ momentsVersion: store.get().momentsVersion + 1 }));
+  events.addEventListener('summoner-moments', momentsLoaded);
   // Riots Rate-Limit hält eine Anfrage spürbar auf: Ende merken, Statusleiste und Summoner-Tab zählen herunter.
   events.addEventListener('riot-wait', (e) => store.set({ riotWaitUntil: Math.max(store.get().riotWaitUntil || 0, JSON.parse(e.data).until) }));
   events.addEventListener('draft-progress', (e) => store.set({ draftProgress: JSON.parse(e.data) }));

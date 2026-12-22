@@ -3,6 +3,7 @@ package com.leaguetool.data.opgg;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.leaguetool.data.http.SingleFlight;
 import com.leaguetool.cache.FileCache;
 import com.leaguetool.data.http.FailurePause;
 import com.leaguetool.data.http.HttpFetcher;
@@ -20,8 +21,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.function.Supplier;
 
@@ -60,7 +59,7 @@ public final class OpggLaneClient {
     private final FileCache cache;
     private final Duration minInterval;
     private final Supplier<Instant> notBefore;
-    private final Set<String> refreshing = ConcurrentHashMap.newKeySet();
+    private final SingleFlight refreshes = new SingleFlight();
     private final Executor refreshExecutor;
     private final Object throttleLock = new Object();
     private long nextRequestNanos = System.nanoTime();
@@ -106,16 +105,14 @@ public final class OpggLaneClient {
 
     /** Höchstens eine Erneuerung je Eintrag gleichzeitig; schlägt sie fehl, bleibt der alte Eintrag. */
     private void refreshIfOld(String key, FileCache.IoSupplier<String> fetch) throws IOException {
-        if (cache.isFresh(FileCache.GLOBAL, key, MAX_AGE, notBefore.get()) || !refreshing.add(key)) {
+        if (cache.isFresh(FileCache.GLOBAL, key, MAX_AGE, notBefore.get())) {
             return;
         }
-        refreshExecutor.execute(() -> {
+        refreshes.submit(key, refreshExecutor, () -> {
             try {
                 cache.writeText(FileCache.GLOBAL, key, fetch.get());
             } catch (IOException | RuntimeException e) {
                 LOG.log(System.Logger.Level.DEBUG, "OP.GG-Eintrag nicht erneuert: " + key + " (" + e + ")");
-            } finally {
-                refreshing.remove(key);
             }
         });
     }

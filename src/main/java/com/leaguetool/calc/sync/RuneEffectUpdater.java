@@ -89,8 +89,8 @@ public final class RuneEffectUpdater {
             store.appendHistory(data.patch(), changes);
         } catch (IOException | RuntimeException e) {
             RuneEffects.install(previous, previousRows);
-            latest = new UpdateReport(data.patch(), LocalDate.now().toString(), previous.size(), List.of(), List.of(),
-                    List.of("Abgleich fehlgeschlagen, letzter Stand bleibt aktiv: " + e.getMessage()));
+            latest = UpdateReport.failed(data.patch(), previous.size(),
+                    "Abgleich fehlgeschlagen, letzter Stand bleibt aktiv: " + e.getMessage());
         }
         return latest;
     }
@@ -114,7 +114,7 @@ public final class RuneEffectUpdater {
         Map<Integer, String> out = new HashMap<>();
         for (RuneTree tree : data.runeTrees()) {
             tree.runes().forEach((Rune r) -> out.put(r.id(),
-                    Text.htmlToPlain(r.longDesc()).replaceAll("\\s+", " ").strip()));
+                    Text.collapseSpaces(Text.htmlToPlain(r.longDesc())).strip()));
         }
         return out;
     }
@@ -134,7 +134,7 @@ public final class RuneEffectUpdater {
         int recognized = 0;
         Map<Integer, double[]> found = new HashMap<>();
         for (RuneEffects.Definition d : RuneEffects.definitions()) {
-            if (d.isShard()) {
+            if (d.shard()) {
                 continue;
             }
             runes++;
@@ -161,7 +161,7 @@ public final class RuneEffectUpdater {
         if (shards.isPresent()) {
             rows = shards.get().rows();
             for (RuneEffects.Definition d : RuneEffects.definitions()) {
-                if (!d.isShard()) {
+                if (!d.shard()) {
                     continue;
                 }
                 Double value = shards.get().values().get(d.id());

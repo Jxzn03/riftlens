@@ -43,7 +43,6 @@ die Liste nur lokal im UI-Zustand, wie die Favoriten.
 
 **Draft-Analyse:** vier klappbare Abschnitte (Stand bleibt gespeichert): Gesamteinschätzung (was den Draft entscheidet),
 Lane-Verlauf, Matchups & Profil (zugeklappt je Champion die Summe seiner Matchups), Champions & Synergien.
-
 **Archiv:** siehe [`nutzung-archiv.md`](nutzung-archiv.md) (Aufnahme, Papierkorb, Rollen nachträglich korrigieren,
 Ergebnis). **Fearless-Serien:** siehe [`nutzung-fearless.md`](nutzung-fearless.md) (Hard Fearless).
 

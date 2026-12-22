@@ -247,13 +247,13 @@ public final class WebServer implements AutoCloseable {
         }
         Path file;
         try {
-            file = ctx.image(ref);
+            file = ctx.images().get(ref);
         } catch (IOException e) {
             // Ohne Netz bleiben nicht gecachte Bilder leer (die Oberfläche blendet sie aus). Der Server versucht es
             // erst nach einer Weile wieder, so lange darf auch der Browser die Antwort behalten (offline nicht: Nach
             // dem Umschalten sollen die Bilder gleich kommen).
             ex.getResponseHeaders().set("Cache-Control", ctx.settings().offline() ? "no-store"
-                    : "private, max-age=" + TimeUnit.NANOSECONDS.toSeconds(WebContext.IMAGE_RETRY_NANOS));
+                    : "private, max-age=" + TimeUnit.NANOSECONDS.toSeconds(ImageCache.RETRY_NANOS));
             sendText(ex, 404, "Not Found");
             return;
         }

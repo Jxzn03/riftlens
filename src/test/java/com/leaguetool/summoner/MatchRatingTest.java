@@ -308,7 +308,7 @@ class MatchRatingTest {
     void riftScoresMatchTheSecondCalculation() {
         ObjectNode info = detailed(DETAILED, 420, "CLASSIC", true);
 
-        assertScores(info, 4.9, 3.0, 2.8, 3.3, 2.2, 5.0, 5.1, 6.8, 10.0, 7.5);
+        assertScores(info, 4.9, 2.9, 2.8, 3.3, 2.2, 5.0, 5.0, 6.8, 10.0, 7.5);
         // Viel erlittener Schaden, aber auch die meisten Tode: „frontline“ zählt gekürzt (ohne Kürzung 6,8).
         assertParts(info, 1, 1.9, 3.7, 2.4, 3.9, 6.5, 3.0, 6.0);
         assertParts(info, 5, 4.5, 4.3, 5.7, 5.8, 6.1, 4.5, 9.3);
@@ -319,7 +319,7 @@ class MatchRatingTest {
     /** In Swiftplay verdient der Support viel Gold, das ist dort nichts Besonderes. */
     @Test
     void swiftplayHasItsOwnGoldExpectation() {
-        assertScores(detailed(DETAILED, 480, "SWIFTPLAY", true), 4.7, 3.1, 2.6, 3.3, 1.8, 4.8, 5.2, 6.5, 10.0, 7.1);
+        assertScores(detailed(DETAILED, 480, "SWIFTPLAY", true), 4.7, 3.0, 2.6, 3.3, 1.8, 4.8, 5.1, 6.5, 10.0, 7.1);
     }
 
     /**
@@ -330,10 +330,10 @@ class MatchRatingTest {
     void theUsualLevelDependsOnTheGameLength() {
         ObjectNode longGame = detailed(DETAILED, 420, "CLASSIC", true).put("gameDuration", 2400);
 
-        assertScores(longGame, 4.5, 2.8, 2.4, 2.9, 2.2, 4.6, 4.9, 6.2, 10.0, 7.5);
+        assertScores(longGame, 4.5, 2.7, 2.4, 2.9, 2.2, 4.6, 4.8, 6.2, 10.0, 7.5);
         assertEquals(5.13, view(longGame).ratings().get(0).typical(), 0.001);
         assertScores(detailed(DETAILED, 480, "SWIFTPLAY", true).put("gameDuration", 2400),
-                4.7, 3.1, 2.6, 3.3, 1.8, 4.8, 5.2, 6.5, 10.0, 7.1);
+                4.7, 3.0, 2.6, 3.3, 1.8, 4.8, 5.1, 6.5, 10.0, 7.1);
     }
 
     @Test
@@ -359,6 +359,90 @@ class MatchRatingTest {
         assertTrue(ratings.get(1).parts().get("objectives") > ratings.get(0).parts().get("objectives"));
     }
 
+    /**
+     * Hat sein Team mehr als die Hälfte der Drachen, Grubs (drei wie ein Drache) und Herolde, steigt „objectives“ beim
+     * Jungler. Barone zählen nicht mit, und wer weniger hat, verliert nichts.
+     */
+    @Test
+    void monstersOfTheTeamOnlyHelpItsJungler() {
+        Map<Integer, MatchRating.Rating> before = view(detailed(DETAILED, 420, "CLASSIC", true)).ratings();
+        // 4 Drachen + 3 Grubs gegen 1 Drachen + Herald: 5 von 7, also 5 × (2 × 5/7 − 1) = 2,14 mehr im Teilwert.
+        Map<Integer, MatchRating.Rating> after = view(withMonsters(new int[]{4, 3, 0, 0}, new int[]{1, 0, 1, 2})).ratings();
+
+        assertEquals(2.14, after.get(1).steps().monsterBonus(), 0.001);
+        assertEquals(before.get(1).parts().get("objectives") + 2.14, after.get(1).parts().get("objectives"), 0.101);
+        assertTrue(after.get(1).score() > before.get(1).score());
+        after.forEach((slot, r) -> {
+            if (slot != 1) {
+                assertEquals(0.0, r.steps().monsterBonus(), "Platz " + slot);
+                assertEquals(before.get(slot).score(), r.score(), "Platz " + slot);
+            }
+        });
+        Map<Integer, MatchRating.Rating> even = view(withMonsters(new int[]{2, 0, 0, 3}, new int[]{1, 3, 0, 0})).ratings();
+        assertEquals(before.get(1).score(), even.get(1).score(), "Gleichstand, der Baron zählt nicht");
+        assertEquals(10.0, view(withMonsters(new int[]{0, 0, 0, 0}, new int[]{4, 3, 1, 0})).ratings().get(6).parts().get("objectives"),
+                "begrenzt auf 10");
+    }
+
+    /**
+     * Mit dem Gold der Lanes vor jedem Monster zählt der Bonus ab dem erwarteten Anteil statt ab der Hälfte: Zwei von drei
+     * Drachen sind mit schwachen Lanes viel, mit starken nichts Besonderes.
+     */
+    @Test
+    void theMonsterBonusDependsOnTheStateOfTheLanes() {
+        ObjectNode stored = MatchParticipants.compact(withMonsters(new int[]{2, 0, 0, 0}, new int[]{1, 0, 0, 0}));
+        MatchRating.Steps unknown = jungler(stored, 0).steps();
+        MatchRating.Steps behind = jungler(stored, -0.1).steps();
+        MatchRating.Steps ahead = jungler(stored, 0.1).steps();
+
+        assertEquals(null, unknown.monsterExpected());
+        assertEquals(1.67, unknown.monsterBonus(), 0.001);
+        // 1 / (1 + e^1,42) = 0,195; 10 × (0,667 − 0,195) = 4,72
+        assertEquals(0.19, behind.monsterExpected(), 0.011);
+        assertEquals(4.72, behind.monsterBonus(), 0.011);
+        assertEquals(0.81, ahead.monsterExpected(), 0.011);
+        assertEquals(0.0, ahead.monsterBonus());
+        assertTrue(behind.total() > unknown.total() && unknown.total() > ahead.total());
+    }
+
+    /** Die Erwartung ist an Ranked-Spielen gemessen: In Swiftplay zählt immer die Hälfte, auch mit gespeichertem Spielstand. */
+    @Test
+    void swiftplayIgnoresTheStateOfTheLanes() {
+        ObjectNode stored = MatchParticipants.compact(withMonsters(new int[]{2, 0, 0, 0}, new int[]{1, 0, 0, 0}))
+                .put("gameMode", "SWIFTPLAY");
+
+        MatchRating.Rating known = jungler(stored, -0.1);
+
+        assertEquals(null, known.steps().monsterExpected());
+        assertEquals(1.67, known.steps().monsterBonus(), 0.001);
+        assertEquals(jungler(stored, 0), known);
+    }
+
+    /** Wertung des blauen Junglers, bei {@code lead} 0 ohne gespeicherten Spielstand, sonst mit so viel Vorsprung vor drei Drachen. */
+    private static MatchRating.Rating jungler(ObjectNode stored, double lead) {
+        ObjectNode copy = stored.deepCopy();
+        if (lead != 0) {
+            ArrayNode states = copy.putArray(MonsterChances.FIELD);
+            for (int i = 0; i < 3; i++) {
+                states.addObject().put("kind", "DRAGON").put("lead", lead);
+            }
+        }
+        return MatchParticipants.view("EUW1_1", copy, Set.of(), Set.of()).ratings().get(1);
+    }
+
+    /** Drachen, Grubs, Herolde und Barone je Team. */
+    private static ObjectNode withMonsters(int[]... teams) {
+        ObjectNode info = detailed(DETAILED, 420, "CLASSIC", true);
+        String[] names = {"dragon", "horde", "riftHerald", "baron"};
+        for (int team = 0; team < teams.length; team++) {
+            ObjectNode objectives = ((ObjectNode) info.path("teams").get(team)).putObject("objectives");
+            for (int i = 0; i < names.length; i++) {
+                objectives.putObject(names[i]).put("kills", teams[team][i]);
+            }
+        }
+        return info;
+    }
+
     private static List<Double> objectiveShares(MatchRating.Rating rating) {
         return rating.steps().checks().stream().filter(c -> "objectives".equals(c.part())).map(MatchRating.Check::share).toList();
     }
@@ -379,7 +463,8 @@ class MatchRatingTest {
     @Test
     void theStepsAddUpToTheScore() {
         for (ObjectNode info : List.of(detailed(DETAILED, 420, "CLASSIC", true), detailed(STOMP, 420, "CLASSIC", true),
-                detailed(DETAILED, 450, "ARAM", false), detailed(DETAILED, 480, "SWIFTPLAY", true), info(LOPSIDED, true))) {
+                detailed(DETAILED, 450, "ARAM", false), detailed(DETAILED, 480, "SWIFTPLAY", true), info(LOPSIDED, true),
+                withMonsters(new int[]{4, 3, 0, 0}, new int[]{1, 0, 1, 2}))) {
             view(info).ratings().forEach((slot, r) -> {
                 MatchRating.Steps steps = r.steps();
                 double points = steps.points().values().stream().mapToDouble(Double::doubleValue).sum();
@@ -399,6 +484,8 @@ class MatchRatingTest {
                     double expected = Math.max(0, Math.min(10, 5 + 2 * mean));
                     if ("participation".equals(part)) {
                         expected = 5 + (expected - 5) * steps.certainty();
+                    } else if ("objectives".equals(part)) {
+                        expected = Math.min(10, expected + steps.monsterBonus());
                     } else if ("damage".equals(part) && Integer.valueOf(5).equals(r.weights().get("damage"))) {
                         expected = Math.max(5, expected); // Support
                     }
@@ -474,8 +561,8 @@ class MatchRatingTest {
         ObjectNode info = detailed(STOMP, 420, "CLASSIC", true);
         Map<Integer, MatchRating.Rating> ratings = view(info).ratings();
 
-        assertScores(info, 0.0, 0.9, 0.1, 0.9, 0.0, 7.8, 10.0, 10.0, 10.0, 9.2);
-        assertEquals(List.of(2, 3, 1, 4), List.of(ratings.get(6).rank(), ratings.get(7).rank(), ratings.get(8).rank(),
+        assertScores(info, 0.0, 0.8, 0.1, 0.9, 0.0, 7.8, 10.0, 10.0, 10.0, 9.2);
+        assertEquals(List.of(3, 2, 1, 4), List.of(ratings.get(6).rank(), ratings.get(7).rank(), ratings.get(8).rank(),
                 ratings.get(9).rank()));
     }
 
@@ -497,7 +584,7 @@ class MatchRatingTest {
         Map<Integer, List<Double>> curve = MatchRating.curve(match,
                 new MatchTimeline.View("EUW1_1", List.of(480, 1136), players, List.of()));
 
-        double[] expected = {3.7, 2.2, 2.3, 2.3, 2.4, 5.1, 4.7, 7.1, 9.0, 8.2};
+        double[] expected = {3.7, 2.2, 2.3, 2.3, 2.4, 5.1, 4.6, 7.1, 9.0, 8.2};
         for (int slot = 0; slot < 10; slot++) {
             assertEquals(expected[slot], curve.get(slot).get(0), 0.001, "Platz " + slot);
         }

@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -22,7 +23,7 @@ class ChampionScalingTest {
     @Test
     void everyRoleHasCompleteCurves() {
         for (Role role : Role.values()) {
-            List<Curve> curves = java.util.stream.IntStream.range(1, 1000).boxed().flatMap(c -> SCALING.curve(c, role).stream()).toList();
+            List<Curve> curves = IntStream.range(1, 1000).boxed().flatMap(c -> SCALING.curve(c, role).stream()).toList();
             assertTrue(curves.size() > 40, role + ": " + curves.size());
             curves.forEach(c -> {
                 assertEquals(ChampionScaling.LEVELS, c.values().size());
@@ -42,7 +43,7 @@ class ChampionScalingTest {
 
     @Test
     void rareRolesUseTheOwnCurve() {
-        Curve own = java.util.stream.IntStream.range(1, 1000).boxed()
+        Curve own = IntStream.range(1, 1000).boxed()
                 .flatMap(c -> SCALING.curves(c).stream()).filter(Curve::own).findFirst().orElseThrow();
         assertEquals(ChampionScaling.LEVELS, own.values().size());
         assertTrue(!SCALING.curve(JINX, Role.BOTTOM).orElseThrow().own());

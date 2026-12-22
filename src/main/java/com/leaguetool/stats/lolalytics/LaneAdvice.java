@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.IntFunction;
 import java.util.function.IntPredicate;
 
@@ -31,13 +32,14 @@ public final class LaneAdvice {
     private static final double MIN_PICK_RATE = 0.03;
 
     /**
+     * @param <K>       Art des Schlüssels: Rune-ID beim Keystone, sonst der Schlüssel der Quelle
      * @param standard  Schlüssel der üblichen Wahl (meistgespielt über alle Gegner)
      * @param best      empfohlene Wahl; gleich {@code standard}, wenn keine Abweichung belegt ist
      * @param gain      erwarteter Gewinn an Winrate gegenüber dem Standard (0..1), sonst 0
      * @param winRate   gedämpfte Winrate der empfohlenen Wahl in diesem Matchup
      * @param games     Spiele der empfohlenen Wahl in diesem Matchup
      */
-    public record Choice(String standard, String best, double gain, double winRate, int games) {
+    public record Choice<K>(K standard, K best, double gain, double winRate, int games) {
     }
 
     /**
@@ -45,8 +47,9 @@ public final class LaneAdvice {
      * @param assembled    ob {@code page} aus den meistgespielten Einzelrunen zusammengesetzt ist ({@link #assemble})
      * @param standardPage übliche Runenseite gegen alle Gegner (zum üblichen Keystone), leer ohne passende Seite
      */
-    public record Advice(Optional<Choice> keystone, Optional<RunePage> page, boolean assembled,
-                         Optional<RunePage> standardPage, Optional<Choice> skills, Optional<Choice> starters) {
+    public record Advice(Optional<Choice<Integer>> keystone, Optional<RunePage> page, boolean assembled,
+                         Optional<RunePage> standardPage, Optional<Choice<String>> skills,
+                         Optional<Choice<String>> starters) {
     }
 
     private LaneAdvice() {
@@ -59,22 +62,23 @@ public final class LaneAdvice {
      */
     public static Advice of(LolalyticsBuild general, LolalyticsBuild matchup, IntFunction<Optional<Rune>> runeInfo) {
         IntPredicate keystone = id -> runeInfo.apply(id).map(Rune::isKeystone).orElse(false);
-        Optional<Choice> runes = choose(general, matchup, keystones(general, keystone), keystones(matchup, keystone));
+        Optional<Choice<Integer>> runes = choose(general, matchup, keystones(general, keystone), keystones(matchup, keystone),
+                Integer::valueOf);
         Optional<RunePage> given = runes.flatMap(choice -> page(matchup, choice.best()).or(() -> page(general, choice.best())));
-        Optional<RunePage> page = given.or(() -> runes.flatMap(choice -> assemble(general, Integer.parseInt(choice.best()), runeInfo)));
+        Optional<RunePage> page = given.or(() -> runes.flatMap(choice -> assemble(general, choice.best(), runeInfo)));
         return new Advice(runes, page, given.isEmpty() && page.isPresent(),
                 runes.flatMap(choice -> page(general, choice.standard())),
-                choose(general, matchup, general.skills().orders(), matchup.skills().orders()),
-                choose(general, matchup, general.starters(), matchup.starters()));
+                choose(general, matchup, general.skills().orders(), matchup.skills().orders(), Function.identity()),
+                choose(general, matchup, general.starters(), matchup.starters(), Function.identity()));
     }
 
     private static List<Entry> keystones(LolalyticsBuild build, IntPredicate keystone) {
         return build.runes().primary().entrySet().stream().filter(e -> keystone.test(e.getKey())).map(Map.Entry::getValue).toList();
     }
 
-    private static Optional<RunePage> page(LolalyticsBuild build, String keystone) {
+    private static Optional<RunePage> page(LolalyticsBuild build, int keystone) {
         return build.runes().pages().stream()
-                .filter(p -> !p.primary().isEmpty() && String.valueOf(p.primary().get(0)).equals(keystone))
+                .filter(p -> !p.primary().isEmpty() && p.primary().get(0) == keystone)
                 .min(Comparator.comparing(p -> !p.mostPlayed()));
     }
 
@@ -113,8 +117,8 @@ public final class LaneAdvice {
         return rows;
     }
 
-    private static Optional<Choice> choose(LolalyticsBuild general, LolalyticsBuild matchup, Collection<Entry> usual,
-                                           Collection<Entry> here) {
+    private static <K> Optional<Choice<K>> choose(LolalyticsBuild general, LolalyticsBuild matchup, Collection<Entry> usual,
+                                                  Collection<Entry> here, Function<String, K> key) {
         Optional<Entry> standard = usual.stream().max(Comparator.comparingInt(Entry::games));
         if (standard.isEmpty()) {
             return Optional.empty();
@@ -123,7 +127,8 @@ public final class LaneAdvice {
         here.forEach(e -> inMatchup.put(e.key(), e));
         String standardKey = standard.get().key();
         double standardRate = expected(general, matchup, standard.get(), inMatchup.get(standardKey));
-        Choice best = new Choice(standardKey, standardKey, 0, standardRate, games(inMatchup.get(standardKey)));
+        Choice<K> best = new Choice<>(key.apply(standardKey), key.apply(standardKey), 0, standardRate,
+                games(inMatchup.get(standardKey)));
         for (Entry option : usual) {
             Entry entry = inMatchup.get(option.key());
             if (entry == null || entry.games() < MIN_GAMES || entry.pickRate() < MIN_PICK_RATE) {
@@ -131,7 +136,7 @@ public final class LaneAdvice {
             }
             double rate = expected(general, matchup, option, entry);
             if (rate - standardRate >= MIN_GAIN && rate > best.winRate()) {
-                best = new Choice(standardKey, option.key(), rate - standardRate, rate, entry.games());
+                best = new Choice<>(best.standard(), key.apply(option.key()), rate - standardRate, rate, entry.games());
             }
         }
         return Optional.of(best);

@@ -1,5 +1,6 @@
 package com.leaguetool.stats.lolalytics;
 
+import com.leaguetool.data.lolalytics.LolalyticsLane;
 import com.leaguetool.data.lolalytics.LolalyticsClient;
 import com.leaguetool.data.lolalytics.LolalyticsFullTierList;
 import com.leaguetool.model.Role;
@@ -14,14 +15,14 @@ public final class ChampionPages {
 
     /**
      * @param slug Pfadname auf Lolalytics
-     * @param lane gewählte Rolle als Lane, sonst Hauptlane laut Liste; {@code null}, wenn keine bekannt ist
+     * @param lane gewählte Rolle als Lane, sonst Hauptlane laut Liste; {@link LolalyticsLane#MAIN}, wenn keine bekannt ist
      * @param row  Zeile der Liste, {@code null} wenn der Champion dort keine hat
      */
-    public record Page(int key, String slug, String lane, LolalyticsFullTierList.Row row) {
+    public record Page(int key, String slug, LolalyticsLane lane, LolalyticsFullTierList.Row row) {
 
         /** Lane für die Gegner-Sicht: die aufgelöste, sonst die der Zeile, sonst leer. */
         public String opponentLane() {
-            return lane != null ? lane : row == null ? "" : row.lane();
+            return lane != LolalyticsLane.MAIN ? lane.param() : row == null ? "" : row.lane();
         }
 
         public int games() {
@@ -47,8 +48,9 @@ public final class ChampionPages {
             return Optional.empty();
         }
         LolalyticsFullTierList.Row row = list.rows().get(key);
-        String lane = role != null ? LolalyticsClient.lane(role)
-                : row != null && LolalyticsClient.isLane(row.lane()) ? row.lane() : null;
+        Optional<Role> known = role != null ? Optional.of(role)
+                : row == null ? Optional.empty() : LolalyticsClient.role(row.lane());
+        LolalyticsLane lane = known.map(LolalyticsLane::of).orElse(LolalyticsLane.MAIN);
         return Optional.of(new Page(key, slug, lane, row));
     }
 }

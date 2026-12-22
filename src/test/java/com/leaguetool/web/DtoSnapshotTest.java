@@ -48,7 +48,7 @@ class DtoSnapshotTest {
 
     @Test
     void lolalyticsReport() throws IOException {
-        assertSnapshot("lolalytics-report", StatsDto.lolalyticsReport(build(), data(), "middle"));
+        assertSnapshot("lolalytics-report", StatsDto.lolalyticsReport(build(), data(), "middle", false));
     }
 
     @Test

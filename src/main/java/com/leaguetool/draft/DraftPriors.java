@@ -223,9 +223,7 @@ public final class DraftPriors {
                     return;
                 }
                 double otherRating = DraftAnalyzer.rating(base.wins() / base.games());
-                double expected = kind == Kind.MATCHUP
-                        ? ownRating - otherRating + averageRating
-                        : ownRating + otherRating - averageRating;
+                double expected = expectedRating(kind, ownRating, otherRating, averageRating);
                 int slot = index(kind, pick.role(), other.role());
                 if (target[slot] == null) {
                     target[slot] = new ArrayList<>();
@@ -233,6 +231,14 @@ public final class DraftPriors {
                 target[slot].add(observation(stat.wins() / stat.games(), stat.games(), expected));
             });
         });
+    }
+
+    /**
+     * Wertung, die für eine Paarung ohne Besonderheit zu erwarten wäre: beim Matchup gegeneinander, beim Duo
+     * miteinander. Die Reihenfolge der Rechnung ist Teil der Vorgabe (Ergebnisse bitgleich).
+     */
+    static double expectedRating(Kind kind, double own, double other, double average) {
+        return kind == Kind.MATCHUP ? own - other + average : own + other - average;
     }
 
     private static boolean comesFirst(Pick a, Pick b) {

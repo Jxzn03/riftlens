@@ -1,18 +1,24 @@
 package com.leaguetool.web;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
+import com.leaguetool.calc.BuildCalculator;
+import com.leaguetool.calc.StatBlock;
+import com.leaguetool.calc.StatType;
+import com.leaguetool.calc.TestBuilds;
 import com.leaguetool.data.wiki.WikiChampionData;
 import com.leaguetool.model.BaseStats;
 import com.leaguetool.model.Champion;
 import com.leaguetool.model.ChampionInfo;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalDouble;
-import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BuildDtoRowsTest {
 
@@ -45,8 +51,8 @@ class BuildDtoRowsTest {
 
     @Test
     void buildValuesContainAllBaseRowsPlusWikiExtras() {
-        List<Map<String, Object>> rows = new java.util.ArrayList<>(BuildDto.finalRows(
-                com.leaguetool.calc.TestBuilds.compute(AHRI, 18, com.leaguetool.calc.StatBlock.EMPTY)));
+        List<Map<String, Object>> rows = new ArrayList<>(BuildDto.finalRows(
+                TestBuilds.compute(AHRI, 18, StatBlock.EMPTY)));
         rows.addAll(BuildDto.wikiExtraRows(wiki()));
         List<Object> labels = rows.stream().map(r -> r.get("label")).toList();
         for (String label : List.of("Leben", "Lebensreg. (5 s)", "Mana", "Mana-Reg. (5 s)", "Angriffsschaden", "Angriffstempo",
@@ -57,7 +63,7 @@ class BuildDtoRowsTest {
 
     @Test
     void buildTotalsNameJackAdaptiveForceAlsoAsAd() {
-        Map<String, Object> totals = BuildDto.buildTotals(com.leaguetool.calc.BuildCalculator.totals(List.of()), 10, 20);
+        Map<String, Object> totals = BuildDto.buildTotals(BuildCalculator.totals(List.of()), 10, 20);
         assertEquals(20.0, totals.get("jackAdaptive"));
         assertEquals(12.0, totals.get("jackAdaptiveAd"));
     }
@@ -67,5 +73,23 @@ class BuildDtoRowsTest {
         List<Map<String, Object>> rows = BuildDto.baseRows(CHAMPION);
         assertFalse(rows.stream().anyMatch(r -> r.containsKey("dd")));
         assertFalse(rows.stream().anyMatch(r -> "Windup".equals(r.get("label"))));
+    }
+
+    @Test
+    void rowsCarryKeyAmountAndPercentForSortingAndFiltering() {
+        StatBlock block = StatBlock.of(StatType.MOVE_SPEED_PERCENT, 4)
+                .plus(StatBlock.of(StatType.ATTACK_DAMAGE, 45))
+                .plus(StatBlock.of(StatType.MOVE_SPEED, 25));
+
+        List<Map<String, Object>> rows = Dto.statRows(block);
+
+        assertEquals(List.of("ATTACK_DAMAGE", "MOVE_SPEED", "MOVE_SPEED_PERCENT"),
+                rows.stream().map(r -> r.get("key")).toList());
+        Map<String, Object> percent = rows.get(2);
+        assertEquals("Lauftempo", percent.get("label"));
+        assertEquals("4 %", percent.get("value"));
+        assertEquals(4.0, percent.get("amount"));
+        assertEquals(true, percent.get("percent"));
+        assertEquals(false, rows.get(1).get("percent"));
     }
 }

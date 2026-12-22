@@ -169,7 +169,8 @@ export function MatchDetail({ id, data, onSearch, tab: chosenTab, onTab, onLoade
   if (tab === 'analysis') {
     content = html`<${TeamAnalysis} match=${match} data=${data} />`;
   } else if (CURVES.has(tab)) {
-    content = html`<${CurveTab} id=${id} match=${match} data=${data} view=${view} setView=${setView} kind=${tab} />`;
+    // `key`: Jede Kurve hat ihre eigene Auswahl und eigene Punkte, sonst übernähme sie die der vorigen.
+    content = html`<${CurveTab} key=${tab} id=${id} match=${match} data=${data} view=${view} setView=${setView} kind=${tab} />`;
   } else if (tab === 'lanes') {
     content = html`<${LaneCompare} id=${id} match=${match} data=${data} view=${view} setView=${setView}
       onJump=${(kind, slots, seconds) => { setView({ curveTab: kind, mark: seconds, focusSlots: slots }); onTab(kind); }} />`;
@@ -280,7 +281,7 @@ const signedDecimal = (value) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${d
 const gainTone = (value) => (value >= 0.005 ? 'gain' : value <= -0.005 ? 'loss' : '');
 
 /** Rechenweg einer Wertung. In der Match-Zeile fehlen die Kennzahlen, sie kommen erst mit dem aufgeklappten Match. */
-function RatingSteps({ rating }) {
+function RatingSteps({ rating, mode }) {
   const { score, parts, weights, typical, scale, steps } = rating;
   const note = (key) => {
     if (key === 'participation' && steps.certainty < 1) {
@@ -288,6 +289,12 @@ function RatingSteps({ rating }) {
     }
     if (key === 'damage' && parts.damage === 5 && steps.checks.some((c) => c.part === 'damage' && c.deviation < -0.02)) {
       return 'beim Support mindestens 5';
+    }
+    if (key === 'objectives' && steps.monsterShare != null) {
+      const even = `50 % (${mode === 'Swiftplay' ? 'gilt in Swiftplay immer' : 'Gold der Lanes noch unbekannt'})`;
+      const expected = steps.monsterExpected == null ? even : `${percent(steps.monsterExpected, 0)} beim Gold der Lanes`;
+      return `Drachen, Grubs, Herolde: ${percent(steps.monsterShare, 0)} geholt, erwartet ${expected}${steps.monsterBonus > 0
+        ? `. Bonus +${decimal(steps.monsterBonus, 2)} auf den Teilwert (höchstens 10)` : ', kein Bonus'}`;
     }
     return key === 'frontline' && steps.frontOffset ? `(Mittel − ${decimal(steps.frontOffset, 2)}) ÷ ${decimal(steps.frontSpread, 2)}` : null;
   };
@@ -308,8 +315,8 @@ function RatingSteps({ rating }) {
     ${steps.checks.length ? null : html`<p>Die einzelnen Kennzahlen stehen im aufgeklappten Match.</p>`}`;
 }
 
-/** Wertung eines Spielers: Zahl in Farbstufe, darunter Platz oder MVP/ACE, am Tooltip der Rechenweg (nicht bei `quiet`). Mit `onOpen` öffnet ein Klick die Wertungskurve. */
-export function Rating({ rating, quiet = false, onOpen = null }) {
+/** Wertung eines Spielers: Zahl in Farbstufe, darunter Platz oder MVP/ACE, am Tooltip der Rechenweg (nicht bei `quiet`). `mode`: Spielmodus des Matches. Mit `onOpen` öffnet ein Klick die Wertungskurve. */
+export function Rating({ rating, mode, quiet = false, onOpen = null }) {
   if (!rating) {
     return '–';
   }
@@ -326,7 +333,7 @@ export function Rating({ rating, quiet = false, onOpen = null }) {
   return html`<span class=${`match-rating ${scoreTier(score)}${open ? ' clickable' : ''}`} data-tip=${quiet ? undefined : label} aria-label=${label} ...${open}>
     <strong>${decimal(score)}</strong>
     ${badge ? html`<small class=${`match-badge ${badge.toLowerCase()}`}>${badge}</small>` : html`<small class="muted">${rank}.</small>`}
-    <div class="tip-content" hidden><div class="tip-wide"><${RatingSteps} rating=${rating} /></div></div>
+    <div class="tip-content" hidden><div class="tip-wide"><${RatingSteps} rating=${rating} mode=${mode} /></div></div>
   </span>`;
 }
 
@@ -479,7 +486,7 @@ function columnsFor(tab, match, data, advancedTips, laneTimeline, onTab) {
   const maxDamage = maxOf((p) => p.damage);
   const rated = Object.keys(match.ratings || {}).length > 0;
   return [
-    ...(rated ? [column('rating', html`<${RatingHelp} match=${match} />`, (p) => html`<${Rating} rating=${ratingOf(match, p)}
+    ...(rated ? [column('rating', html`<${RatingHelp} match=${match} />`, (p) => html`<${Rating} rating=${ratingOf(match, p)} mode=${match.mode}
       onOpen=${() => { showRatingTimeline(p.slot); onTab('score'); }} />`, { cls: 'mc-rating' })] : []),
     column('kda', 'KDA', (p) => html`<strong>${p.kills} / ${p.deaths} / ${p.assists}</strong>
       <small class="muted">${kda(p.kills, p.deaths, p.assists)}${p.kp !== null ? ` · ${percent(p.kp, 0)} KP` : ''}</small>`, { cls: 'mc-kda' }),

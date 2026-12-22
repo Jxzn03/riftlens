@@ -55,8 +55,8 @@ public final class JungleClears {
                         boolean converted) {
     }
 
-    /** Ein Eintrag der laufenden Saison; {@code section}: meta, off, non oder outdated. */
-    public record Entry(String section, String patch, int camps, int smites, int seconds, String path, String link,
+    /** Ein Eintrag der laufenden Saison. */
+    public record Entry(ClearSection section, String patch, int camps, int smites, int seconds, String path, String link,
                         String player, String notes) {
     }
 
@@ -140,7 +140,7 @@ public final class JungleClears {
             if (champion.isEmpty() || !time.matches()) {
                 continue;
             }
-            int seconds = Integer.parseInt(time.group(1)) * 60 + Integer.parseInt(time.group(2));
+            int seconds = seconds(time);
             Clear clear = new Clear(champion, seconds, row.get(1).strip(), row.get(5).strip(), link(cell(row, 6)),
                     cell(row, 8), season, false);
             best.merge(nameKey(champion), clear, (a, b) -> b.seconds() < a.seconds() ? b : a);
@@ -151,18 +151,18 @@ public final class JungleClears {
     /** Alle Einträge eines Blatts je Champion, in Tabellenreihenfolge; Anhang und Zeilen ohne Zeit fallen weg. */
     static Map<String, List<Entry>> entries(String csv) {
         Map<String, List<Entry>> all = new TreeMap<>();
-        String section = null;
+        ClearSection section = null;
         for (List<String> row : Csv.parse(csv)) {
             String champion = cell(row, 0);
             if (champion.endsWith(":")) {
-                section = section(champion);
+                section = ClearSection.of(champion).orElse(null);
                 continue;
             }
             Matcher time = TIME.matcher(cell(row, 4));
             if (section == null || champion.isEmpty() || !time.matches()) {
                 continue;
             }
-            int seconds = Integer.parseInt(time.group(1)) * 60 + Integer.parseInt(time.group(2));
+            int seconds = seconds(time);
             all.computeIfAbsent(nameKey(champion), k -> new ArrayList<>()).add(new Entry(section, cell(row, 1),
                     number(cell(row, 2)), number(cell(row, 3)), seconds, cell(row, 5), link(cell(row, 6)), cell(row, 7),
                     cell(row, 8)));
@@ -170,15 +170,9 @@ public final class JungleClears {
         return all;
     }
 
-    /** {@code null} für Abschnitte ohne Clears (Hilfen, Anhang). */
-    private static String section(String heading) {
-        return switch (heading.toLowerCase(Locale.ROOT)) {
-            case "meta junglers:" -> "meta";
-            case "off-meta junglers:" -> "off";
-            case "non-meta junglers:" -> "non";
-            case "outdated clears:" -> "outdated";
-            default -> null;
-        };
+    /** Sekunden eines Treffers von {@link #TIME} ({@code mm:ss}). */
+    private static int seconds(Matcher time) {
+        return Integer.parseInt(time.group(1)) * 60 + Integer.parseInt(time.group(2));
     }
 
     private static int number(String cell) {

@@ -13,6 +13,34 @@ public final class WikiTestPages {
     static final String AHRI = "wiki/abilities-Ahri.json";
     static final String AATROX = "wiki/abilities-Aatrox.json";
 
+    /** Ausschnitt der Wiki-Seite „Rune“ (Stand V26.x). */
+    public static final String RUNE_SHARDS = """
+            === Shards ===
+            {|class="article-table" width="100%" style="text-align:center;"
+            !
+            ! <center>Option 1</center>
+            ! <center>Option 2</center>
+            ! <center>Option 3</center>
+            |-
+            ! align="center" | Slot 1<br />{{sbc|Offense}}
+            | [[File:Rune shard Adaptive Force.png|30px|link=]]<br />{{adaptive|9}}
+            | [[File:Rune shard Attack Speed.png|30px|link=]]<br />{{as|10% '''bonus''' attack speed}}
+            | [[File:Rune shard Cooldown Reduction.png|30px|link=]]<br />8 ability haste
+            |-
+            ! align="center" | Slot 2<br />{{sbc|Flex}}
+            | [[File:Rune shard Adaptive Force.png|30px|link=]]<br />{{adaptive|9}}
+            | [[File:Rune shard Movement Speed.png|30px|link=]]<br />{{as|{{fd|2.5}}% '''bonus''' movement speed}}
+            | [[File:Rune shard Health Scaling.png|30px|link=]]<br />{{pp|10 * x for 20|color=health}} {{as|'''bonus''' health}}
+            |-
+            ! align="center" | Slot 3<br />{{sbc|Defense}}
+            | [[File:Rune shard Health.png|30px|link=]]<br />{{as|65 '''bonus''' health}}
+            | [[File:Rune shard Tenacity and Slow Resist.png|30px|link=]]<br />15% {{tip|tenacity}} and {{tip|slow resist}}
+            | [[File:Rune shard Health Scaling.png|30px|link=]]<br />{{pp|10 * x for 20|color=health}} {{as|'''bonus''' health}}
+            |}
+
+            === Substitutions ===
+            """;
+
     private WikiTestPages() {
     }
 

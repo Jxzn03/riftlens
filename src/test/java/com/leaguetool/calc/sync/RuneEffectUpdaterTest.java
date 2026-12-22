@@ -5,8 +5,10 @@ import com.leaguetool.calc.RuneEffects;
 import com.leaguetool.calc.StatType;
 import com.leaguetool.data.GameData;
 import com.leaguetool.data.wiki.WikiRuneShards;
+import com.leaguetool.data.wiki.WikiTestPages;
 import com.leaguetool.model.Rune;
 import com.leaguetool.model.RuneTree;
+import com.leaguetool.util.Text;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,7 +56,7 @@ class RuneEffectUpdaterTest {
 
     private static Map<Integer, String> plain(Map<Integer, String> html) {
         Map<Integer, String> out = new HashMap<>();
-        html.forEach((id, text) -> out.put(id, com.leaguetool.util.Text.htmlToPlain(text).replaceAll("\\s+", " ").strip()));
+        html.forEach((id, text) -> out.put(id, Text.htmlToPlain(text).replaceAll("\\s+", " ").strip()));
         return out;
     }
 
@@ -68,7 +70,7 @@ class RuneEffectUpdaterTest {
     @Test
     void textsOfPatch1622GiveTheShippedValues() throws Exception {
         RuneEffectUpdater.Result result = RuneEffectUpdater.recognize(plain(TEXTS_16_22),
-                Optional.of(WikiRuneShards.parse(com.leaguetool.data.wiki.WikiRuneShardsTest.TABLE)),
+                Optional.of(WikiRuneShards.parse(WikiTestPages.RUNE_SHARDS)),
                 RuneEffects.defaults(), RuneEffects.DEFAULT_SHARD_ROWS);
         assertTrue(result.review().isEmpty(), result.review().toString());
         RuneEffects.defaults().forEach((id, p) -> assertArrayEquals(p, result.params().get(id), 1e-9, "Rune " + id));

@@ -64,7 +64,7 @@ final class LaneDto {
     }
 
     static Map<String, Object> advice(LaneAdvice.Advice a, Optional<LaneItems.Items> items) {
-        return Json.obj("keystone", a.keystone().map(c -> choice(c, List.of(Integer.valueOf(c.standard())), List.of(Integer.valueOf(c.best())))).orElse(null),
+        return Json.obj("keystone", a.keystone().map(c -> choice(c, List.of(c.standard()), List.of(c.best()))).orElse(null),
                 "page", a.page().map(LaneDto::page).orElse(null), "assembled", a.assembled(), "standardPage", a.standardPage().map(LaneDto::page).orElse(null),
                 "skills", a.skills().map(c -> choice(c, c.standard(), c.best())).orElse(null),
                 "starters", a.starters().map(c -> choice(c, items(c.standard()), items(c.best()))).orElse(null),
@@ -80,7 +80,7 @@ final class LaneDto {
                 "more", i.more().stream().map(m -> Json.obj("item", m.item(), "share", m.share(), "usual", m.usual())).toList());
     }
 
-    private static Map<String, Object> choice(LaneAdvice.Choice c, Object standard, Object best) {
+    private static Map<String, Object> choice(LaneAdvice.Choice<?> c, Object standard, Object best) {
         return Json.obj("standard", standard, "best", best, "changed", !c.best().equals(c.standard()), "gain", c.gain(),
                 "games", c.games());
     }

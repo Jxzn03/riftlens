@@ -7,6 +7,7 @@ import com.leaguetool.data.lolalytics.LolalyticsClient;
 import com.leaguetool.data.lolalytics.LolalyticsPages;
 import com.leaguetool.data.lolalytics.LolalyticsPeriod;
 import com.leaguetool.data.lolalytics.LolalyticsSegment;
+import com.leaguetool.data.lolalytics.LolalyticsUrls;
 import com.leaguetool.model.Role;
 import com.leaguetool.testutil.FakeHttpFetcher;
 import com.leaguetool.testutil.Fixtures;
@@ -27,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Erfolgreiche Antworten von {@code POST /api/draft} mit Testseiten; abgelehnte Anfragen prüft {@link WebServerTest}. */
+/** Erfolgreiche Antworten von {@code POST /api/draft} mit Testseiten; abgelehnte Anfragen prüft {@link DraftRejectionTest}. */
 class DraftEndpointTest {
 
     private static final String BASE = "https://dd.test";
@@ -50,13 +51,9 @@ class DraftEndpointTest {
         AppSettings settings = AppSettings.load(home);
         settings.setWikiEnabled(false);
         settings.setLolalyticsEnabled(false);
-        String data = BASE + "/cdn/16.22.1/data/en_US/";
         ctx = new WebContext(settings, new FakeHttpFetcher()
                 .respond(BASE + "/api/versions.json", Fixtures.read("ddragon/versions.json"))
-                .respond(data + "champion.json", Fixtures.read("ddragon/champion.json"))
-                .respond(data + "item.json", Fixtures.read("ddragon/item.json"))
-                .respond(data + "runesReforged.json", Fixtures.read("ddragon/runesReforged.json"))
-                .respond(data + "summoner.json", Fixtures.read("ddragon/summoner.json")), BASE);
+                .respondDataDragon(BASE, "16.22.1"), BASE);
         ctx.reload().join();
 
         lolalytics = new FakeHttpFetcher();
@@ -65,7 +62,7 @@ class DraftEndpointTest {
         double[][] champions = {{AHRI, 53, 80_000}, {AATROX, 51, 60_000}, {WUKONG, 52, 70_000}, {4, 50, 50_000}, {5, 54, 300}};
         for (Role role : Role.values()) {
             String lane = LolalyticsClient.lane(role);
-            lolalytics.respond("https://lolalytics.com/lol/tierlist/?tier=" + TIER + "&lane=" + lane + "&patch=30",
+            lolalytics.respond(LolalyticsUrls.tierList(TIER, lane),
                     LolalyticsPages.laneTierList(lane, 52, champions));
         }
         lolalytics.respond(buildUrl(AHRI, "middle"), LolalyticsPages.build());
@@ -82,12 +79,11 @@ class DraftEndpointTest {
     }
 
     private static String buildUrl(int champion, String lane) {
-        return "https://lolalytics.com/lol/c" + champion + "/build/?tier=" + TIER + "&lane=" + lane + "&patch=30";
+        return LolalyticsUrls.build("c" + champion, TIER, lane);
     }
 
     private static String teamUrl(int champion, String lane) {
-        return "https://a1.lolalytics.com/mega/?ep=build-team&v=1&patch=30&c=c" + champion + "&lane=" + lane + "&tier=" + TIER
-                + "&queue=ranked&region=all";
+        return LolalyticsUrls.team("c" + champion, TIER, lane);
     }
 
     JsonNode draft(String fields) throws IOException {

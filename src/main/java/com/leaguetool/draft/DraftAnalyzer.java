@@ -250,7 +250,7 @@ public final class DraftAnalyzer {
     }
 
     private PairResult computeDuo(Pick a, Pick b) {
-        double expected = baseRating(a) + baseRating(b) - fullAverageRating;
+        double expected = DraftPriors.expectedRating(DraftPriors.Kind.DUO, baseRating(a), baseRating(b), fullAverageRating);
         Stat ab = data.synergy(a, b);
         Stat ba = data.synergy(b, a);
         double total = 0;
@@ -280,8 +280,8 @@ public final class DraftAnalyzer {
         Stat ba = data.matchup(b, a);
         double total = 0;
         int sources = 0;
-        double expectedA = ratingA - ratingB + average;
-        double expectedB = ratingB - ratingA + average;
+        double expectedA = DraftPriors.expectedRating(DraftPriors.Kind.MATCHUP, ratingA, ratingB, average);
+        double expectedB = DraftPriors.expectedRating(DraftPriors.Kind.MATCHUP, ratingB, ratingA, average);
         if (ab.games() > 0) {
             total += excessRating(ab, expectedA, pairPriorGames(DraftPriors.Kind.MATCHUP, a, b, expectedA));
             sources++;

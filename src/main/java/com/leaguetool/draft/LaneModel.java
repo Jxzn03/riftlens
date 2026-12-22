@@ -45,7 +45,12 @@ public final class LaneModel {
     /** Die Rollen, die zusammen auf einer Lane stehen. */
     public static final List<Role> BOTLANE = List.of(Role.BOTTOM, Role.UTILITY);
     private static final String RESOURCE = "/com/leaguetool/draft/lane-model.json";
-    private static final int FEATURES = 5;
+    /** Zeile der Gewichte für das Matchup-Delta. */
+    private static final int MATCHUP_FACTOR = 0;
+    /** Ab dieser Zeile die Gewichte der {@link #championFeatures}, in deren Reihenfolge. */
+    private static final int FIRST_CHAMPION_FACTOR = 1;
+    private static final int CHAMPION_FEATURES = 4;
+    private static final int FEATURES = FIRST_CHAMPION_FACTOR + CHAMPION_FEATURES;
     /** Dämpfung nach Spielzahl, wie bei der Eichung. */
     private static final double MATCHUP_PRIOR = 700;
     private static final double STRENGTH_PRIOR = 1000;
@@ -206,7 +211,7 @@ public final class LaneModel {
         add(value, model.champions().getOrDefault(pick.champion(), new double[value.length]), side);
         double[] features = championFeatures(pick, data, builds);
         for (int f = 0; f < features.length; f++) {
-            add(value, model.factors()[f + 1], side * features[f]);
+            add(value, model.factors()[FIRST_CHAMPION_FACTOR + f], side * features[f]);
         }
         return new Share(pick, ally, value, late(builds.get(pick)), model.games().getOrDefault(pick.champion(), 0) < THIN_GAMES);
     }
@@ -222,16 +227,16 @@ public final class LaneModel {
 
     private static PairShare pair(RoleModel model, Pick ally, Pick enemy, Map<Pick, LolalyticsBuild> builds) {
         double[] value = new double[model.spread().size()];
-        add(value, model.factors()[0], matchupDelta(ally, enemy, builds));
+        add(value, model.factors()[MATCHUP_FACTOR], matchupDelta(ally, enemy, builds));
         return new PairShare(ally, enemy, value);
     }
 
     private double[] duel(Pick ally, Pick enemy, DraftDataset data, Map<Pick, LolalyticsBuild> builds) {
-        double common = duelFactors[0] * matchupDelta(ally, enemy, builds);
+        double common = duelFactors[MATCHUP_FACTOR] * matchupDelta(ally, enemy, builds);
         double[] mine = championFeatures(ally, data, builds);
         double[] theirs = championFeatures(enemy, data, builds);
         for (int f = 0; f < mine.length; f++) {
-            common += duelFactors[f + 1] * (mine[f] - theirs[f]);
+            common += duelFactors[FIRST_CHAMPION_FACTOR + f] * (mine[f] - theirs[f]);
         }
         Map<Integer, double[]> champions = duelChampions.get(ally.role());
         double[] none = new double[DUEL_PHASES];

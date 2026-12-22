@@ -47,6 +47,7 @@ final class ApiRoutes {
         this.pool = new PoolEndpoint(ctx);
         this.settings = new SettingsEndpoint(ctx);
         this.updates = new UpdateEndpoint(ctx);
+        ctx.onLcuState(state -> ctx.publish("lcu", ClientSyncEndpoint.json(state)));
     }
 
     /** Antwort eines Endpunkts: ein zu serialisierendes Objekt oder fertige JSON-Bytes. */
@@ -95,8 +96,7 @@ final class ApiRoutes {
         if (path.size() != 2) {
             throw new ApiException(404, "Unbekannter Endpunkt");
         }
-        var champion = ctx.awaitData().championByKey(Input.intValue(path.get(1), 400, "Unbekannter Champion"))
-                .orElseThrow(() -> new ApiException(400, "Unbekannter Champion"));
+        var champion = Input.champion(path.get(1), ctx.awaitData());
         JungleClears.Table table = ctx.jungleClears().table();
         return Json.obj("season", table.season(), "fetched", table.fetched(),
                 "clears", table.entries().getOrDefault(JungleClears.nameKey(champion.englishName()), List.of()));
@@ -132,28 +132,28 @@ final class ApiRoutes {
      * Snapshot einmal gleich nach dem Laden serialisiert; hier wird höchstens darauf gewartet.
      */
     private byte[] bootstrap() throws IOException {
-        WebContext.Snapshot s = ctx.awaitSnapshot();
+        DataLoader.Snapshot s = ctx.awaitSnapshot();
         try {
             return s.bootstrap().get();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new ApiException(503, "Laden unterbrochen");
         } catch (ExecutionException e) {
-            return WebContext.bootstrapBytes(s); // Vorbauen gescheitert (protokolliert): erneut versuchen
+            return DataLoader.bootstrapBytes(s); // Vorbauen gescheitert (protokolliert): erneut versuchen
         }
     }
 
     private Object draft(byte[] body) throws IOException {
         var client = stats.client();
         JsonNode request = Input.jsonObject(body);
-        return draft.handle(client, request, StatsEndpoint.segment(request.path("tier").asText(""), request.path("region").asText("")),
-                StatsEndpoint.period(request.path("period").asText("")));
+        return draft.handle(client, request, Input.lolalyticsSegment(request.path("tier").asText(""), request.path("region").asText("")),
+                Input.lolalyticsPeriod(request.path("period").asText("")));
     }
 
     private Object pool(byte[] body) throws IOException {
         JsonNode request = Input.jsonObject(body);
         return pool.handle(stats.client(), request,
-                StatsEndpoint.segment(request.path("tier").asText(""), request.path("region").asText("")));
+                Input.lolalyticsSegment(request.path("tier").asText(""), request.path("region").asText("")));
     }
 
     /** {@code POST verify}: prüft die Riot-API mit dem eingetragenen Key. */

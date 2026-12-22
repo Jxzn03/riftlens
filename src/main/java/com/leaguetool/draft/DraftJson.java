@@ -18,7 +18,8 @@ final class DraftJson {
     }
 
     /** Schreibt {@code ally}, {@code enemy}, {@code bans} und – nur wenn vorhanden – {@code shownRoles}. */
-    static void writeDraft(ObjectNode node, Draft draft, Map<Integer, Role> shownRoles) {
+    static void writeDraft(ObjectNode node, Draft draft) {
+        Map<Integer, Role> shownRoles = draft.shownRoles();
         writeSlots(node.putArray("ally"), draft.ally());
         writeSlots(node.putArray("enemy"), draft.enemy());
         ArrayNode bans = node.putArray("bans");
@@ -38,12 +39,12 @@ final class DraftJson {
         List<Integer> bans = new ArrayList<>();
         node.path("bans").forEach(ban -> bans.add(ban.asInt()));
         Draft draft = new Draft(slots(node.path("ally")), slots(node.path("enemy")),
-                bans.subList(0, Math.min(Draft.MAX_BANS, bans.size())));
+                bans.subList(0, Math.min(Draft.MAX_BANS, bans.size())), readShownRoles(node));
         return draft.complete() ? draft : null;
     }
 
     /** Angezeigte Auto-Rollen; unbekannte Einträge fallen einzeln weg. */
-    static Map<Integer, Role> readShownRoles(JsonNode node) {
+    private static Map<Integer, Role> readShownRoles(JsonNode node) {
         Map<Integer, Role> shown = new HashMap<>();
         for (Map.Entry<String, JsonNode> e : node.path("shownRoles").properties()) {
             try {

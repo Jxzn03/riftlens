@@ -15,14 +15,12 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
-import java.util.stream.Stream;
 
 /**
  * Archiv der zuletzt vollständigen Drafts, nur lokal in einer Datei im Nutzerordner.
@@ -50,35 +48,23 @@ public final class DraftArchive {
      * @param result     Ergebnis aus Sicht von „Dein Team“, von Hand eingetragen; {@code null} = offen
      * @param ownRole    die eigene Rolle in „Dein Team“ beim Speichern (für die eigene Bilanz am Lane-Gegner); {@code null} = unbekannt
      */
-    public record Entry(String id, Instant savedAt, String patch, Draft draft, Map<Integer, Role> shownRoles, Result result, Role ownRole) {
+    public record Entry(String id, Instant savedAt, String patch, Draft draft, Result result, Role ownRole) {
 
         public Entry {
-            shownRoles = openShown(draft, shownRoles);
+            patch = patch == null ? "" : patch;
         }
 
-        Entry withDraft(Draft newDraft, Map<Integer, Role> newShownRoles) {
-            return new Entry(id, savedAt, patch, newDraft, newShownRoles, result, ownRole);
+        Entry withDraft(Draft newDraft) {
+            return new Entry(id, savedAt, patch, newDraft, result, ownRole);
         }
 
         Entry withResult(Result newResult) {
-            return new Entry(id, savedAt, patch, draft, shownRoles, newResult, ownRole);
+            return new Entry(id, savedAt, patch, draft, newResult, ownRole);
         }
 
         Entry withOwnRole(Role newOwnRole) {
-            return new Entry(id, savedAt, patch, draft, shownRoles, result, newOwnRole);
+            return new Entry(id, savedAt, patch, draft, result, newOwnRole);
         }
-    }
-
-    /** Nur die angezeigten Auto-Rollen von Champions, die im Draft keine feste Rolle haben. */
-    static Map<Integer, Role> openShown(Draft draft, Map<Integer, Role> shown) {
-        if (shown == null || shown.isEmpty()) {
-            return Map.of();
-        }
-        Map<Integer, Role> open = new HashMap<>();
-        Stream.concat(draft.ally().stream(), draft.enemy().stream())
-                .filter(slot -> slot.forcedRole() == null && shown.get(slot.champion()) != null)
-                .forEach(slot -> open.put(slot.champion(), shown.get(slot.champion())));
-        return Map.copyOf(open);
     }
 
     /**
@@ -102,10 +88,14 @@ public final class DraftArchive {
         this.clock = clock;
     }
 
+    /** Die ersten {@code limit} (mindestens einer) einer Liste, deren neuester Eintrag vorne steht. */
+    static <T> List<T> newest(List<T> list, int limit) {
+        return list.subList(0, Math.min(Math.max(1, limit), list.size()));
+    }
+
     /** Die neuesten {@code limit} Einträge, der neueste zuerst. */
     public synchronized List<Entry> entries(int limit) throws IOException {
-        List<Entry> all = load();
-        return List.copyOf(all.subList(0, Math.min(Math.max(1, limit), all.size())));
+        return List.copyOf(newest(load(), limit));
     }
 
     /** Der Eintrag mit dieser ID (nicht im Papierkorb) oder leer. */
@@ -117,11 +107,10 @@ public final class DraftArchive {
      * Nimmt einen vollständigen Draft auf, wenn er sich von jedem der gezeigten Einträge in mindestens
      * {@link #MIN_CHANGES} Champions unterscheidet. Ältere Einträge über {@code limit} fallen dabei weg.
      *
-     * @param shownRoles angezeigte Auto-Rollen beim Aufnehmen, siehe {@link Entry}
      * @param ownRole    eigene Rolle beim Aufnehmen, siehe {@link Entry}; {@code null} = unbekannt
      * @throws IllegalArgumentException wenn der Draft nicht vollständig ist
      */
-    public synchronized Outcome record(Draft draft, String patch, Map<Integer, Role> shownRoles, Role ownRole, int limit)
+    public synchronized Outcome record(Draft draft, String patch, Role ownRole, int limit)
             throws IOException {
         if (!draft.complete()) {
             throw new IllegalArgumentException("Nur vollständige Drafts werden archiviert.");
@@ -139,11 +128,11 @@ public final class DraftArchive {
         if (closest != null && fewest < MIN_CHANGES) {
             return new Outcome(false, closest, fewest);
         }
-        Entry entry = new Entry(UUID.randomUUID().toString(), clock.instant(), patch == null ? "" : patch, draft, shownRoles, null, ownRole);
+        Entry entry = new Entry(UUID.randomUUID().toString(), clock.instant(), patch, draft, null, ownRole);
         List<Entry> updated = new ArrayList<>();
         updated.add(entry);
         updated.addAll(visible);
-        write(updated.subList(0, Math.min(Math.max(1, limit), updated.size())), trash);
+        write(newest(updated, limit), trash);
         return new Outcome(true, entry, 0);
     }
 
@@ -156,29 +145,24 @@ public final class DraftArchive {
      * @throws IllegalArgumentException wenn sich Champions unterscheiden oder eine Rolle doppelt vergeben ist
      */
     public synchronized Entry updateRoles(String id, List<Slot> ally, List<Slot> enemy, Map<Integer, Role> shownRoles) throws IOException {
-        return update(id, entry -> entry.withDraft(entry.draft().withRoles(ally, enemy), shownRoles));
+        return update(id, entry -> entry.withDraft(entry.draft().withRoles(ally, enemy).withShownRoles(shownRoles)));
     }
 
     /**
      * Übernimmt die festen Rollen eines geänderten Drafts (z. B. Fearless-Spiel) in alle gleichen Einträge
-     * ({@link Draft#changes} = 0), auch mit vertauschten Seiten. Einträge mit schon gleichen Rollen und gleicher Reihenfolge bleiben
+     * ({@link Draft#sameChampions}), auch mit vertauschten Seiten. Einträge mit schon gleichen Rollen und gleicher Reihenfolge bleiben
      * unberührt (die Reihenfolge vom Brett wird mit übernommen).
      *
-     * @param shownRoles angezeigte Auto-Rollen des geänderten Drafts, siehe {@link Entry}
      * @return Anzahl der geänderten Einträge
      */
-    public synchronized int updateRolesMatching(Draft changed, Map<Integer, Role> shownRoles) throws IOException {
+    public synchronized int updateRolesMatching(Draft changed) throws IOException {
         List<Entry> all = new ArrayList<>(load());
         int count = 0;
         for (int i = 0; i < all.size(); i++) {
             Entry entry = all.get(i);
-            if (entry.draft().changes(changed) != 0) {
-                continue;
-            }
-            Draft aligned = changed.alignedTo(entry.draft());
-            Draft updated = entry.draft().withRoles(aligned.ally(), aligned.enemy());
-            if (!updated.equals(entry.draft())) {
-                all.set(i, entry.withDraft(updated, shownRoles));
+            Optional<Draft> updated = entry.draft().withRolesOf(changed).filter(draft -> !draft.sameBoard(entry.draft()));
+            if (updated.isPresent()) {
+                all.set(i, entry.withDraft(updated.get().withShownRoles(changed.shownRoles())));
                 count++;
             }
         }
@@ -194,17 +178,17 @@ public final class DraftArchive {
      *
      * @return Anzahl der ersetzten Einträge
      */
-    public synchronized int replaceMatching(Draft before, Draft after, Map<Integer, Role> shownRoles) throws IOException {
+    public synchronized int replaceMatching(Draft before, Draft after) throws IOException {
         List<Entry> all = new ArrayList<>(load());
         int count = 0;
         for (int i = 0; i < all.size(); i++) {
             Entry entry = all.get(i);
-            if (entry.draft().changes(before) == 0 && !(entry.draft().equals(after) && entry.shownRoles().equals(shownRoles))) {
+            if (entry.draft().sameChampions(before) && !entry.draft().equals(after)) {
                 // Liegt der Eintrag mit vertauschten Seiten vor, gilt sein Ergebnis für das andere Team: mit umdrehen.
                 // Die eigene Rolle gehört dann ebenso zum anderen Team: unbekannt.
                 boolean sameSides = entry.draft().sameSides(before);
                 Result result = sameSides ? entry.result() : flip(entry.result());
-                all.set(i, new Entry(entry.id(), entry.savedAt(), entry.patch(), after, shownRoles, result, sameSides ? entry.ownRole() : null));
+                all.set(i, new Entry(entry.id(), entry.savedAt(), entry.patch(), after, result, sameSides ? entry.ownRole() : null));
                 count++;
             }
         }
@@ -219,21 +203,20 @@ public final class DraftArchive {
      * gleichen gibt ({@link Draft#changes} = 0), etwa nach endgültigem Löschen. Ohne Varianten-Regel und ohne Kürzung auf das
      * Limit; einsortiert nach {@code savedAt} wie beim Wiederherstellen.
      *
-     * @param shownRoles angezeigte Auto-Rollen des Drafts, siehe {@link Entry}
      * @return der neue Eintrag oder {@code null}, wenn ein gleicher existiert
      * @throws IllegalArgumentException wenn der Draft nicht vollständig ist
      */
-    public synchronized Entry reconstruct(Draft draft, Instant savedAt, String patch, Map<Integer, Role> shownRoles) throws IOException {
+    public synchronized Entry reconstruct(Draft draft, Instant savedAt, String patch) throws IOException {
         if (!draft.complete()) {
             throw new IllegalArgumentException("Nur vollständige Drafts werden archiviert.");
         }
         List<Entry> all = new ArrayList<>(load());
-        boolean exists = all.stream().anyMatch(e -> e.draft().changes(draft) == 0)
-                || trash.find(e -> e.draft().changes(draft) == 0).isPresent();
+        boolean exists = all.stream().anyMatch(e -> e.draft().sameChampions(draft))
+                || trash.find(e -> e.draft().sameChampions(draft)).isPresent();
         if (exists) {
             return null;
         }
-        Entry entry = new Entry(UUID.randomUUID().toString(), savedAt, patch == null ? "" : patch, draft, shownRoles, null, null);
+        Entry entry = new Entry(UUID.randomUUID().toString(), savedAt, patch, draft, null, null);
         all.add(entry);
         all.sort(Comparator.comparing(Entry::savedAt).reversed());
         write(all, trash);
@@ -304,7 +287,7 @@ public final class DraftArchive {
      */
     public synchronized int deleteMatching(List<Draft> drafts) throws IOException {
         List<Entry> all = new ArrayList<>(load());
-        List<Entry> matching = all.stream().filter(e -> drafts.stream().anyMatch(d -> e.draft().changes(d) == 0)).toList();
+        List<Entry> matching = all.stream().filter(e -> drafts.stream().anyMatch(d -> e.draft().sameChampions(d))).toList();
         if (matching.isEmpty()) {
             return 0;
         }
@@ -316,7 +299,7 @@ public final class DraftArchive {
     /** Holt alle Einträge aus dem Papierkorb zurück, die einem der Drafts entsprechen. @return Anzahl */
     public synchronized int restoreMatching(List<Draft> drafts) throws IOException {
         load();
-        Predicate<Entry> isMatch = e -> drafts.stream().anyMatch(d -> e.draft().changes(d) == 0);
+        Predicate<Entry> isMatch = e -> drafts.stream().anyMatch(d -> e.draft().sameChampions(d));
         List<Entry> matching = trash.findAll(isMatch);
         if (matching.isEmpty()) {
             return 0;
@@ -421,7 +404,7 @@ public final class DraftArchive {
         node.put("id", entry.id());
         node.put("savedAt", entry.savedAt().toString());
         node.put("patch", entry.patch());
-        DraftJson.writeDraft(node, entry.draft(), entry.shownRoles());
+        DraftJson.writeDraft(node, entry.draft());
         if (entry.result() != null) {
             node.put("result", entry.result().name());
         }
@@ -449,7 +432,7 @@ public final class DraftArchive {
             }
             JsonNode result = node.path("result");
             JsonNode ownRole = node.path("ownRole");
-            return new Entry(id, Instant.parse(node.path("savedAt").asText()), node.path("patch").asText(""), draft, DraftJson.readShownRoles(node),
+            return new Entry(id, Instant.parse(node.path("savedAt").asText()), node.path("patch").asText(""), draft,
                     result.isTextual() ? Result.valueOf(result.asText()) : null, role(ownRole));
         } catch (RuntimeException e) {
             return null;

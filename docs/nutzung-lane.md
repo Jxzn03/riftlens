@@ -29,6 +29,9 @@ durchschnittlicher Champion ihrer Rolle, wenn es ausgeglichen steht. Das gilt al
 [Machine LoLing](https://machineloling.com/2026/12/04/the-math-behind-scaling-2026-edition/), Patch 16.18 bis 16.23; seltene Picks nur aus eigenen Ranked-Spielen. Im 2 gegen 2 steht es bei „Nur ADC“ und
 „Nur Support“. Siegchance und Vorschläge des Drafts ändert es nicht.
 
+**Scaling der Teams** (Draft-Analyse, „Profil der Teams“) zeigt aus denselben Werten je 5 Spielminuten, wessen Picks bei
+ausgeglichenem Stand im Vorteil sind, sobald auf beiden Seiten Champions stehen.
+
 **Nach der Lane** zeigt ab Minute 15, welchem der beiden Champions kurze oder lange Spiele mehr liegen. Im 2 gegen 2 ist es das Mittel der beiden Duelle.
 
 **Botlane:** Stehen alle vier Champions fest, rechnet die Karte 2 gegen 2; daneben wählst du „Nur ADC“ oder „Nur Support“. Ist das deine Rolle, öffnet sich gleich dein eigenes Duell. Ein Klick auf einen Champion lässt ihn weg (er zählt dann

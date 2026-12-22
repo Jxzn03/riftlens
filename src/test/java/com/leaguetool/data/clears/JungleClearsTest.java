@@ -75,7 +75,7 @@ class JungleClearsTest {
         var entries = JungleClears.entries(csv);
         assertEquals(List.of("amumu", "nunu"), List.copyOf(entries.keySet()));
         assertEquals(List.of(173, 102), entries.get("amumu").stream().map(JungleClears.Entry::seconds).toList());
-        assertEquals("off", entries.get("nunu").get(0).section());
+        assertEquals(ClearSection.OFF, entries.get("nunu").get(0).section());
         assertEquals("Wer", entries.get("nunu").get(0).player());
     }
 

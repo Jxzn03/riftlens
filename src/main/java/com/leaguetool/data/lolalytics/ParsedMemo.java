@@ -1,5 +1,6 @@
 package com.leaguetool.data.lolalytics;
 
+import com.leaguetool.util.IoFunction;
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -18,11 +19,6 @@ final class ParsedMemo {
     /** Ein Draft braucht höchstens 10 Tierlisten, 10 Seiten und 8 Team-Werte; dazu ein paar aus dem Champions-Tab. */
     static final int DEFAULT_CAPACITY = 64;
 
-    @FunctionalInterface
-    interface Parser<T> {
-        T parse(String json) throws IOException;
-    }
-
     private record Parsed(String json, Object value) {
     }
 
@@ -39,7 +35,7 @@ final class ParsedMemo {
 
     /** Das Ergebnis von {@code parser} für {@code json}; aus dem Speicher, wenn {@code key} zuletzt denselben Text hatte. */
     @SuppressWarnings("unchecked")
-    <T> T parse(String key, String json, Parser<T> parser) throws IOException {
+    <T> T parse(String key, String json, IoFunction<String, T> parser) throws IOException {
         Objects.requireNonNull(json, "json");
         synchronized (entries) {
             Parsed entry = entries.get(key);
@@ -48,7 +44,7 @@ final class ParsedMemo {
             }
         }
         // Außerhalb der Sperre: Parallele Anfragen warten nicht aufeinander. Fehler landen nicht im Speicher.
-        T value = parser.parse(json);
+        T value = parser.apply(json);
         synchronized (entries) {
             entries.put(key, new Parsed(json, value));
         }

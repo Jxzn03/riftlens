@@ -3,6 +3,7 @@ package com.leaguetool.data;
 import com.leaguetool.cache.FileCache;
 import com.leaguetool.data.ddragon.DDragonClient;
 import com.leaguetool.model.ChampionDetail;
+import com.leaguetool.testutil.Await;
 import com.leaguetool.testutil.FakeHttpFetcher;
 import com.leaguetool.testutil.Fixtures;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,7 +26,6 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GameDataServiceTest {
 
@@ -47,12 +47,8 @@ class GameDataServiceTest {
     void setUp() {
         http = new FakeHttpFetcher()
                 .respond(BASE + "/api/versions.json", Fixtures.read("ddragon/versions.json"))
-                .respond(data(PATCH) + "champion.json", Fixtures.read("ddragon/champion.json"))
-                .respond(data(PATCH) + "champion/Ahri.json", Fixtures.read("ddragon/champion-Ahri.json"))
-                .respond(data(OTHER_PATCH) + "champion/Ahri.json", Fixtures.read("ddragon/champion-Ahri.json"))
-                .respond(data(PATCH) + "item.json", Fixtures.read("ddragon/item.json"))
-                .respond(data(PATCH) + "runesReforged.json", Fixtures.read("ddragon/runesReforged.json"))
-                .respond(data(PATCH) + "summoner.json", Fixtures.read("ddragon/summoner.json"));
+                .respondDataDragon(BASE, PATCH)
+                .respond(data(OTHER_PATCH) + "champion/Ahri.json", Fixtures.read("ddragon/champion-Ahri.json"));
         service = new GameDataService(new DDragonClient(http, new FileCache(tmp.resolve("cache")), "en_US", BASE));
     }
 
@@ -94,11 +90,7 @@ class GameDataServiceTest {
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             Future<ChampionDetail> first = pool.submit(() -> service.championDetail(PATCH, "Ahri"));
-            long end = System.nanoTime() + Duration.ofSeconds(5).toNanos();
-            while (!http.requests().contains(url)) {
-                assertTrue(System.nanoTime() < end, "Zeitüberschreitung im Test");
-                Thread.sleep(10);
-            }
+            Await.until("erster Abruf läuft", () -> http.requests().contains(url));
             Future<ChampionDetail> second = pool.submit(() -> service.championDetail(PATCH, "Ahri"));
             Thread.sleep(150);
             release.countDown();

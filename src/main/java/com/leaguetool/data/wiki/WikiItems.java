@@ -22,7 +22,7 @@ public final class WikiItems {
 
     /** Abklingzeit im Beschreibungstext, z. B. „(1.5 second cooldown“ oder „40-second cooldown“. */
     private static final Pattern TEXT_COOLDOWN =
-            Pattern.compile("(\\d+(?:\\.\\d+)?(?:\\s*(?:-|–|to)\\s*\\d+(?:\\.\\d+)?)?)[ -]seconds? cooldown");
+            Pattern.compile("(\\d+(?:\\.\\d+)?(?:\\s*(?:-|–|to)\\s*\\d+(?:\\.\\d+)?)?)(?: ranged)?[ -]seconds? cooldown");
 
     /** Item mit seinen Passiven und Aktiven (gleich aufgebaut, nur Passiven zählen für den Build-Rechner). */
     public record Entry(int id, String name, List<Passive> passives, List<Passive> actives) {
@@ -40,9 +40,7 @@ public final class WikiItems {
      */
     static Map<Integer, Entry> parseModule(String lua) {
         Map<Integer, Entry> items = new LinkedHashMap<>();
-        if (!(LuaTableParser.parse(lua) instanceof Map<?, ?> root)) {
-            return items;
-        }
+        Map<String, Object> root = LuaTableParser.parseTable(lua);
         for (Map.Entry<?, ?> e : root.entrySet()) {
             if (e.getValue() instanceof Map<?, ?> item && item.get("id") instanceof Number id) {
                 items.putIfAbsent(id.intValue(), new Entry(id.intValue(), String.valueOf(e.getKey()),
@@ -81,7 +79,7 @@ public final class WikiItems {
         List<String> lines = new ArrayList<>();
         for (Map.Entry<?, ?> e : passive.entrySet()) {
             if (String.valueOf(e.getKey()).startsWith("description") && e.getValue() instanceof String text) {
-                lines.addAll(List.of(plain(text).split("\n")));
+                lines.addAll(List.of(WikiMarkup.toPlain(text).split("\n")));
             }
         }
         lines.removeIf(String::isBlank);
@@ -95,15 +93,9 @@ public final class WikiItems {
             return n.toString().replaceAll("\\.0$", "");
         }
         if (cd instanceof String s && !s.isBlank()) {
-            return plain(s).trim();
+            return WikiMarkup.toPlain(s).trim();
         }
         Matcher m = TEXT_COOLDOWN.matcher(String.join(" ", lines));
         return m.find() ? m.group(1) : "";
-    }
-
-    /** {@code {{rd|Nahkampf|Fernkampf}}} behält beide Werte, sonst bliebe nur der Fernkampf-Wert stehen. */
-    private static String plain(String text) {
-        return WikiMarkup.toPlain(text, (name, positional, named) ->
-                name.equals("rd") && positional.size() >= 2 ? positional.get(0) + "/" + positional.get(1) : null);
     }
 }

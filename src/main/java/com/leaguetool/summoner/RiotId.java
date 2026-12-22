@@ -10,6 +10,15 @@ public record RiotId(String name, String tag) {
         }
     }
 
+    /**
+     * Nachsichtig zerlegen, für Namen, die Riot liefert: ohne {@code #} (oder mit {@code #} am Anfang) ist alles der
+     * Name und der Tag leer.
+     */
+    public static RiotId split(String riotId) {
+        int hash = riotId.lastIndexOf('#');
+        return hash > 0 ? new RiotId(riotId.substring(0, hash), riotId.substring(hash + 1)) : new RiotId(riotId, "");
+    }
+
     /** {@code Name#TAG} in Name und Tag zerlegen. */
     public static RiotId parse(String raw) {
         String value = raw == null ? "" : raw.trim();

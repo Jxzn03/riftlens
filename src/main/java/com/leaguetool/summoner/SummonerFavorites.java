@@ -14,9 +14,10 @@ import java.util.Set;
 
 /**
  * Summoner-Favoriten der Oberfläche (Feld {@value #FIELD} in {@code ui-state.json}, gepflegt von {@code summoner.js}).
- * Das Backend liest sie nur, um ihre Match-Historien vor dem Cache-Aufräumen zu schützen (Nutzerwunsch 05.12.2026),
- * wie bei eigenen Konten. Die PUUID kommt aus dem lokalen {@link RiotIdIndex}, nie aus einer Riot-Abfrage; dort sind
- * die Favoriten ebenfalls angeheftet, damit ihre Zuordnung nicht herausfällt.
+ * Das Backend liest sie nur, um ihre Match-Historien vor dem Cache-Aufräumen zu schützen (Nutzerwunsch 05.12.2026) und
+ * nach ihrer Abfrage Timelines nachzuladen (22.12.2026), beides wie bei eigenen Konten. Die PUUID kommt aus dem lokalen
+ * {@link RiotIdIndex}, nie aus einer Riot-Abfrage; dort sind die Favoriten ebenfalls angeheftet, damit ihre Zuordnung
+ * nicht herausfällt.
  */
 public final class SummonerFavorites {
 
@@ -58,6 +59,12 @@ public final class SummonerFavorites {
             // beschädigter Zustand: dann eben ohne Schutz, die Oberfläche schreibt ihn neu
         }
         return favorites;
+    }
+
+    /** Ist dieses Profil ein Favorit? Groß- und Kleinschreibung zählen nicht. */
+    public static boolean contains(Path uiStateFile, String platform, String name, String tag) {
+        String wanted = RiotIdIndex.key(platform, name, tag);
+        return read(uiStateFile).stream().anyMatch(f -> RiotIdIndex.key(f.platform(), f.name(), f.tag()).equals(wanted));
     }
 
     /**

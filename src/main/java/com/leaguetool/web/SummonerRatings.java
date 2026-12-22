@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.leaguetool.cache.FileCache;
 import com.leaguetool.summoner.MatchParticipants;
 import com.leaguetool.summoner.MatchRating;
+import com.leaguetool.summoner.RiotId;
 import com.leaguetool.summoner.RiotIdIndex;
 import com.leaguetool.util.Json;
 
@@ -37,12 +38,12 @@ final class SummonerRatings {
             return own;
         }
         String riotId = request.path("riotId").asText("");
-        int hash = riotId.lastIndexOf('#');
-        if (hash <= 0) {
+        if (riotId.lastIndexOf('#') <= 0) {
             return fallback;
         }
-        return RiotIdIndex.puuid(cache, request.path("platform").asText("").toLowerCase(Locale.ROOT),
-                riotId.substring(0, hash), riotId.substring(hash + 1)).map(Set::of).orElse(fallback);
+        RiotId id = RiotId.split(riotId);
+        return RiotIdIndex.puuid(cache, request.path("platform").asText("").toLowerCase(Locale.ROOT), id.name(), id.tag())
+                .map(Set::of).orElse(fallback);
     }
 
     /** Match-Liste der Anfrage ({@code id}, {@code champion}); zu große oder fehlende Listen ergeben 400. */

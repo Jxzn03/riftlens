@@ -12,6 +12,11 @@ import java.util.OptionalInt;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static com.leaguetool.data.wiki.WikiPlaceholders.LEVELS_END;
+import static com.leaguetool.data.wiki.WikiPlaceholders.LEVELS_START;
+import static com.leaguetool.data.wiki.WikiPlaceholders.RANKS_END;
+import static com.leaguetool.data.wiki.WikiPlaceholders.RANKS_START;
+
 /**
  * Best-effort-Auswertung der rangabhängigen Werte einer Fähigkeit.
  *
@@ -36,15 +41,9 @@ import java.util.regex.Pattern;
  */
 public final class WikiLevelingParser {
 
-    /** Platzhalter für ausgewertete {@code {{ap|...}}} (Private-Use-Zeichen, überstehen trim/strip). */
-    private static final char M_START = '\uE000';
-    private static final char M_END = '\uE001';
-    /** Platzhalter für Werte je Champion-Level ({@code {{pp|...}}}); zählen nie als Rangwerte. */
-    private static final char P_START = (char) 0xE002;
-    private static final char P_END = (char) 0xE003;
-    private static final Pattern MARKER = Pattern.compile(M_START + "(\\d+)" + M_END);
-    private static final Pattern ONLY_MARKER = Pattern.compile("^" + M_START + "(\\d+)" + M_END + "$");
-    private static final Pattern PP_MARKER = Pattern.compile(P_START + "(\\d+)" + P_END);
+    private static final Pattern MARKER = Pattern.compile(RANKS_START + "(\\d+)" + RANKS_END);
+    private static final Pattern ONLY_MARKER = Pattern.compile("^" + RANKS_START + "(\\d+)" + RANKS_END + "$");
+    private static final Pattern PP_MARKER = Pattern.compile(LEVELS_START + "(\\d+)" + LEVELS_END);
     private static final Pattern RATIO_GROUP = Pattern.compile("\\(\\s*\\+\\s*([^()]*?)\\s*\\)");
     private static final Pattern RATIO_CONTENT = Pattern.compile("^(.+?)\\s*%\\s*(.+)$", Pattern.DOTALL);
     /** Zahl am Anfang des Basisteils, z. B. "2 seconds" oder "30%". */
@@ -68,6 +67,19 @@ public final class WikiLevelingParser {
      * @param ranks Rangzahl für {@code A to B} und Einzelwerte
      */
     public static List<WikiLeveling> parse(String levelingWikitext, int ranks) {
+        // Gerechnet wird wie bisher mit dem Fernkampfwert, angezeigt werden beide Werte.
+        List<WikiLeveling> computed = leveling(levelingWikitext, ranks, true);
+        List<WikiLeveling> shown = leveling(levelingWikitext, ranks, false);
+        List<WikiLeveling> result = new ArrayList<>();
+        for (int i = 0; i < computed.size(); i++) {
+            WikiLeveling values = computed.get(i);
+            WikiLeveling text = shown.get(i);
+            result.add(new WikiLeveling(text.label(), values.valuesPerRank(), values.ratios(), text.text()));
+        }
+        return result;
+    }
+
+    private static List<WikiLeveling> leveling(String levelingWikitext, int ranks, boolean rangedOnly) {
         if (levelingWikitext == null || levelingWikitext.isBlank()) {
             return List.of();
         }
@@ -82,7 +94,7 @@ public final class WikiLevelingParser {
                 }
                 yield "";
             }
-            default -> null;
+            default -> rangedOnly ? ranged(name, pos) : null;
         };
         WikiMarkup.expandTemplates(WikiMarkup.preprocess(levelingWikitext), handler);
 
@@ -95,6 +107,11 @@ public final class WikiLevelingParser {
             result.add(buildLeveling(label, WikiMarkup.finish(pair[1]), markers, ranks));
         }
         return result;
+    }
+
+    /** {@code {{rd|Nahkampf|Fernkampf}}} als Fernkampfwert, sonst {@code null} (Standardbehandlung). */
+    private static String ranged(String name, List<String> pos) {
+        return name.equals("rd") && !pos.isEmpty() ? pos.get(pos.size() - 1) : null;
     }
 
     /**
@@ -111,7 +128,7 @@ public final class WikiLevelingParser {
         WikiMarkup.TemplateHandler handler = (name, pos, named) -> switch (name) {
             case "ap" -> marker(markers, pos, named, ranks);
             case "pp", "pplevel" -> ppMarker(markers, pos, named);
-            default -> null;
+            default -> ranged(name, pos);
         };
         String v = WikiMarkup.finish(WikiMarkup.expandTemplates(WikiMarkup.preprocess(wikitext), handler));
         Matcher m = MARKER.matcher(v);
@@ -152,12 +169,12 @@ public final class WikiLevelingParser {
             return plain;
         }
         markers.add(new Marker(rv.get(), plain));
-        return M_START + Integer.toString(markers.size() - 1) + M_END;
+        return RANKS_START + Integer.toString(markers.size() - 1) + RANKS_END;
     }
 
     private static String ppMarker(List<Marker> markers, List<String> pos, Map<String, String> named) {
         markers.add(new Marker(null, WikiMarkup.formatPp(pos, named.get("key"))));
-        return P_START + Integer.toString(markers.size() - 1) + P_END;
+        return LEVELS_START + Integer.toString(markers.size() - 1) + LEVELS_END;
     }
 
     private static WikiLeveling buildLeveling(String label, String value, List<Marker> markers, int ranks) {
@@ -254,11 +271,11 @@ public final class WikiLevelingParser {
     /** Ersetzt Marker durch den Klartext des jeweiligen {@code {{ap|...}}} bzw. {@code {{pp|...}}}. */
     private static String plain(String text, List<Marker> markers) {
         String s = text;
-        if (s.indexOf(M_START) >= 0) {
+        if (s.indexOf(RANKS_START) >= 0) {
             s = MARKER.matcher(s).replaceAll(r ->
                     Matcher.quoteReplacement(markers.get(Integer.parseInt(r.group(1))).plain()));
         }
-        if (s.indexOf(P_START) >= 0) {
+        if (s.indexOf(LEVELS_START) >= 0) {
             s = PP_MARKER.matcher(s).replaceAll(r ->
                     Matcher.quoteReplacement(markers.get(Integer.parseInt(r.group(1))).plain()));
         }

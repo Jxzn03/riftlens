@@ -1,6 +1,6 @@
 // Summoner-Übersicht: Champion-Filter und Sortierung der Matches, Wertung je Match-Zeile, Kachel „Ø Wertung“.
 import { html, useCallback, useEffect, useMemo, useState } from '/vendor/htm-preact.js';
-import { api, useViewState } from './core.js';
+import { api, useStore, useViewState } from './core.js';
 import { Select } from './ui.js';
 import { AFK, ratingOf, scoreTier } from './summoner-match.js';
 import { decimal, playersOf } from './summoner-match-base.js';
@@ -46,15 +46,21 @@ export function useListView(matches, data) {
 
 const ratingKey = (m) => `${m.matchId || m.id}:${m.championKey}`;
 
+/** Platz und Abzeichen können sich auch ändern, wenn nur ein anderer Spieler neu bewertet wurde. AFK hat keinen Rechenweg (steps). */
+const sameRating = (a, b) => a.steps?.total === b.steps?.total && a.rank === b.rank && a.badge === b.badge;
+/** Kennt nur `a` das Gold der Lanes, ist `b` ein älterer Stand. */
+const knowsMore = (a, b) => a.steps?.monsterExpected != null && b.steps?.monsterExpected == null;
+
 /** Höchstens so viele Matches je Anfrage; das Backend lehnt sehr große Listen ab (viele eigene Konten zusammen). */
 const RATINGS_PER_REQUEST = 1000;
 
 /**
  * Gespeicherte Wertungen der Spiele des Profils `result`; `of` liefert die eines Matches (fehlt ohne Teilnehmerwerte, in
- * Arena, bei Remakes und Abbrüchen). `add` trägt sie nach, wenn erst das Aufklappen die Teilnehmer geladen hat.
+ * Arena, bei Remakes und Abbrüchen). `add` trägt sie nach, wenn erst das Aufklappen die Teilnehmer oder die Timeline geladen hat.
  */
 export function useRatings(matches, result) {
   const [ratings, setRatings] = useState({});
+  const version = useStore((s) => s.momentsVersion); // nachgeladene Timelines ändern die Wertung des Junglers
   useEffect(() => {
     let current = true;
     const profile = result.combined ? { combined: true } : { riotId: `${result.gameName}#${result.tagLine}`, platform: result.platform };
@@ -70,12 +76,15 @@ export function useRatings(matches, result) {
     };
     load().catch(() => {}); // ohne Antwort bleiben die Wertungen leer
     return () => { current = false; };
-  }, [matches, result]);
+  }, [matches, result, version]);
   const add = useCallback((m, detail) => {
     const player = playersOf(detail).find((p) => p.self && p.championKey === m.championKey);
     const rating = player && ratingOf(detail, player);
     if (rating) {
-      setRatings((previous) => (previous[ratingKey(m)] ? previous : { ...previous, [ratingKey(m)]: rating }));
+      setRatings((previous) => {
+        const old = previous[ratingKey(m)];
+        return old && (sameRating(old, rating) || knowsMore(old, rating)) ? previous : { ...previous, [ratingKey(m)]: rating };
+      });
     }
   }, []);
   return useMemo(() => ({ of: (m) => ratings[ratingKey(m)], add }), [ratings, add]);

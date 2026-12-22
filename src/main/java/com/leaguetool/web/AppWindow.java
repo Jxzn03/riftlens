@@ -2,6 +2,7 @@ package com.leaguetool.web;
 
 import com.fasterxml.jackson.databind.JsonNode;
 
+import com.leaguetool.util.FileTrees;
 import com.leaguetool.util.Json;
 
 import java.awt.Desktop;
@@ -15,7 +16,6 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
@@ -96,14 +96,8 @@ public final class AppWindow {
             if (!Files.isDirectory(p)) {
                 continue;
             }
-            try (var paths = Files.walk(p)) {
-                for (Path f : paths.sorted(Comparator.reverseOrder()).toList()) {
-                    try {
-                        Files.deleteIfExists(f);
-                    } catch (IOException ignored) {
-                        // gesperrt: beim nächsten Start erneut
-                    }
-                }
+            try {
+                FileTrees.deleteQuietly(p);
             } catch (IOException | RuntimeException ignored) {
                 // beim nächsten Start erneut
             }

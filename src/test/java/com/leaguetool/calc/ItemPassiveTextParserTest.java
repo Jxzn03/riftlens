@@ -59,6 +59,12 @@ class ItemPassiveTextParserTest {
                 ItemPassiveTextParser.parse("Gain 5 (+ 13%/10% bonus AD) ability haste."));
     }
 
+    @Test
+    void readsHasteFromAdInTheWikiSpellingForMeleeAndRanged() {
+        assertEquals(ItemPassiveTextParser.parse("Gain 5 (+ 13%/10% bonus AD) ability haste."),
+                ItemPassiveTextParser.parse("Gain 5 (+ 13% melee / 10% ranged bonus AD) ability haste."));
+    }
+
     @ParameterizedTest
     @CsvSource(delimiter = ';', value = {
             "After 5 seconds of champion combat, increase your bonus Armor and Magic Resist by 30% until end of combat.",

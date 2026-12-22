@@ -3,10 +3,17 @@ package com.leaguetool.web;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.leaguetool.testutil.Json;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.io.FileOutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class AppWindowTest {
 
@@ -48,28 +55,28 @@ class AppWindowTest {
     }
 
     @Test
-    void trimProfileRemovesDownloadedComponentsButKeepsTheProfile(@org.junit.jupiter.api.io.TempDir java.nio.file.Path profile)
+    void trimProfileRemovesDownloadedComponentsButKeepsTheProfile(@TempDir Path profile)
             throws Exception {
-        java.nio.file.Files.createDirectories(profile.resolve("component_crx_cache/x"));
-        java.nio.file.Files.writeString(profile.resolve("component_crx_cache/x/a.crx"), "crx");
-        java.nio.file.Files.createDirectories(profile.resolve("Default"));
-        java.nio.file.Files.writeString(profile.resolve("Default/Preferences"), "{}");
-        java.nio.file.Files.writeString(profile.resolve("lockfile"), "");
+        Files.createDirectories(profile.resolve("component_crx_cache/x"));
+        Files.writeString(profile.resolve("component_crx_cache/x/a.crx"), "crx");
+        Files.createDirectories(profile.resolve("Default"));
+        Files.writeString(profile.resolve("Default/Preferences"), "{}");
+        Files.writeString(profile.resolve("lockfile"), "");
 
-        org.junit.jupiter.api.Assertions.assertTrue(AppWindow.trimProfile(profile));
+        assertTrue(AppWindow.trimProfile(profile));
 
-        org.junit.jupiter.api.Assertions.assertFalse(java.nio.file.Files.exists(profile.resolve("component_crx_cache")));
-        org.junit.jupiter.api.Assertions.assertTrue(java.nio.file.Files.exists(profile.resolve("Default/Preferences")));
+        assertFalse(Files.exists(profile.resolve("component_crx_cache")));
+        assertTrue(Files.exists(profile.resolve("Default/Preferences")));
     }
 
     @Test
-    void trimProfileLeavesAProfileInUseAlone(@org.junit.jupiter.api.io.TempDir java.nio.file.Path profile) throws Exception {
-        java.nio.file.Files.createDirectories(profile.resolve("component_crx_cache"));
+    void trimProfileLeavesAProfileInUseAlone(@TempDir Path profile) throws Exception {
+        Files.createDirectories(profile.resolve("component_crx_cache"));
         // Wie Chromium unter Windows: lockfile ist offen und lässt sich nicht löschen (java.io teilt kein Löschrecht).
-        try (var lock = new java.io.FileOutputStream(profile.resolve("lockfile").toFile())) {
-            org.junit.jupiter.api.Assumptions.assumeTrue(System.getProperty("os.name", "").startsWith("Windows"));
-            org.junit.jupiter.api.Assertions.assertFalse(AppWindow.trimProfile(profile));
+        try (var lock = new FileOutputStream(profile.resolve("lockfile").toFile())) {
+            assumeTrue(System.getProperty("os.name", "").startsWith("Windows"));
+            assertFalse(AppWindow.trimProfile(profile));
         }
-        org.junit.jupiter.api.Assertions.assertTrue(java.nio.file.Files.exists(profile.resolve("component_crx_cache")));
+        assertTrue(Files.exists(profile.resolve("component_crx_cache")));
     }
 }

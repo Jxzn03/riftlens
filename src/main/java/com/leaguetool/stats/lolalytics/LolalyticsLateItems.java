@@ -91,7 +91,7 @@ public final class LolalyticsLateItems {
             }
         }
         return byItem.entrySet().stream()
-                .filter(e -> e.getValue().games >= minGames)
+                .filter(e -> e.getValue().tally.games() >= minGames)
                 .map(e -> e.getValue().line(e.getKey(), championGames))
                 .sorted(Comparator.comparingInt(Line::games).reversed().thenComparingInt(Line::item))
                 .limit(limit)
@@ -103,16 +103,14 @@ public final class LolalyticsLateItems {
      * Magiern um bis zu 2,6 Punkte und ließe alle übrigen Items schwächer aussehen.
      */
     private static double averageWinRate(LolalyticsBuild.ItemSlot slot) {
-        double wins = 0;
-        long games = 0;
+        WinTally tally = new WinTally();
         for (LolalyticsBuild.Entry e : slot.entries()) {
             OptionalInt item = LolalyticsRows.id(e.key());
             if (item.isPresent() && !SnowballItems.is(item.getAsInt())) {
-                wins += e.winRate() * e.games();
-                games += e.games();
+                tally.add(e.games(), e.winRate());
             }
         }
-        return games == 0 ? 0 : wins / games;
+        return tally.isEmpty() ? 0 : tally.winRate();
     }
 
     /** Itemplätze nach dem Core-Build (3–5). */
@@ -139,21 +137,20 @@ public final class LolalyticsLateItems {
     }
 
     private static final class Totals {
-        private int games;
-        private double wins;
+        private final WinTally tally = new WinTally();
         private double expectedWins;
         private final List<SlotGames> perSlot = new ArrayList<>();
 
         void add(int slot, LolalyticsBuild.Entry entry, double slotAverage) {
-            games += entry.games();
-            wins += entry.winRate() * entry.games();
+            tally.add(entry.games(), entry.winRate());
             expectedWins += slotAverage * entry.games();
             perSlot.add(new SlotGames(slot, entry.games()));
         }
 
         Line line(int item, int championGames) {
-            return new Line(item, wins / games, championGames == 0 ? 0 : (double) games / championGames, games,
-                    (wins - expectedWins) / games, perSlot);
+            int games = (int) tally.games();
+            return new Line(item, tally.winRate(), championGames == 0 ? 0 : (double) games / championGames, games,
+                    (tally.wins() - expectedWins) / games, perSlot);
         }
     }
 }

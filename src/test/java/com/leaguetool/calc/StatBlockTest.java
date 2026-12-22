@@ -126,4 +126,13 @@ class StatBlockTest {
         assertEquals("4 % Lauftempo", StatType.MOVE_SPEED_PERCENT.format(4));
         assertEquals("2.5 %", StatType.OMNIVAMP.formatValue(2.5));
     }
+
+    @Test
+    void floatingPointRemaindersCancelOut() {
+        StatBlock sum = StatBlock.of(StatType.MOVE_SPEED_PERCENT, 0.1)
+                .plus(StatBlock.of(StatType.MOVE_SPEED_PERCENT, 0.2))
+                .plus(StatBlock.of(StatType.MOVE_SPEED_PERCENT, -0.3));
+        assertFalse(sum.has(StatType.MOVE_SPEED_PERCENT));
+        assertTrue(sum.isEmpty());
+    }
 }

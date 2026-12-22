@@ -369,6 +369,7 @@ function LineChart({ label, times, series, format, axis, domain, tickStep = 2, m
   const [clip] = useState(() => ++clipCounter);
   const [zoom, setZoom] = useState(null); // sichtbarer Zeitraum [von, bis] in Sekunden, nur bei `zoomable`
   const drag = useRef(null);
+  const dragged = useRef(false); // nach dem Verschieben kommt noch ein Klick; der setzt keinen Punkt
   useEffect(() => {
     const observer = new ResizeObserver(() => box.current && setWidth(Math.max(240, box.current.clientWidth)));
     observer.observe(box.current);
@@ -431,6 +432,7 @@ function LineChart({ label, times, series, format, axis, domain, tickStep = 2, m
   const timeAt = (e) => from + ((e.clientX - e.currentTarget.getBoundingClientRect().left - PAD.left) / plotWidth) * span;
   const nearest = (e) => {
     if (drag.current) {
+      dragged.current ||= Math.abs(e.clientX - drag.current.x) > 3;
       const moved = ((e.clientX - drag.current.x) / plotWidth) * drag.current.span;
       setWindow(drag.current.from - moved, drag.current.from - moved + drag.current.span);
       return;
@@ -445,8 +447,15 @@ function LineChart({ label, times, series, format, axis, domain, tickStep = 2, m
     }
   };
   const onDown = (e) => {
+    dragged.current = false;
     if (zoomable && zoom && e.button === 0) {
       drag.current = { x: e.clientX, from, span };
+    }
+  };
+  const onClick = (e) => {
+    if (onPick && !dragged.current) {
+      const time = timeAt(e);
+      onPick(times.reduce((best, t) => (Math.abs(t - time) < Math.abs(best - time) ? t : best), times[0]));
     }
   };
   const onKeyDown = (e) => {
@@ -466,13 +475,13 @@ function LineChart({ label, times, series, format, axis, domain, tickStep = 2, m
     <svg width=${width} height=${H} viewBox=${`0 0 ${width} ${H}`} tabindex="0" role="img" style=${zoomable && zoom ? { cursor: 'grab' } : onPick ? { cursor: 'crosshair' } : null}
       aria-label=${`${label} im Spielverlauf, Pfeiltasten wählen den Zeitpunkt`} onMouseMove=${nearest} onMouseLeave=${() => { drag.current = null; setHover(null); }}
       onMouseDown=${onDown} onMouseUp=${() => { drag.current = null; }} onWheel=${onWheel} onKeyDown=${onKeyDown}
-      onClick=${onPick ? (e) => onPick(times.reduce((best, t) => (Math.abs(t - timeAt(e)) < Math.abs(best - timeAt(e)) ? t : best), times[0])) : undefined}>
+      onClick=${onClick}>
       <defs><clipPath id=${`match-plot-${clip}`}><rect x=${PAD.left} y="0" width=${plotWidth} height=${H} /></clipPath></defs>
       ${ticks.map((v) => html`<g key=${v}>
         <line class=${v === 0 && area ? 'zero' : 'grid'} x1=${PAD.left} x2=${width - padRight} y1=${y(v)} y2=${y(v)} />
         <text x=${PAD.left - 6} y=${y(v) + 3.5} text-anchor="end">${axis(v)}</text>
         ${rightSeries ? html`<text class="axis-right" x=${width - padRight + 6} y=${y(v) + 3.5} style=${{ fill: rightSeries.color }}>${rightSeries.right.axis(v / (high || 1) * rightSeries.right.range)}</text>` : null}</g>`)}
-      ${minutes.map((t) => html`<text key=${t} x=${x(t)} y=${H - 6} text-anchor="middle">${t / 60}m</text>`)}
+      ${minutes.map((t) => html`<text key=${t} x=${x(t)} y=${H - 6} text-anchor="middle">${every < 60 ? duration(t) : `${t / 60}m`}</text>`)}
       <g clip-path=${`url(#match-plot-${clip})`}>
       ${area ? [[topSide, padTop, y(0) - padTop], [topSide === 'blue' ? 'red' : 'blue', y(0), padTop + plotHeight - y(0)]].map(([side, top, height]) => html`<g key=${side}>
         <clipPath id=${`match-clip-${clip}-${side}`}><rect x=${PAD.left} y=${top} width=${plotWidth} height=${Math.max(0, height)} /></clipPath>

@@ -5,6 +5,12 @@ import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 
+import static com.leaguetool.update.TestReleases.DIGEST;
+import static com.leaguetool.update.TestReleases.asset;
+import static com.leaguetool.update.TestReleases.officialUrl;
+import static com.leaguetool.update.TestReleases.releaseJson;
+import static com.leaguetool.update.TestReleases.sha256;
+import static com.leaguetool.update.TestReleases.zip;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -13,30 +19,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class VersionAndReleaseTest {
-
-    static final String DIGEST = "b529ae794536e03d1f5110284cebd63d1d781978676bb99eb8f60c8ae2759676";
-
-    /** Antwort von {@code /releases/latest} in der Form, die GitHub liefert (gekürzt), mit ZIP und Signatur. */
-    static String releaseJson(String version, String assetUrl, String digest) {
-        return releaseJson(version, assetUrl, digest, officialUrl(version) + ".sig");
-    }
-
-    /** Wie oben; {@code signatureUrl == null} lässt die {@code .sig} weg. */
-    static String releaseJson(String version, String assetUrl, String digest, String signatureUrl) {
-        String sig = signatureUrl == null ? "" : """
-                , {"name": "RiftLens-%1$s-win64.zip.sig", "size": 89, "digest": null, "browser_download_url": "%2$s"}"""
-                .formatted(version, signatureUrl);
-        return """
-                {"tag_name": "v%1$s", "name": "RiftLens %1$s - Test",
-                 "html_url": "https://github.com/Jxzn03/riftlens/releases/tag/v%1$s", "body": "Änderungen",
-                 "assets": [{"name": "RiftLens-%1$s-win64.zip", "size": 1234, "digest": %3$s,
-                             "browser_download_url": "%2$s"}%4$s]}
-                """.formatted(version, assetUrl, digest == null ? "null" : "\"" + digest + "\"", sig);
-    }
-
-    static String officialUrl(String version) {
-        return "https://github.com/Jxzn03/riftlens/releases/download/v" + version + "/RiftLens-" + version + "-win64.zip";
-    }
 
     private static GitHubRelease parse(String json) throws IOException {
         return GitHubRelease.parse(Json.MAPPER.readTree(json));

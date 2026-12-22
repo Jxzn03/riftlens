@@ -1,9 +1,11 @@
 package com.leaguetool.calc;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -12,7 +14,7 @@ class RuneEffectsTest {
 
     private static final double EPS = 1e-9;
 
-    @org.junit.jupiter.api.BeforeEach
+    @BeforeEach
     void shippedValues() {
         RuneEffects.install(RuneEffects.defaults(), RuneEffects.DEFAULT_SHARD_ROWS);
     }
@@ -66,7 +68,7 @@ class RuneEffectsTest {
         assertEquals(45, overgrowth.get(StatType.RUNE_HEALTH), EPS);
         assertEquals(3.5, overgrowth.get(StatType.MAX_HEALTH_PERCENT), EPS);
 
-        assertEquals(List.of(8.0, 24.0, 48.0, 80.0, 120.0, 168.0), java.util.stream.IntStream.rangeClosed(1, 6)
+        assertEquals(List.of(8.0, 24.0, 48.0, 80.0, 120.0, 168.0), IntStream.rangeClosed(1, 6)
                 .mapToObj(n -> runes(11, Map.of(8236, n), 8236).get(StatType.ADAPTIVE_FORCE)).toList(), "Gathering Storm");
 
         StatBlock jack = runes(11, Map.of(8316, 10), 8316);

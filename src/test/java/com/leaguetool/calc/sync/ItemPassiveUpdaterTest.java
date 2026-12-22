@@ -6,6 +6,7 @@ import com.leaguetool.calc.sync.ItemPassiveUpdater.Merge;
 import com.leaguetool.calc.sync.ItemPassiveUpdater.SourceItem;
 import org.junit.jupiter.api.Test;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -71,7 +72,7 @@ class ItemPassiveUpdaterTest {
 
     @Test
     void newItemWithKnownWordingIsAddedAutomatically() {
-        Map<Integer, SourceItem> dd = new java.util.HashMap<>(DATA_DRAGON);
+        Map<Integer, SourceItem> dd = new HashMap<>(DATA_DRAGON);
         dd.put(9999, item("New Staff", "Fresh", "Gain 3% of your bonus Health as Ability Power."));
         Merge merge = ItemPassiveUpdater.merge(List.of(RABADON, STERAK), dd,
                 Optional.of(Map.of(3089, rabadon(RABADON_30), 3053, sterak(STERAK_50))));
@@ -133,7 +134,7 @@ class ItemPassiveUpdaterTest {
 
     @Test
     void unknownPermanentEffectAppearsInReview() {
-        Map<Integer, SourceItem> dd = new java.util.HashMap<>(DATA_DRAGON);
+        Map<Integer, SourceItem> dd = new HashMap<>(DATA_DRAGON);
         dd.put(9998, item("Odd Orb", "Strange", "Gain ability power equal to 3% maximum mana."));
         Merge merge = ItemPassiveUpdater.merge(List.of(RABADON, STERAK), dd,
                 Optional.of(Map.of(3089, rabadon(RABADON_30), 3053, sterak(STERAK_50))));

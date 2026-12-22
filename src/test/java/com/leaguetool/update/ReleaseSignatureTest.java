@@ -74,13 +74,13 @@ class ReleaseSignatureTest {
 
     @Test
     void signFileWritesSigAndRefusesForeignKey() throws Exception {
-        Path zip = Files.write(tmp.resolve(NAME), UpdatePackageTest.releaseZip("2.1.0"));
+        Path zip = Files.write(tmp.resolve(NAME), TestReleases.releaseZip("2.1.0"));
         KeyPair pair = ReleaseSignature.generate();
 
         Path sig = ReleaseSignature.signFile(zip, pair.getPrivate(), pair.getPublic());
         assertEquals(tmp.resolve(NAME + ".sig"), sig);
         assertDoesNotThrow(() -> ReleaseSignature.verifyFile(zip, pair.getPublic()));
-        assertDoesNotThrow(() -> ReleaseSignature.verify(pair.getPublic(), NAME, UpdatePackageTest.sha256(Files.readAllBytes(zip)),
+        assertDoesNotThrow(() -> ReleaseSignature.verify(pair.getPublic(), NAME, TestReleases.sha256(Files.readAllBytes(zip)),
                 Files.readAllBytes(sig)), "die App prüft genau das, was signFile schreibt");
 
         Files.delete(sig);

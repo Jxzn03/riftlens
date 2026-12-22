@@ -25,6 +25,13 @@ public final class RolePredictor {
      * @param probabilities Champion → Wahrscheinlichkeit je Rolle über alle Zuteilungen
      */
     public record Prediction(Map<Integer, Role> roles, Map<Integer, Map<Role, Double>> probabilities) {
+
+        /** Die Zuteilung andersherum: Rolle → Champion. */
+        public Map<Role, Integer> team() {
+            Map<Role, Integer> team = new EnumMap<>(Role.class);
+            roles.forEach((champion, role) -> team.put(role, champion));
+            return team;
+        }
     }
 
     private RolePredictor() {

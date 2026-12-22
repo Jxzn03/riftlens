@@ -182,4 +182,17 @@ class WikiLevelingParserTest {
         assertTrue(WikiLevelingParser.detectRanks("{{ap|35 to 135}}").isEmpty());
         assertTrue(WikiLevelingParser.detectRanks("7").isEmpty());
     }
+    @Test
+    void showsMeleeAndRangedButCalculatesWithTheRangedValue() {
+        String wikitext = "{{st|Damage|{{rd|{{ap|40 to 80}}|{{ap|20 to 60}}}} {{as|(+ {{rd|40% AD|20% AD}})}}}}";
+        WikiLeveling both = WikiLevelingParser.parse(wikitext, 5).get(0);
+        WikiLeveling ranged = WikiLevelingParser.parse("{{st|Damage|{{ap|20 to 60}} {{as|(+ 20% AD)}}}}", 5).get(0);
+
+        assertEquals(ranged.valuesPerRank(), both.valuesPerRank());
+        assertEquals(ranged.ratios(), both.ratios());
+        assertTrue(both.text().contains("40 – 80 melee / 20 – 60 ranged"), both.text());
+        assertTrue(both.text().contains("40% AD melee / 20% AD ranged"), both.text());
+        assertEquals(List.of(20.0, 30.0), WikiLevelingParser.parseRankValues("{{rd|40 / 50|20 / 30}}", 2));
+    }
+
 }
