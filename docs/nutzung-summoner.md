@@ -42,7 +42,8 @@ Angeboten werden nur Stufen unter der vorhandenen Spielzahl, Remakes zählen nic
 Abfragen erhalten; abgerufen und gespeichert werden weiter alle Matches, die Karte „Spielmodi“ zählt alle.
 In der Übersicht steht daneben der Filter **Champion**: Er grenzt die Kacheln oben und „Letzte Matches“ auf einen Champion
 ein, die übrigen Karten bleiben bei der ganzen Auswahl. Die Kachel **Ø Wertung** ist das Mittel der Wertungen dieser
-Spiele und nennt, für wie viele eine vorliegt. Der Rollenausgleich ist herausgerechnet, 5 ist also in jeder Rolle üblich.
+Spiele und nennt, für wie viele eine vorliegt. Alle Rollen sind auf dasselbe Niveau umgerechnet,
+damit Schnitte vergleichbar sind: Üblich ist 5,4, bei Jungle-Spielen ist es genau das Mittel der angezeigten Wertungen.
 „±“ zeigt, wie weit der Schnitt bei so wenigen Spielen allein durch Zufall abweichen kann. Sie beschreibt nur die gezeigten Spiele und ist kein Rang.
 
 - **Übersicht:** Ränge, meistgespielte Champions mit Anteil an den Spielen, Winrate, KDA und CS/Min, häufige Mitspieler, Spielmodi, Rollen, die

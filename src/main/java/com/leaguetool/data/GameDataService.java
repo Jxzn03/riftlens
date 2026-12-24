@@ -1,5 +1,6 @@
 package com.leaguetool.data;
 
+import com.leaguetool.data.http.Failures;
 import com.leaguetool.data.http.Futures;
 import com.leaguetool.data.http.Interrupts;
 import com.leaguetool.data.ddragon.DDragonClient;
@@ -26,6 +27,8 @@ import java.util.concurrent.Future;
  */
 public final class GameDataService {
 
+    private static final System.Logger LOG = System.getLogger(GameDataService.class.getName());
+
     private final DDragonClient ddragon;
     /**
      * Schlüssel: {@code patch|championId}, damit späte Antworten nie unter einem anderen Patch landen. Der Eintrag ist
@@ -48,6 +51,9 @@ public final class GameDataService {
         try {
             return load(patch);
         } catch (IOException e) {
+            if (!Failures.isExpected(e)) {
+                LOG.log(System.Logger.Level.WARNING, "Aktueller Patch nicht ladbar, ein älterer aus dem Cache wird versucht", e);
+            }
             for (String cached : cachedFallbacks(patch)) {
                 try {
                     return load(cached, true);

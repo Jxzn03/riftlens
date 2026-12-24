@@ -1,8 +1,9 @@
 // Start der Oberfläche.
 import { html, render } from '/vendor/htm-preact.js';
-import { store, startRouter, momentsLoaded } from './core.js';
-import { installTooltips } from './ui.js';
-import { App } from './shell.js';
+import { store, startRouter } from './core.js';
+import { installExternalLinks, installTooltips } from './ui.js';
+import { reportError, appStarted, showBootError } from './errors.js';
+import { Root } from './shell.js';
 import { loadData, loadUiState } from './startup.js';
 import { setUpdate, loadUpdate, showNewReleaseNotes } from './update.js';
 
@@ -18,7 +19,7 @@ function connectEvents() {
     }
   });
   events.addEventListener('summoner-progress', (e) => store.set({ summonerProgress: JSON.parse(e.data) }));
-  events.addEventListener('summoner-moments', momentsLoaded);
+  events.addEventListener('summoner-moments', () => store.set({ momentsVersion: store.get().momentsVersion + 1 }));
   // Riots Rate-Limit hält eine Anfrage spürbar auf: Ende merken, Statusleiste und Summoner-Tab zählen herunter.
   events.addEventListener('riot-wait', (e) => store.set({ riotWaitUntil: Math.max(store.get().riotWaitUntil || 0, JSON.parse(e.data).until) }));
   events.addEventListener('draft-progress', (e) => store.set({ draftProgress: JSON.parse(e.data) }));
@@ -41,11 +42,16 @@ async function start() {
   startRouter();
   installTooltips();
   installShortcuts();
-  render(html`<${App} />`, document.getElementById('app'));
+  installExternalLinks();
+  render(html`<${Root} />`, document.getElementById('app'));
+  appStarted();
   connectEvents();
   loadData();
   loadUpdate();
   showNewReleaseNotes();
 }
 
-start();
+start().catch((error) => {
+  reportError('error', error);
+  showBootError();
+});

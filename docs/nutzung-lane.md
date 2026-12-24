@@ -26,11 +26,12 @@ eigens gemessene Vorhersage.
 
 **Scaling je Level** zeigt beide Champions über das ganze Spiel: wie viele Punkte Siegchance sie je Minute mehr oder weniger bringen als ein
 durchschnittlicher Champion ihrer Rolle, wenn es ausgeglichen steht. Das gilt allgemein, nicht nur für dieses Matchup. Werte:
-[Machine LoLing](https://machineloling.com/2026/12/04/the-math-behind-scaling-2026-edition/), Patch 16.18 bis 16.23; seltene Picks nur aus eigenen Ranked-Spielen. Im 2 gegen 2 steht es bei „Nur ADC“ und
+[Machine LoLing](https://machineloling.com/2026/12/04/the-math-behind-scaling-2026-edition/), Patch 16.18 bis 16.23; seltene Picks aus eigenen Ranked-Spielen, gestützt auf Lolalytics-Winraten. Im 2 gegen 2 steht es bei „Nur ADC“ und
 „Nur Support“. Siegchance und Vorschläge des Drafts ändert es nicht.
 
 **Scaling der Teams** (Draft-Analyse, „Profil der Teams“) zeigt aus denselben Werten je 5 Spielminuten, wessen Picks bei
-ausgeglichenem Stand im Vorteil sind, sobald auf beiden Seiten Champions stehen.
+ausgeglichenem Stand im Vorteil sind, sobald auf beiden Seiten Champions stehen. Die Zeile **Scaling** der Gesamteinschätzung fasst
+das zusammen: welches Team besser skaliert und wer in welchen Minuten stärker ist.
 
 **Nach der Lane** zeigt ab Minute 15, welchem der beiden Champions kurze oder lange Spiele mehr liegen. Im 2 gegen 2 ist es das Mittel der beiden Duelle.
 
@@ -46,13 +47,25 @@ Abweichung vom Standard erscheint nur, wenn sie nach Abzug des Zufalls noch mind
 App für deine und jede aufgeklappte Lane die Lolalytics-Seite „X gegen Y“, mit denselben
 [Abrufregeln](nutzung.md#statistiken-lolalytics) wie die Statistiken.
 
+**Nebenrunen:** Basis ist die übliche Seite. Eine Nebenrune wird nur ersetzt, wenn die andere gegen diesen Gegner klar öfter gewählt wird, der Zweitbaum
+wechselt nur als Ganzes. Bei wenigen Spielen bleibt der Standard stehen.
+
 **Runenseite:** Lolalytics nennt je Matchup nur zwei fertige Seiten. Gehört der empfohlene Keystone zu keiner davon, ergänzt die App die
 meistgespielten Runen je Reihe; der Zweitbaum ist dann eine Näherung (Hinweis im Tooltip von „Runen“).
 
 **Hervorhebung:** Was vom Standard abweicht, ist bei Runen, Skills, Start und Items umrandet bzw. farbig; hinter „statt“ steht das Übliche.
 
-**Items:** der übliche Build in diesem Matchup (Boots und fünf Items). Getauscht wird nur, wenn dort eindeutig etwas anderes gekauft wird als sonst. „Gegen X öfter“ zeigt Items mit mindestens 5 Prozentpunkten höherer Kaufrate als gegen alle Gegner, etwa „83 % statt 64 %“.
-Das sind Kaufraten, kein Beleg für mehr Siege: Die Winrates einzelner Items unterscheiden sich je Matchup nicht messbar vom Zufall.
+**Items:** der übliche Build (Boots und fünf Items), angepasst an deinen Lane-Gegner und die übrigen Champions beider Teams. Getauscht wird nur, wenn dort eindeutig etwas anderes gekauft wird als sonst. „Gegen X öfter“ zeigt Items, die nicht schon im Build stehen, mit mindestens 5 Prozentpunkten höherer Kaufrate als gegen alle Gegner, etwa „83 % statt 64 %“. Für Runen steht dasselbe direkt neben der Runenseite.
+
+Passt ein anderes Item besser zu allen bisher gewählten Gegnern, steht es umrandet im Build und hinter „statt“, was es ersetzt. Der Tooltip nennt
+die Gegner als Grund, etwa Mortal Reminder wegen Soraka oder Mercurial Scimitar wegen Malzahar. Das ändert sich mit jedem Pick. Die Werte dafür sind aus rund 135.000 Ranked-Spielen
+ab Emerald geschätzt und lösen keinen zusätzlichen Abruf aus.
+
+**Situativ:** höchstens zwei sonst seltene Items, die dein Champion gegen solche Gegner mindestens doppelt so oft kauft, etwa Randuin's Omen auf Yone Mid
+gegen Crit-Champions oder Mercurial Scimitar gegen Zoe. Sie ersetzen nichts im Build und erscheinen nur bei Champions, die das Item in solchen Spielen
+wirklich kaufen. Daneben stehen die Gegner, wegen denen es passt.
+
+Alle diese Werte sind Kaufraten, kein Beleg für mehr Siege: Die Winrates einzelner Items unterscheiden sich je Matchup nicht messbar vom Zufall.
 
 **OP.GG:** Einschätzung und englischer Tipp kommen vom öffentlichen MCP-Server von OP.GG, gesendet werden nur Rolle und die beiden
 Champions; im 2 gegen 2 stehen die Tipps für ADC und Support einzeln da. Sobald die Rollen feststehen, lädt

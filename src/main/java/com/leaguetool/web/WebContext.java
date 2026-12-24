@@ -68,6 +68,7 @@ public final class WebContext implements AutoCloseable {
     private volatile WikiClient wiki;
     private volatile BiConsumer<String, Object> events = (name, data) -> { };
     private volatile Consumer<LcuSync.State> lcuListener = state -> { };
+    private volatile LogFolderEndpoint.FolderOpener folderOpener = LogFolderEndpoint::openInFileManager;
 
     /** Datenquelle und die Sprache, in der sie lädt; zusammen gesetzt. */
     record Source(GameDataService service, String locale) {
@@ -111,6 +112,15 @@ public final class WebContext implements AutoCloseable {
         rebuildServices();
         // Gespeicherter Stand des Schalters im Draft-Tab; Standard aus.
         lcu.setEnabled(settings.lcuSyncEnabled());
+    }
+
+    LogFolderEndpoint.FolderOpener folderOpener() {
+        return folderOpener;
+    }
+
+    /** Ersetzt das Öffnen im Dateimanager (Tests). */
+    void setFolderOpener(LogFolderEndpoint.FolderOpener opener) {
+        this.folderOpener = opener;
     }
 
     /** Automatisches Update über GitHub-Releases. */

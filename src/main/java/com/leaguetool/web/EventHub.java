@@ -20,6 +20,8 @@ import java.util.concurrent.TimeUnit;
  */
 final class EventHub implements AutoCloseable {
 
+    private static final System.Logger LOG = System.getLogger(EventHub.class.getName());
+
     private static final long PING_SECONDS = 2;
     /** So lange darf kein Fenster verbunden sein (z. B. Neuladen der Seite), bevor die App endet. */
     private static final long IDLE_NANOS = TimeUnit.SECONDS.toNanos(6);
@@ -96,10 +98,13 @@ final class EventHub implements AutoCloseable {
             }
             Runnable exit = onLastClientGone;
             if (exit != null && now - lastActive > (everConnected ? IDLE_NANOS : STARTUP_NANOS)) {
+                if (!everConnected) {
+                    LOG.log(System.Logger.Level.WARNING, "Kein Fenster hat sich verbunden, die App beendet sich");
+                }
                 exit.run();
             }
         } catch (RuntimeException e) {
-            e.printStackTrace();
+            LOG.log(System.Logger.Level.WARNING, "Prüfung der offenen Fenster gescheitert", e);
         }
     }
 

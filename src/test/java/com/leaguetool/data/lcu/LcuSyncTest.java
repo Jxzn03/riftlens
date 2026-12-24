@@ -1,10 +1,13 @@
 package com.leaguetool.data.lcu;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.leaguetool.log.TestLog;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -15,6 +18,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -260,6 +264,18 @@ class LcuSyncTest {
             chain.setEnabled(true);
             scheduler.runNext();
             assertEquals(1, scheduler.pending(), "Nur die Kette der neuen Runde plant weiter");
+        }
+    }
+
+    /** Etwa ein geändertes Format nach einem Client-Patch: sichtbar im Protokoll, aber ohne den Text. */
+    @Test
+    void programErrorsAreLoggedWithoutTheirText(@TempDir Path home) {
+        try (TestLog log = TestLog.install(home)) {
+            connectFailure = new IllegalStateException("Ahri, Hide on bush");
+            sync.setEnabled(true);
+            sync.pollOnce();
+            assertTrue(log.text().contains("Abgleich mit dem League-Client gescheitert"), log.text());
+            assertFalse(log.text().contains("Ahri") || log.text().contains("bush"), log.text());
         }
     }
 }

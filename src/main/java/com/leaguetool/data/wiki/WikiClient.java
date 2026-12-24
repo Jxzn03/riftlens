@@ -3,6 +3,7 @@ package com.leaguetool.data.wiki;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.leaguetool.data.http.Failures;
 import com.leaguetool.data.http.SingleFlight;
 import com.leaguetool.util.IoFunction;
 import com.leaguetool.cache.FileCache;
@@ -50,6 +51,8 @@ import java.util.stream.Collectors;
  * geliefert und im Hintergrund erneuert, statt eine Anfrage auf Netz und Parsen warten zu lassen.
  */
 public final class WikiClient {
+
+    private static final System.Logger LOG = System.getLogger(WikiClient.class.getName());
 
     public static final String API_URL = "https://wiki.leagueoflegends.com/en-us/api.php";
     public static final String CHAMPION_DATA_TITLE = "Module:ChampionData/data";
@@ -173,8 +176,13 @@ public final class WikiClient {
     private void refreshChampionData() {
         try {
             loadChampionData();
-        } catch (IOException | RuntimeException e) {
+        } catch (IOException e) {
             // der alte Stand bleibt im Speicher; die nächste Anfrage versucht es erneut
+            if (!Failures.isExpected(e)) {
+                LOG.log(System.Logger.Level.INFO, "Championdaten des Wikis nicht erneuert", e);
+            }
+        } catch (RuntimeException e) {
+            LOG.log(System.Logger.Level.WARNING, "Championdaten des Wikis nicht erneuert", e);
         }
     }
 
@@ -207,6 +215,7 @@ public final class WikiClient {
         try {
             return Optional.of(parseItemModule(cached.get()));
         } catch (IOException | RuntimeException e) {
+            LOG.log(System.Logger.Level.WARNING, "Gespeicherte Item-Daten des Wikis unlesbar", e);
             return Optional.empty(); // unlesbar: wie bisher über itemData laden
         }
     }
@@ -567,6 +576,7 @@ public final class WikiClient {
                         req.skillName()));
             } catch (RuntimeException e) {
                 // Eine nicht lesbare Seite soll die übrigen Fähigkeiten nicht verhindern.
+                LOG.log(System.Logger.Level.WARNING, "Wiki-Seite einer Fähigkeit nicht lesbar", e);
             }
         }
         List<WikiAbility> result = new ArrayList<>(byFinalTitle.values());

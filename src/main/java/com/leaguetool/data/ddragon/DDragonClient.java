@@ -21,6 +21,8 @@ import java.util.Optional;
  */
 public final class DDragonClient {
 
+    private static final System.Logger LOG = System.getLogger(DDragonClient.class.getName());
+
     public static final String BASE_URL = "https://ddragon.leagueoflegends.com";
 
     private static final Duration VERSIONS_MAX_AGE = Duration.ofHours(6);
@@ -166,6 +168,8 @@ public final class DDragonClient {
             try {
                 return parse.apply(cached.get());
             } catch (IOException | RuntimeException corrupt) {
+                LOG.log(System.Logger.Level.WARNING,
+                        "Beschädigter Data-Dragon-Eintrag verworfen, Patch " + patch, corrupt);
                 cache.delete(patch, key);
             }
         }

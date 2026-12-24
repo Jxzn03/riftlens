@@ -14,12 +14,14 @@ import java.net.InetSocketAddress;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.zip.GZIPOutputStream;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -39,6 +41,11 @@ class JavaHttpFetcherTest {
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.createContext("/hang", this::hangAfterHeaders);
         server.createContext("/text", this::plainOrGzip);
+        server.createContext("/umleitung", exchange -> {
+            exchange.getResponseHeaders().add("Location", "http://127.0.0.1/Hide on bush/KR1");
+            exchange.sendResponseHeaders(302, -1);
+            exchange.close();
+        });
         server.start();
         base = "http://127.0.0.1:" + server.getAddress().getPort();
     }
@@ -104,5 +111,20 @@ class JavaHttpFetcherTest {
         assertEquals("{\"größe\":\"Ärger\"}", fetcher.getText(base + "/text"));
         assertEquals(List.of(""), acceptEncodings, "andere Quellen (z. B. Lolalytics) bekommen keinen neuen Header");
         assertFalse(fetcher.get(base + "/text", Map.of()).header("Content-Encoding").isPresent());
+    }
+
+    /** Fehler entstehen auf einem Thread des HttpClient; das Protokoll braucht den Aufrufer, um private Texte zu erkennen. */
+    @Test
+    void failuresCarryTheCallersStack() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> new JavaHttpFetcher().get(base + "/umleitung", Map.of()));
+        assertTrue(Arrays.stream(e.getSuppressed()).flatMap(s -> Arrays.stream(s.getStackTrace()))
+                .anyMatch(f -> f.getClassName().equals(getClass().getName())), () -> Arrays.toString(e.getSuppressed()));
+    }
+
+    @Test
+    void interruptionsAreExpectedButFailuresAreNot() {
+        assertTrue(Failures.isExpected(new IOException("Abfrage unterbrochen", new InterruptedException())));
+        assertFalse(Failures.isExpected(new IOException("Seite geändert?")));
     }
 }

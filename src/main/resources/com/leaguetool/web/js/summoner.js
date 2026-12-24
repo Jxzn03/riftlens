@@ -8,6 +8,7 @@ import { LiveSection } from './summoner-live.js';
 import { MatchDetail, Rating, OTHER_PLAYER_COUNT, showRatingTimeline } from './summoner-match.js';
 import { kda, duration } from './summoner-match-base.js';
 import { useListView, useRatings, RatingKpi, LIST_DEFAULTS } from './summoner-list.js';
+import { reportUnexpected } from './errors.js';
 
 const TOP_N = 5; // Standardansicht Mitspieler: nur die ersten 5 Einträge
 const TOP_CHAMPS = 5; // Standardansicht Champions
@@ -362,6 +363,7 @@ export function SummonerView() {
       if (seq !== searchSeq) {
         return;
       }
+      reportUnexpected(error);
       // Abgebrochen, bevor etwas da war (409): das bisherige Profil bleibt stehen, kein Fehlerkasten.
       if (error.status === 409) {
         setView({ loading: false, query: view.result ? riotIdOf(view.result) : query });
@@ -400,6 +402,7 @@ export function SummonerView() {
       setView({ result, loading: false, back: nextBack(result, nav) });
       store.set({ summonerLast: { combined: true, last: store.get().views.summoner?.last || '' } });
     } catch (error) {
+      reportUnexpected(error);
       if (seq === searchSeq) {
         setView({ error: error.message, loading: false });
       }
@@ -789,7 +792,7 @@ function MatchRow({ match: m, data, account, onSearch, rating, onRating }) {
       <${SpellIcons} data=${data} keys=${m.spells} size=${19} />
       <div class="match-info"><strong>${m.mode}</strong><small class="muted">${[m.position, ago(m.endedAt), account].filter(Boolean).join(' · ')}</small></div>
       <div class="match-kda"><strong>${m.kills} / ${m.deaths} / ${m.assists}</strong><small class="muted">${kda(m.kills, m.deaths, m.assists)} KDA · ${m.cs} CS</small></div>
-      <span class="match-score">${m.remake ? null : html`<${Rating} rating=${rating} mode=${m.mode} quiet=${!advancedTips} onOpen=${() => { showRatingTimeline(); setTab('score'); }} />`}</span>
+      <span class="match-score">${m.remake ? null : html`<${Rating} rating=${rating} quiet=${!advancedTips} onOpen=${() => { showRatingTimeline(); setTab('score'); }} />`}</span>
       <span class="match-items"><${ItemIcons} data=${data} ids=${m.items} size=${26} /></span>
       <button type="button" class="match-toggle" aria-expanded=${open} aria-label=${open ? 'Teilnehmer ausblenden' : 'Alle Teilnehmer anzeigen'}
         title=${open ? 'Teilnehmer ausblenden' : 'Alle Teilnehmer anzeigen'}><${Icon} name="chevron" size=${16} /></button>

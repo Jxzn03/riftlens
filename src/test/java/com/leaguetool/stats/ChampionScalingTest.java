@@ -26,12 +26,19 @@ class ChampionScalingTest {
             List<Curve> curves = IntStream.range(1, 1000).boxed().flatMap(c -> SCALING.curve(c, role).stream()).toList();
             assertTrue(curves.size() > 40, role + ": " + curves.size());
             curves.forEach(c -> {
-                assertEquals(ChampionScaling.LEVELS, c.values().size());
+                assertEquals(role == Role.TOP ? 20 : 18, c.values().size(), role + " " + c.champion());
                 assertTrue(c.values().stream().allMatch(v -> Math.abs(v) < 5), role + " " + c.champion());
             });
-            // 0 ist der Durchschnitt der Rolle: Die Kurven dürfen nicht alle auf einer Seite liegen.
-            assertEquals(0, curves.stream().mapToDouble(c -> c.values().get(9)).average().orElseThrow(), 0.25);
+            // 0 ist der Durchschnitt der Rolle: Die üblichen Picks dürfen nicht alle auf einer Seite liegen. Seltene (own) sind oft
+            // Champions auf fremder Rolle und im Schnitt schwächer, sie zählen hier nicht mit.
+            assertEquals(0, curves.stream().filter(c -> !c.own()).mapToDouble(c -> c.values().get(9)).average().orElseThrow(), 0.25);
         }
+    }
+
+    @Test
+    void topCurvesGoUpToLevel20() {
+        List<Double> kayle = SCALING.curve(KAYLE, Role.TOP).orElseThrow().values();
+        assertTrue(kayle.get(19) > kayle.get(18) && kayle.get(18) > kayle.get(17), "Kayle wird bis Level 20 stärker: " + kayle);
     }
 
     @Test
@@ -45,7 +52,7 @@ class ChampionScalingTest {
     void rareRolesUseTheOwnCurve() {
         Curve own = IntStream.range(1, 1000).boxed()
                 .flatMap(c -> SCALING.curves(c).stream()).filter(Curve::own).findFirst().orElseThrow();
-        assertEquals(ChampionScaling.LEVELS, own.values().size());
+        assertEquals(ChampionScaling.levels(own.role()), own.values().size());
         assertTrue(!SCALING.curve(JINX, Role.BOTTOM).orElseThrow().own());
     }
 

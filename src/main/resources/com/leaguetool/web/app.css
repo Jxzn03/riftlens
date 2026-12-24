@@ -157,6 +157,9 @@ kbd {
 .boot-mark { width: 44px; height: 44px; border-radius: 12px; border: 3px solid var(--line-2); border-top-color: var(--accent); animation: spin 900ms linear infinite; }
 .boot-error { color: var(--text); }
 .boot-error p { max-width: 560px; color: var(--text-2); }
+.boundary { display: contents; }
+.failed { height: 100%; }
+.failed .btn { color: var(--text); }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* Rahmen */
@@ -1354,6 +1357,7 @@ table.draft-fit td { vertical-align: middle; }
 .draft-key-fact { display: grid; grid-template-columns: 215px minmax(0, 1fr); align-items: center; gap: 12px; }
 .draft-key-line { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
 .draft-key-line > * { flex: none; }
+.draft-key-line.phases { flex-wrap: wrap; gap: 2px 12px; }
 .draft-key-line > .draft-cell-champion { flex: 0 1 auto; min-width: 24px; }
 .draft-key-line .draft-cell-name { overflow: hidden; text-overflow: ellipsis; }
 .draft-key-colon { margin-left: -6px; }

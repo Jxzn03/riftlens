@@ -20,6 +20,8 @@ import java.util.function.Supplier;
  */
 public final class LcuSync implements AutoCloseable {
 
+    private static final System.Logger LOG = System.getLogger(LcuSync.class.getName());
+
     /** Zustand des Abgleichs mit dem Text, den das Fenster dazu zeigt. */
     public enum Status {
         /** Abgleich ausgeschaltet. */
@@ -200,6 +202,9 @@ public final class LcuSync implements AutoCloseable {
         } catch (IOException | RuntimeException e) {
             // Neu gestarteter Client hat einen neuen Port und ein neues Passwort: beim nächsten Mal neu suchen.
             transport = null;
+            if (e instanceof RuntimeException) {
+                LOG.log(System.Logger.Level.WARNING, "Abgleich mit dem League-Client gescheitert", e);
+            }
             return State.unreachable(e);
         }
     }

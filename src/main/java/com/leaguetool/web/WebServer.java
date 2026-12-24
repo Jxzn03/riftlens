@@ -3,6 +3,8 @@ package com.leaguetool.web;
 import com.leaguetool.cache.FileCache;
 import com.leaguetool.data.ddragon.DDragonClient;
 import com.leaguetool.data.ddragon.ImageRef;
+import com.leaguetool.data.http.Failures;
+import com.leaguetool.data.riot.RiotApiException;
 import com.leaguetool.util.Errors;
 import com.leaguetool.util.Json;
 import com.sun.net.httpserver.HttpExchange;
@@ -30,6 +32,7 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -40,6 +43,8 @@ import java.util.regex.Pattern;
  * schreibenden Anfragen eine passende {@code Origin}.
  */
 public final class WebServer implements AutoCloseable {
+
+    private static final System.Logger LOG = System.getLogger(WebServer.class.getName());
 
     private static final int THREADS = 32;
     private static final int MAX_BODY = 1024 * 1024;
@@ -52,6 +57,7 @@ public final class WebServer implements AutoCloseable {
     private static final Pattern IMAGE_FILE = Pattern.compile("[A-Za-z0-9._-]+\\.(?:png|jpg|webp)");
     private static final Pattern RUNE_ICON = Pattern.compile("[A-Za-z0-9._/-]+\\.(?:png|jpg|webp)");
     private static final Pattern SPLASH = Pattern.compile("[A-Za-z0-9]+_0\\.jpg");
+    private static final Pattern REQUEST_HEAD = Pattern.compile("[A-Z]{3,7} (?:/api/[a-z-]{1,30}|/(?:img|js)(?=/|$)|/)");
     private static final List<String> IMAGE_GROUPS = List.of("champion", "item", "spell", "passive", "profileicon", "map");
 
     private final WebContext ctx;
@@ -151,12 +157,12 @@ public final class WebServer implements AutoCloseable {
             // Meist: Fenster während der Antwort geschlossen
             ex.close();
         } catch (Exception e) {
-            e.printStackTrace();
+            LOG.log(System.Logger.Level.WARNING, "Unerwarteter Fehler bei " + shortRequest(request(ex)), e);
             sendError(ex, 500, Errors.message(e));
         } catch (Error e) {
             // Z. B. NoClassDefFoundError, wenn die Klassendateien während der Laufzeit ersetzt werden (Build im selben
             // Ordner): Ohne Antwort bliebe die Anfrage für immer offen.
-            e.printStackTrace();
+            LOG.log(System.Logger.Level.ERROR, "Schwerer Fehler bei " + shortRequest(request(ex)), e);
             sendError(ex, 500, Errors.message(e));
         }
     }
@@ -201,6 +207,7 @@ public final class WebServer implements AutoCloseable {
         } catch (IOException e) {
             // Fehler beim Abruf externer Daten: Meldung an die Oberfläche statt abgebrochener Verbindung. Ungültige
             // Anfragen (400) und lokale Dateifehler (500) melden die Endpunkte selbst als ApiException.
+            logFetchFailure(request(ex), e);
             throw new ApiException(502, Errors.message(e));
         }
         byte[] bytes = responseBytes(result, ex.getRequestMethod() + " " + path);
@@ -216,9 +223,29 @@ public final class WebServer implements AutoCloseable {
         try {
             return result instanceof byte[] raw ? raw : Json.MAPPER.writeValueAsBytes(result);
         } catch (IOException e) {
-            System.err.println("Antwort auf " + request + " nicht serialisierbar");
-            e.printStackTrace();
+            LOG.log(System.Logger.Level.WARNING, "Antwort auf " + shortRequest(request) + " nicht serialisierbar", e);
             throw new ApiException(500, "Antwort konnte nicht erzeugt werden: " + Errors.message(e));
+        }
+    }
+
+    private static String request(HttpExchange ex) {
+        return ex.getRequestMethod() + " " + ex.getRequestURI().getPath();
+    }
+
+    /**
+     * Anfrage fürs Protokoll: Methode und erster Pfadteil ({@code GET /api/summoner}). Dahinter stehen Riot-IDs,
+     * Match-IDs oder Champions.
+     */
+    static String shortRequest(String request) {
+        Matcher m = REQUEST_HEAD.matcher(request);
+        return m.lookingAt() ? m.group() : "eine Anfrage";
+    }
+
+    /** Ein Netzfehler, den der Nutzer als 502 sieht; im Offline-Modus und bei Abbruch ohne Meldung. */
+    private void logFetchFailure(String request, IOException e) {
+        if (!ctx.settings().offline() && !Failures.isExpected(e)
+                && !(e instanceof RiotApiException riot && riot.isNotFound())) {
+            LOG.log(System.Logger.Level.INFO, "Abruf externer Daten fehlgeschlagen (502): " + shortRequest(request), e);
         }
     }
 

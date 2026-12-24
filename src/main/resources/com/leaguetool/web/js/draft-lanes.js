@@ -58,7 +58,7 @@ function LaneBody({ lane, result, data, ready }) {
       <${Stat} label="1 vs 1" value=${duelText(lane.duel, result.lanes.duelLevels)} tip="Anteil der Solo-Kills, die du in diesem Duell holst, bis Minute 15. Wie es danach weitergeht, zeigt „Nach der Lane“." />
       ${matchup ? html`<${Stat} label="Spielgewinn" value=${percent(matchup.winRate)} tone=${toneOf((matchup.winRate - 0.5) * 100)}
         tip=${`Winrate dieses Matchups aus ${count(matchup.games)} Spielen, ${impactText(matchup.rating)} Punkte über die übliche Stärke beider hinaus`} />` : null}`}
-    advice=${html`<${Advice} lane=${lane} data=${data} ready=${ready} />`}
+    advice=${html`<${Advice} key=${`${lane.role}-${lane.ally}-${lane.enemy}`} lane=${lane} analysis=${result.analysis} data=${data} ready=${ready} />`}
     notes=${html`${jungle ? html`<${Clears} lane=${lane} clears=${clears} data=${data} />` : null}
       <${OpggNote} lane=${lane} guide=${guide} data=${data} /><${Thin} curve=${lane.curve} data=${data} />`} />`;
 }
@@ -134,7 +134,7 @@ function DuoBody({ lanes, result, data, ownRole, ready }) {
       stats=${html`${goldStat(laneEnd(curve, sum), 'Minute 14 zusammen')}
         <${Stat} label="Synergie" value=${html`${synergyText(ally)} <span class="muted">gegen</span> ${synergyText(enemy)}`} tip="Dein Duo gegen das Gegner-Duo, in Prozentpunkten" />
         <${Stat} label="Spielgewinn" value=${`${impactText(total)} Punkte`} tone=${toneOf(impact(total))} tip="Alle Matchups der Botlane und beide Synergien" />`}
-      advice=${own ? html`<${Advice} lane=${own} data=${data} ready=${ready} />` : null}
+      advice=${own ? html`<${Advice} key=${`${own.role}-${own.ally}-${own.enemy}`} lane=${own} analysis=${result.analysis} data=${data} ready=${ready} />` : null}
       notes=${html`${lanes.filter((l) => !off.has(l.ally) && !off.has(l.enemy)).map((l) => html`<${DuoOpgg} key=${l.role} lane=${l} data=${data} />`)}
         <${Thin} curve=${curve} data=${data} />`} />`;
 }

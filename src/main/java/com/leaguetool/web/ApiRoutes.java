@@ -11,12 +11,15 @@ import com.leaguetool.util.Errors;
 import com.leaguetool.util.Json;
 
 import java.io.IOException;
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
 
 /** Verteilt die JSON-Endpunkte unter {@code /api} auf die Endpunkt-Klassen. */
 final class ApiRoutes {
+
+    private static final System.Logger LOG = System.getLogger(ApiRoutes.class.getName());
 
     private final WebContext ctx;
     private final ChampionEndpoint champions;
@@ -30,6 +33,8 @@ final class ApiRoutes {
     private final PoolEndpoint pool;
     private final SettingsEndpoint settings;
     private final UpdateEndpoint updates;
+    private final ClientErrorEndpoint clientErrors = new ClientErrorEndpoint(Clock.systemUTC());
+    private final LogFolderEndpoint logs;
 
     ApiRoutes(WebContext ctx) {
         this.ctx = ctx;
@@ -47,6 +52,7 @@ final class ApiRoutes {
         this.pool = new PoolEndpoint(ctx);
         this.settings = new SettingsEndpoint(ctx);
         this.updates = new UpdateEndpoint(ctx);
+        this.logs = new LogFolderEndpoint(ctx);
         ctx.onLcuState(state -> ctx.publish("lcu", ClientSyncEndpoint.json(state)));
     }
 
@@ -83,8 +89,11 @@ final class ApiRoutes {
                     body.length == 0 ? emptyObject() : Input.jsonObject(body)));
             case "GET lcu" -> ClientSyncEndpoint.get(ctx);
             case "POST lcu" -> local(() -> ClientSyncEndpoint.set(ctx, Input.jsonObject(body)));
+            case "POST open-link" -> openLink(Input.jsonObject(body));
             case "GET update" -> ctx.updates().state();
             case "POST update" -> updates.update(path);
+            case "POST client-errors" -> clientErrors.report(body);
+            case "POST logs" -> logs.open(path);
             case "GET release-notes" -> local(updates::releaseNotes);
             case "POST release-notes" -> local(() -> updates.releaseNotesSeen(path));
             default -> throw new ApiException(404, "Unbekannter Endpunkt");
@@ -100,6 +109,18 @@ final class ApiRoutes {
         JungleClears.Table table = ctx.jungleClears().table();
         return Json.obj("season", table.season(), "fetched", table.fetched(),
                 "clears", table.entries().getOrDefault(JungleClears.nameKey(champion.englishName()), List.of()));
+    }
+
+    /** {@code POST open-link}: öffnet einen Link der Oberfläche im Standard-Browser statt im Profil des App-Fensters. */
+    private static Object openLink(JsonNode request) {
+        String url = AppWindow.externalLink(request.path("url").asText(""));
+        if (url == null) {
+            throw new ApiException(400, "Ungültiger Link");
+        }
+        if (!AppWindow.openInDefaultBrowser(url)) {
+            throw new ApiException(500, "Der Standard-Browser ließ sich nicht öffnen");
+        }
+        return Map.of("ok", true);
     }
 
     private static JsonNode emptyObject() {
@@ -121,8 +142,7 @@ final class ApiRoutes {
         try {
             return call.call();
         } catch (IOException e) {
-            System.err.println("Lokale Datei: " + Errors.message(e));
-            e.printStackTrace();
+            LOG.log(System.Logger.Level.WARNING, "Lokale Datei konnte nicht gelesen oder gespeichert werden", e);
             throw new ApiException(500, "Lokale Datei konnte nicht gelesen oder gespeichert werden: " + Errors.message(e));
         }
     }

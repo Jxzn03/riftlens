@@ -9,6 +9,7 @@ import com.leaguetool.calc.ItemPassiveTextParser;
 import com.leaguetool.calc.ItemPassives;
 import com.leaguetool.calc.StatType;
 import com.leaguetool.data.GameData;
+import com.leaguetool.data.http.Failures;
 import com.leaguetool.data.wiki.WikiClient;
 import com.leaguetool.data.wiki.WikiItems;
 import com.leaguetool.model.Item;
@@ -36,6 +37,8 @@ import java.util.regex.Pattern;
  * letzte Stand erhalten.
  */
 public final class ItemPassiveUpdater {
+
+    private static final System.Logger LOG = System.getLogger(ItemPassiveUpdater.class.getName());
 
     /** Text einer Quelle zu einem Item: Name der Passive → Zeilen. */
     record SourceItem(String name, Map<String, List<String>> passives) {
@@ -120,6 +123,8 @@ public final class ItemPassiveUpdater {
             List<String> changes = store.appendHistory(data.patch(), merge.changes());
             latest = new UpdateReport(data.patch(), LocalDate.now().toString(), merge.passives().size(), changes, merge.review(), notes);
         } catch (IOException | RuntimeException e) {
+            // Netzfehler fängt der Wiki-Abruf selbst ab: Hier scheitern das Speichern oder das Programm.
+            LOG.log(System.Logger.Level.WARNING, "Abgleich der Item-Passiven fehlgeschlagen, letzter Stand bleibt aktiv", e);
             ItemPassives.install(previous);
             latest = UpdateReport.failed(data.patch(), previous.size(),
                     "Prüfung fehlgeschlagen, letzter Stand bleibt aktiv: " + e.getMessage());
@@ -151,6 +156,9 @@ public final class ItemPassiveUpdater {
             }
             return Optional.of(new WikiSource(items, stale.isPresent()));
         } catch (IOException e) {
+            if (!Failures.isExpected(e)) {
+                LOG.log(System.Logger.Level.INFO, "Item-Daten des Wikis nicht verfügbar", e);
+            }
             notes.add("Wiki nicht verfügbar: nur Werte aus Data Dragon geprüft (" + e.getMessage() + ")");
             return Optional.empty();
         }

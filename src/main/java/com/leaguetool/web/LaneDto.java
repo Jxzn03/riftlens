@@ -68,7 +68,7 @@ final class LaneDto {
                 "page", a.page().map(LaneDto::page).orElse(null), "assembled", a.assembled(), "standardPage", a.standardPage().map(LaneDto::page).orElse(null),
                 "skills", a.skills().map(c -> choice(c, c.standard(), c.best())).orElse(null),
                 "starters", a.starters().map(c -> choice(c, items(c.standard()), items(c.best()))).orElse(null),
-                "items", items.map(LaneDto::build).orElse(null));
+                "moreRunes", more(a.moreRunes()), "items", items.map(LaneDto::build).orElse(null));
     }
 
     private static Map<String, Object> page(RunePage p) {
@@ -77,7 +77,15 @@ final class LaneDto {
 
     private static Map<String, Object> build(LaneItems.Items i) {
         return Json.obj("build", i.build(), "added", i.added(), "removed", i.removed(),
-                "more", i.more().stream().map(m -> Json.obj("item", m.item(), "share", m.share(), "usual", m.usual())).toList());
+                "more", more(i.more()), "team", fits(i.team()), "situational", fits(i.situational()));
+    }
+
+    private static List<Map<String, Object>> fits(List<LaneItems.Fit> fits) {
+        return fits.stream().map(f -> Json.obj("item", f.item(), "share", f.share(), "usual", f.usual(), "because", f.because())).toList();
+    }
+
+    private static List<Map<String, Object>> more(List<LaneItems.More> more) {
+        return more.stream().map(m -> Json.obj("item", m.item(), "share", m.share(), "usual", m.usual())).toList();
     }
 
     private static Map<String, Object> choice(LaneAdvice.Choice<?> c, Object standard, Object best) {

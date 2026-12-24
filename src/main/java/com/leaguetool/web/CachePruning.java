@@ -21,6 +21,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** Hält den Cache in seinen Grenzen. */
 final class CachePruning {
 
+    private static final System.Logger LOG = System.getLogger(CachePruning.class.getName());
+
     /** Ältere Data-Dragon-Patches neben dem aktuellen, die als Rückfall ohne Netz im Cache bleiben. */
     static final int KEEP_OLDER_PATCHES = 1;
 
@@ -45,13 +47,17 @@ final class CachePruning {
     private void prune(String currentPatch) {
         try {
             cache.prunePatches(currentPatch, KEEP_OLDER_PATCHES);
-        } catch (IOException | RuntimeException e) {
+        } catch (IOException e) {
             // beim nächsten Start erneut
+        } catch (RuntimeException e) {
+            logFailed(e);
         }
         try {
             lolalytics.pruneCache(Instant.now());
-        } catch (IOException | RuntimeException e) {
+        } catch (IOException e) {
             // beim nächsten Start erneut
+        } catch (RuntimeException e) {
+            logFailed(e);
         }
         pruneGlobal(cache, settings);
     }
@@ -87,6 +93,10 @@ final class CachePruning {
         }
     }
 
+    private static void logFailed(RuntimeException e) {
+        LOG.log(System.Logger.Level.WARNING, "Cache-Aufräumen gescheitert", e);
+    }
+
     /** Nach einer Summoner-Abfrage: Grenzen im Hintergrund prüfen, damit auch eine lange Sitzung sie einhält. */
     void globalLater() {
         try {
@@ -104,8 +114,10 @@ final class CachePruning {
         for (FileCache.Limit limit : GLOBAL_LIMITS) {
             try {
                 cache.prune(FileCache.GLOBAL, limit, own::contains);
-            } catch (IOException | RuntimeException e) {
+            } catch (IOException e) {
                 // beim nächsten Start erneut
+            } catch (RuntimeException e) {
+                logFailed(e);
             }
         }
     }

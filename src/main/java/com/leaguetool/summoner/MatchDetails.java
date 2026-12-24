@@ -3,6 +3,7 @@ package com.leaguetool.summoner;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.leaguetool.cache.FileCache;
 import com.leaguetool.data.riot.RiotAccount;
+import com.leaguetool.data.http.Failures;
 import com.leaguetool.data.riot.RiotApiException;
 import com.leaguetool.model.Role;
 
@@ -25,6 +26,8 @@ import java.util.function.BooleanSupplier;
  * {@link NotFound} mit dem Text für die jeweilige Anfrage.
  */
 public final class MatchDetails {
+
+    private static final System.Logger LOG = System.getLogger(MatchDetails.class.getName());
 
     private static final String MATCH_GONE = "Riot kennt dieses Match nicht mehr.";
     private static final String PLAYER_GONE = "Riot kennt diesen Spieler nicht mehr.";
@@ -166,6 +169,7 @@ public final class MatchDetails {
             } catch (NotFound e) {
                 // Riot hat für dieses Match keine Timeline: weiter mit dem nächsten.
             } catch (IOException e) {
+                logSkipped("Zeitpunkte für die Rekorde nicht nachgeladen", e);
                 return added;
             }
         }
@@ -173,19 +177,14 @@ public final class MatchDetails {
     }
 
     /**
-     * Ergänzt die Zeitpunkte für die Rekorde ({@link MatchMoments}) und den Spielstand für die Wertung
-     * ({@link MonsterChances}), soweit ohne Warten zu haben. Riot wird nur für bewertete Spiele mit Lanes gefragt; bei
-     * anderen genügt eine gespeicherte Timeline.
+     * Ergänzt die Zeitpunkte für die Rekorde ({@link MatchMoments}), soweit ohne Warten zu haben. Riot wird nur für
+     * bewertete Spiele mit Lanes gefragt; bei anderen genügt eine gespeicherte Timeline.
      */
     private JsonNode withMoments(String id, JsonNode stored) throws IOException {
-        boolean missing = MatchMoments.missing(stored);
-        if (!missing && (stored.has(MonsterChances.FIELD) || !hasLanes(id, stored))) {
+        if (!MatchMoments.missing(stored)) {
             return stored;
         }
         Optional<MatchTimeline.View> timeline = MatchTimeline.read(cache, id);
-        if (timeline.isEmpty() && !missing) {
-            return stored; // Zeitpunkte aus einer älteren Version: Nur für den Spielstand der Wertung kein neuer Abruf.
-        }
         if (timeline.isEmpty() && (riot == null || !hasLanes(id, stored) || riot.throttled(1))) {
             return stored;
         }
@@ -321,7 +320,17 @@ public final class MatchDetails {
             fresh.ifPresent(view -> MatchTimeline.tryStore(cache, view));
             return fresh.orElse(old);
         } catch (IOException e) {
+            logSkipped("Timeline nicht neu geladen, der alte Stand bleibt", e);
             return old;
+        }
+    }
+
+    /** Stiller Rückfall: nichts bei offline, Abbruch, 404 und abgelaufenem Key. */
+    private static void logSkipped(String message, IOException e) {
+        boolean usual = Failures.isExpected(e)
+                || e instanceof RiotApiException riot && (riot.isNotFound() || riot.isAuthProblem());
+        if (!usual) {
+            LOG.log(System.Logger.Level.INFO, message, e);
         }
     }
 

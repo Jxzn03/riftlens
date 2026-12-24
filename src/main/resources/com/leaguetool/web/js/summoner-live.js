@@ -4,6 +4,7 @@
 import { html, useEffect, useRef, useState } from '/vendor/htm-preact.js';
 import { api, go, percent, winRateTone } from './core.js';
 import { Icon, Img, Button, Card, Spinner, SpellIcons } from './ui.js';
+import { reportUnexpected } from './errors.js';
 
 
 function elapsed(startedAt) {
@@ -35,6 +36,7 @@ export function LiveSection({ accounts, platform, current, data, onOpen }) {
         setState({ loading: false, error: null, result });
       }
     } catch (error) {
+      reportUnexpected(error);
       if (gen === generation.current) {
         setState({ loading: false, error: error.message, result: null });
       }
@@ -56,6 +58,7 @@ export function LiveSection({ accounts, platform, current, data, onOpen }) {
         setChamp((c) => ({ ...c, [slot]: stats }));
       }
     } catch (error) {
+      reportUnexpected(error);
       if (gen === generation.current) {
         setChamp((c) => ({ ...c, [slot]: { error: error.message } }));
       }

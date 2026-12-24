@@ -10,6 +10,7 @@ import com.leaguetool.data.lolalytics.LolalyticsLane;
 import com.leaguetool.data.lolalytics.LolalyticsPairs;
 import com.leaguetool.data.lolalytics.LolalyticsPeriod;
 import com.leaguetool.data.lolalytics.LolalyticsSegment;
+import com.leaguetool.stats.ItemContext;
 import com.leaguetool.stats.lolalytics.ChampionPages;
 import com.leaguetool.stats.lolalytics.LaneAdvice;
 import com.leaguetool.stats.lolalytics.LaneItems;
@@ -22,6 +23,8 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /** {@code GET stats/…} aus Lolalytics. */
 final class StatsEndpoint {
@@ -154,7 +157,8 @@ final class StatsEndpoint {
     }
 
     /**
-     * Empfehlungen gegen einen bestimmten Gegner für den Lane-Verlauf (Seite „X gegen Y“, nur 30 Tage). Liegt unter
+     * Empfehlungen gegen einen bestimmten Gegner für den Lane-Verlauf (Seite „X gegen Y“, nur 30 Tage). {@code allies} und
+     * {@code enemies} (feststehende Champions beider Teams) ändern nur die Items und lösen keinen Abruf aus. Liegt unter
      * {@code stats/}, weil die Oberfläche diese Adressen nie von selbst neu anfragt ({@code NO_REFRESH} in core.js).
      */
     private Object laneAdvice(LolalyticsClient client, Map<String, String> params, LolalyticsSegment segment, Role role) throws IOException {
@@ -172,7 +176,17 @@ final class StatsEndpoint {
         String opponent = page(pages, enemy, role).slug();
         LolalyticsBuild general = client.build(slug, segment, lane, period, readFor(period));
         LolalyticsBuild matchup = client.matchup(slug, opponent, segment, lane, lane, readFor(period));
-        return LaneDto.advice(LaneAdvice.of(general, matchup, data::rune), LaneItems.of(general, matchup));
+        return LaneDto.advice(LaneAdvice.of(general, matchup, data::rune), LaneItems.of(general, matchup, ItemContext.instance(),
+                new ItemContext.Teams(ally, role, enemy, others(params.get("enemies"), enemy), others(params.get("allies"), ally))));
+    }
+
+    /** Die übrigen Champions einer Seite aus {@code 12,34,56}; der Champion der eigenen Lane zählt nicht mit. */
+    private static Set<Integer> others(String keys, int lane) {
+        if (keys == null || keys.isBlank()) {
+            return Set.of();
+        }
+        return Arrays.stream(keys.split(",")).map(k -> Input.intValue(k, 400, "Unbekannter Champion")).filter(k -> k != lane)
+                .limit(Role.values().length).collect(Collectors.toSet());
     }
 
     /** Der Lolalytics-Client oder 412, wenn Lolalytics abgeschaltet ist. */

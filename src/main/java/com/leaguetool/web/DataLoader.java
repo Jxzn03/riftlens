@@ -6,6 +6,7 @@ import com.leaguetool.calc.sync.UpdateReport;
 import com.leaguetool.data.GameData;
 import com.leaguetool.data.GameDataService;
 import com.leaguetool.data.PatchTracker;
+import com.leaguetool.data.http.Failures;
 import com.leaguetool.data.wiki.WikiClient;
 import com.leaguetool.util.Errors;
 import com.leaguetool.util.Json;
@@ -24,6 +25,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Lädt den aktuellen Patch, gleicht Item- und Runenwerte ab und hält den gültigen {@link Snapshot}. */
 final class DataLoader implements AutoCloseable {
+
+    private static final System.Logger LOG = System.getLogger(DataLoader.class.getName());
 
     private static final long LOAD_TIMEOUT_SECONDS = 120;
 
@@ -137,6 +140,8 @@ final class DataLoader implements AutoCloseable {
             }
             ctx.cachePruning().afterFirstLoad(data.patch());
             Snapshot s = install(gen, data, locale);
+            LOG.log(System.Logger.Level.INFO, "Spieldaten geladen: Patch " + data.patch() + ", offline "
+                    + (data.offline() ? "ja" : "nein"));
             try {
                 future.complete(data);
             } finally {
@@ -149,8 +154,12 @@ final class DataLoader implements AutoCloseable {
         } catch (Superseded e) {
             followLatest(future);
         } catch (IOException e) {
+            if (!ctx.settings().offline() && !Failures.isExpected(e)) {
+                LOG.log(System.Logger.Level.INFO, "Spieldaten konnten nicht geladen werden", e);
+            }
             future.completeExceptionally(new UncheckedIOException(e));
         } catch (RuntimeException | Error e) {
+            LOG.log(System.Logger.Level.WARNING, "Laden der Spieldaten gescheitert", e);
             future.completeExceptionally(e);
         }
     }
@@ -193,8 +202,7 @@ final class DataLoader implements AutoCloseable {
         try {
             s.bootstrap().complete(bootstrapBytes(s));
         } catch (IOException | RuntimeException e) {
-            System.err.println("Startdaten nicht serialisierbar: " + Errors.message(e));
-            e.printStackTrace();
+            LOG.log(System.Logger.Level.WARNING, "Startdaten nicht serialisierbar", e);
             s.bootstrap().completeExceptionally(e);
         }
     }
@@ -218,8 +226,13 @@ final class DataLoader implements AutoCloseable {
             ctx.background().execute(() -> {
                 try {
                     client.itemData(false);
-                } catch (IOException | RuntimeException e) {
+                } catch (IOException e) {
                     // ohne Netz bleibt der vorhandene Stand
+                    if (!Failures.isExpected(e)) {
+                        LOG.log(System.Logger.Level.INFO, "Item-Daten des Wikis nicht erneuert", e);
+                    }
+                } catch (RuntimeException e) {
+                    LOG.log(System.Logger.Level.WARNING, "Item-Daten des Wikis nicht erneuert", e);
                 } finally {
                     itemDataRefreshing.set(false);
                 }
@@ -275,8 +288,13 @@ final class DataLoader implements AutoCloseable {
         ctx.background().execute(() -> {
             try {
                 client.championData();
-            } catch (IOException | RuntimeException e) {
+            } catch (IOException e) {
                 // ohne Netz bleibt der alte Stand nutzbar
+                if (!Failures.isExpected(e)) {
+                    LOG.log(System.Logger.Level.INFO, "Championdaten des Wikis nicht vorgeladen", e);
+                }
+            } catch (RuntimeException e) {
+                LOG.log(System.Logger.Level.WARNING, "Championdaten des Wikis nicht vorgeladen", e);
             }
         });
     }

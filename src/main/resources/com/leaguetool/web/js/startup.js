@@ -2,6 +2,7 @@
 import { BUILD_MODES, MAX_BUILD, isJunglePet, markBoots, sanitizeRunePage, shapeRunePage } from './build.js';
 import { MAX_SUMMONER_FAVORITES, ROLES, api, clearResponseCache, gamePatch, store, toast } from './core.js';
 import { sanitizeFavoriteInfo, sanitizeFavorites } from './favorites.js';
+import { reportUnexpected } from './errors.js';
 
 // ------------------------------------------------------------------ Spieldaten
 
@@ -75,6 +76,7 @@ async function loadBootstrap() {
         + (data.offline ? ' (offline aus dem Cache)' : ''),
     });
   } catch (error) {
+    reportUnexpected(error);
     if (store.get().data) {
       store.set({ status: `Fehler: ${error.message}` });
     } else {
@@ -136,7 +138,8 @@ export async function loadUiState() {
       patch.runePage = data ? sanitizeRunePage(patch.runePage, data) : shapeRunePage(patch.runePage);
     }
     store.set(patch);
-  } catch {
+  } catch (error) {
+    reportUnexpected(error);
     // Ladefehler (z. B. beschädigte Datei): nichts speichern, sonst würde der Standardzustand die Datei überschreiben
     return;
   }

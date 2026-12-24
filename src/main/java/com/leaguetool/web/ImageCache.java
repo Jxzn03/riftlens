@@ -3,7 +3,9 @@ package com.leaguetool.web;
 import com.leaguetool.cache.FileCache;
 import com.leaguetool.config.AppSettings;
 import com.leaguetool.data.ddragon.ImageRef;
+import com.leaguetool.data.http.Failures;
 import com.leaguetool.data.http.HttpFetcher;
+import com.leaguetool.data.http.HttpStatusException;
 import com.leaguetool.util.Errors;
 
 import java.io.IOException;
@@ -12,6 +14,7 @@ import java.nio.file.Path;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
@@ -20,6 +23,8 @@ import java.util.concurrent.TimeoutException;
 
 /** Bilddateien: aus dem Cache oder einmal heruntergeladen. */
 final class ImageCache {
+
+    private static final System.Logger LOG = System.getLogger(ImageCache.class.getName());
 
     /** So lange wird ein fehlgeschlagener Bild-Abruf nicht wiederholt. */
     static final long RETRY_NANOS = TimeUnit.MINUTES.toNanos(10);
@@ -69,6 +74,12 @@ final class ImageCache {
         future.whenComplete((path, error) -> {
             if (error != null && !settings.offline()) {
                 failedImages.put(ref.url(), System.nanoTime() + RETRY_NANOS);
+                // Ein fehlendes Bild (HTTP-Status) ist normal; Platten- und Programmfehler sähen sonst genauso aus.
+                Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
+                if (!(cause instanceof UncheckedIOException io && io.getCause() instanceof HttpStatusException)
+                        && !Failures.isExpected(cause)) {
+                    LOG.log(System.Logger.Level.INFO, "Bilder konnten nicht geladen oder gespeichert werden", cause);
+                }
             }
             downloads.remove(ref.url(), future);
         });

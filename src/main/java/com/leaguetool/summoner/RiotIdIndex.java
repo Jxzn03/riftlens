@@ -22,6 +22,8 @@ import java.util.Set;
  */
 public final class RiotIdIndex {
 
+    private static final System.Logger LOG = System.getLogger(RiotIdIndex.class.getName());
+
     static final String KEY = "riot/ids.json";
     static final int MAX_ENTRIES = 300;
     /** Markierung angehefteter Einträge (Summoner-Favoriten), die beim Kürzen bleiben. */
@@ -114,7 +116,7 @@ public final class RiotIdIndex {
         try {
             cache.writeText(FileCache.GLOBAL, KEY, Json.MAPPER.writeValueAsString(root));
         } catch (IOException e) {
-            // nächste Abfrage schreibt erneut
+            LOG.log(System.Logger.Level.WARNING, "Riot-ID-Index nicht gespeichert", e); // nächste Abfrage schreibt erneut
         }
     }
 
@@ -125,7 +127,7 @@ public final class RiotIdIndex {
                 return root;
             }
         } catch (IOException e) {
-            // beschädigt: neu beginnen
+            LOG.log(System.Logger.Level.WARNING, "Riot-ID-Index unlesbar, er beginnt neu", e);
         }
         return Json.MAPPER.createObjectNode();
     }

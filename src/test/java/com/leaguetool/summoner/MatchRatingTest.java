@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -57,7 +58,7 @@ class MatchRatingTest {
      * prüft {@link MatchRatingCacheTest}.
      */
     private static double sum(MatchRating.Rating r) {
-        boolean bonus = weightSum(r) > 100; // Mid und ADC: „frontline“ zählt nur über 5
+        boolean bonus = weightSum(r) > 100; // Mid, ADC und Support: „frontline“ zählt nur über 5
         return r.parts().entrySet().stream().mapToDouble(e -> (bonus && "frontline".equals(e.getKey())
                 ? Math.max(0, e.getValue() - 5) : e.getValue()) * r.weights().get(e.getKey())).sum() / 100;
     }
@@ -119,8 +120,8 @@ class MatchRatingTest {
         }
         ratings.forEach((slot, r) -> {
             assertTrue(r.score() >= 0 && r.score() <= 10);
-            boolean midOrAdc = slot % 5 == 2 || slot % 5 == 3;
-            assertEquals(midOrAdc ? 105 : 100, weightSum(r), ROLES[slot % 5]);
+            assertEquals(new int[]{100, 100, 105, 105, 110}[slot % 5], weightSum(r), ROLES[slot % 5]);
+            assertEquals(slot % 5 == 4 ? 10 : 0, r.weights().get("vision"), "Vision zählt nur beim Support");
         });
     }
 
@@ -153,14 +154,16 @@ class MatchRatingTest {
                 assertTrue("kda".equals(part) || weight < r.weights().get("kda"), ROLES[slot % 5] + " " + part)));
     }
 
-    /** Ein Kill zählt im Teilwert „kda“ nie weniger als ein Assist: 14/0/1 steht nicht schlechter da als 1/0/14. */
+    /** Ein Kill zählt im Teilwert „kda“ nie weniger als ein Assist: 14/6/1 steht besser da als 1/6/14. */
     @Test
     void killsAreNotWorthLessThanAssists() {
+        int[][] kills = LOPSIDED.clone();
+        kills[2] = new int[]{14, 6, 1, 25_070, 171, 12_055, 15, 0};
         int[][] assists = LOPSIDED.clone();
-        assists[8] = new int[]{1, 0, 14, 25_070, 171, 12_055, 15, 0};
+        assists[2] = new int[]{1, 6, 14, 25_070, 171, 12_055, 15, 0};
 
-        double carry = view(info(LOPSIDED, true)).ratings().get(8).parts().get("kda");
-        assertEquals(view(info(assists, true)).ratings().get(8).parts().get("kda"), carry);
+        double carry = view(info(kills, true)).ratings().get(2).parts().get("kda");
+        assertTrue(carry > view(info(assists, true)).ratings().get(2).parts().get("kda"), "" + carry);
     }
 
     /** Ein weiterer Tod kostet den Support weniger als den ADC. */
@@ -178,6 +181,35 @@ class MatchRatingTest {
             lost[i] = (sum(before) - sum(after)) * after.scale();
         }
         assertTrue(lost[1] > 0 && lost[1] < lost[0], "ADC " + lost[0] + ", Support " + lost[1]);
+    }
+
+    /**
+     * Die Kill-Bilanz macht die Hälfte des Teilwerts „kda“ aus: (3 × Kills + 1,5 × Assists − 5 × Tode) / √(Kills je
+     * Spieler + 1), beim Support 3,5 je Tod. In Swiftplay und ohne Positionen fehlt sie.
+     */
+    @Test
+    void theKillBalanceIsHalfOfTheKdaPart() {
+        MatchParticipants.View match = view(detailed(DETAILED, 420, "CLASSIC", true));
+        MatchRating.Check adc = check(match, 8, "BALANCE").orElseThrow();
+        MatchRating.Check support = check(match, 9, "BALANCE").orElseThrow();
+
+        // 37 Kills von zehn Spielern: √4,7 = 2,168. ADC 14/0/1: 43,5 / 2,168; Support 1/2/15: (3 + 22,5 − 7) / 2,168.
+        assertEquals(20.07, adc.value(), 0.011);
+        assertEquals((20.07 - 0.7) / 8.9, adc.deviation(), 0.011);
+        assertEquals(8.53, support.value(), 0.011);
+        assertEquals((8.53 - 2.4) / 6.4, support.deviation(), 0.011);
+        assertEquals(0.5, adc.share(), 0.001);
+        assertEquals(0.5, support.share(), 0.001);
+        assertEquals(5.0, match.ratings().get(8).steps().deathCost());
+        assertEquals(3.5, match.ratings().get(9).steps().deathCost());
+        MatchParticipants.View swiftplay = view(detailed(DETAILED, 480, "SWIFTPLAY", true));
+        assertTrue(check(swiftplay, 8, "BALANCE").isEmpty());
+        assertEquals(0.0, swiftplay.ratings().get(8).steps().deathCost());
+        assertTrue(check(view(detailed(DETAILED, 450, "ARAM", false)), 8, "BALANCE").isEmpty());
+    }
+
+    private static Optional<MatchRating.Check> check(MatchParticipants.View match, int slot, String metric) {
+        return match.ratings().get(slot).steps().checks().stream().filter(c -> c.metric().equals(metric)).findFirst();
     }
 
     /** Beim einzigen Kill des Teams zu assistieren sagt wenig aus: 100 % Beteiligung zählen dann kaum. */
@@ -308,32 +340,32 @@ class MatchRatingTest {
     void riftScoresMatchTheSecondCalculation() {
         ObjectNode info = detailed(DETAILED, 420, "CLASSIC", true);
 
-        assertScores(info, 4.9, 2.9, 2.8, 3.3, 2.2, 5.0, 5.0, 6.8, 10.0, 7.5);
+        assertScores(info, 5.0, 3.0, 3.0, 3.4, 2.4, 5.1, 5.0, 6.7, 10.0, 7.7);
         // Viel erlittener Schaden, aber auch die meisten Tode: „frontline“ zählt gekürzt (ohne Kürzung 6,8).
-        assertParts(info, 1, 1.9, 3.7, 2.4, 3.9, 6.5, 3.0, 6.0);
-        assertParts(info, 5, 4.5, 4.3, 5.7, 5.8, 6.1, 4.5, 9.3);
-        // Support: Tode nur über die KDA, wenig Schaden ist keine Schwäche (5,0 statt 2,8).
-        assertParts(info, 9, 7.5, 8.0, 5.0, 6.1, 4.2, 5.4, 4.7);
+        assertParts(info, 1, 2.0, 3.7, 2.4, 3.9, 6.5, 3.0, 6.0);
+        assertParts(info, 5, 4.8, 4.3, 5.7, 5.8, 6.1, 4.5, 9.3);
+        // Support: Tode über die KDA und billiger in der Kill-Bilanz, wenig Schaden ist keine Schwäche (5,0 statt 2,8).
+        assertParts(info, 9, 7.2, 8.0, 5.0, 6.1, 4.2, 5.4, 4.7);
     }
 
-    /** In Swiftplay verdient der Support viel Gold, das ist dort nichts Besonderes. */
+    /** In Swiftplay verdient der Support viel Gold, das ist dort nichts Besonderes. Die Kill-Bilanz fehlt dort. */
     @Test
     void swiftplayHasItsOwnGoldExpectation() {
-        assertScores(detailed(DETAILED, 480, "SWIFTPLAY", true), 4.7, 3.0, 2.6, 3.3, 1.8, 4.8, 5.1, 6.5, 10.0, 7.1);
+        assertScores(detailed(DETAILED, 480, "SWIFTPLAY", true), 4.7, 3.0, 2.7, 3.3, 1.8, 4.8, 5.3, 6.5, 10.0, 7.3);
     }
 
     /**
-     * In langen Spielen sind außer beim Support höhere Werte üblich: Dieselben Zahlen ergeben nach 40 Minuten eine
+     * In langen Spielen sind höhere Werte üblich: Dieselben Zahlen ergeben nach 40 Minuten eine
      * niedrigere Wertung als nach 19. In Swiftplay ist das nicht so.
      */
     @Test
     void theUsualLevelDependsOnTheGameLength() {
         ObjectNode longGame = detailed(DETAILED, 420, "CLASSIC", true).put("gameDuration", 2400);
 
-        assertScores(longGame, 4.5, 2.7, 2.4, 2.9, 2.2, 4.6, 4.8, 6.2, 10.0, 7.5);
-        assertEquals(5.13, view(longGame).ratings().get(0).typical(), 0.001);
+        assertScores(longGame, 4.8, 2.9, 2.7, 2.9, 2.1, 4.9, 4.9, 6.4, 10.0, 7.3);
+        assertEquals(5.10, view(longGame).ratings().get(0).typical(), 0.001);
         assertScores(detailed(DETAILED, 480, "SWIFTPLAY", true).put("gameDuration", 2400),
-                4.7, 3.0, 2.6, 3.3, 1.8, 4.8, 5.1, 6.5, 10.0, 7.1);
+                4.7, 3.0, 2.7, 3.3, 1.8, 4.8, 5.3, 6.5, 10.0, 7.3);
     }
 
     @Test
@@ -359,88 +391,41 @@ class MatchRatingTest {
         assertTrue(ratings.get(1).parts().get("objectives") > ratings.get(0).parts().get("objectives"));
     }
 
-    /**
-     * Hat sein Team mehr als die Hälfte der Drachen, Grubs (drei wie ein Drache) und Herolde, steigt „objectives“ beim
-     * Jungler. Barone zählen nicht mit, und wer weniger hat, verliert nichts.
-     */
-    @Test
-    void monstersOfTheTeamOnlyHelpItsJungler() {
-        Map<Integer, MatchRating.Rating> before = view(detailed(DETAILED, 420, "CLASSIC", true)).ratings();
-        // 4 Drachen + 3 Grubs gegen 1 Drachen + Herald: 5 von 7, also 5 × (2 × 5/7 − 1) = 2,14 mehr im Teilwert.
-        Map<Integer, MatchRating.Rating> after = view(withMonsters(new int[]{4, 3, 0, 0}, new int[]{1, 0, 1, 2})).ratings();
-
-        assertEquals(2.14, after.get(1).steps().monsterBonus(), 0.001);
-        assertEquals(before.get(1).parts().get("objectives") + 2.14, after.get(1).parts().get("objectives"), 0.101);
-        assertTrue(after.get(1).score() > before.get(1).score());
-        after.forEach((slot, r) -> {
-            if (slot != 1) {
-                assertEquals(0.0, r.steps().monsterBonus(), "Platz " + slot);
-                assertEquals(before.get(slot).score(), r.score(), "Platz " + slot);
-            }
-        });
-        Map<Integer, MatchRating.Rating> even = view(withMonsters(new int[]{2, 0, 0, 3}, new int[]{1, 3, 0, 0})).ratings();
-        assertEquals(before.get(1).score(), even.get(1).score(), "Gleichstand, der Baron zählt nicht");
-        assertEquals(10.0, view(withMonsters(new int[]{0, 0, 0, 0}, new int[]{4, 3, 1, 0})).ratings().get(6).parts().get("objectives"),
-                "begrenzt auf 10");
-    }
-
-    /**
-     * Mit dem Gold der Lanes vor jedem Monster zählt der Bonus ab dem erwarteten Anteil statt ab der Hälfte: Zwei von drei
-     * Drachen sind mit schwachen Lanes viel, mit starken nichts Besonderes.
-     */
-    @Test
-    void theMonsterBonusDependsOnTheStateOfTheLanes() {
-        ObjectNode stored = MatchParticipants.compact(withMonsters(new int[]{2, 0, 0, 0}, new int[]{1, 0, 0, 0}));
-        MatchRating.Steps unknown = jungler(stored, 0).steps();
-        MatchRating.Steps behind = jungler(stored, -0.1).steps();
-        MatchRating.Steps ahead = jungler(stored, 0.1).steps();
-
-        assertEquals(null, unknown.monsterExpected());
-        assertEquals(1.67, unknown.monsterBonus(), 0.001);
-        // 1 / (1 + e^1,42) = 0,195; 10 × (0,667 − 0,195) = 4,72
-        assertEquals(0.19, behind.monsterExpected(), 0.011);
-        assertEquals(4.72, behind.monsterBonus(), 0.011);
-        assertEquals(0.81, ahead.monsterExpected(), 0.011);
-        assertEquals(0.0, ahead.monsterBonus());
-        assertTrue(behind.total() > unknown.total() && unknown.total() > ahead.total());
-    }
-
-    /** Die Erwartung ist an Ranked-Spielen gemessen: In Swiftplay zählt immer die Hälfte, auch mit gespeichertem Spielstand. */
-    @Test
-    void swiftplayIgnoresTheStateOfTheLanes() {
-        ObjectNode stored = MatchParticipants.compact(withMonsters(new int[]{2, 0, 0, 0}, new int[]{1, 0, 0, 0}))
-                .put("gameMode", "SWIFTPLAY");
-
-        MatchRating.Rating known = jungler(stored, -0.1);
-
-        assertEquals(null, known.steps().monsterExpected());
-        assertEquals(1.67, known.steps().monsterBonus(), 0.001);
-        assertEquals(jungler(stored, 0), known);
-    }
-
-    /** Wertung des blauen Junglers, bei {@code lead} 0 ohne gespeicherten Spielstand, sonst mit so viel Vorsprung vor drei Drachen. */
-    private static MatchRating.Rating jungler(ObjectNode stored, double lead) {
-        ObjectNode copy = stored.deepCopy();
-        if (lead != 0) {
-            ArrayNode states = copy.putArray(MonsterChances.FIELD);
-            for (int i = 0; i < 3; i++) {
-                states.addObject().put("kind", "DRAGON").put("lead", lead);
-            }
-        }
-        return MatchParticipants.view("EUW1_1", copy, Set.of(), Set.of()).ratings().get(1);
-    }
-
-    /** Drachen, Grubs, Herolde und Barone je Team. */
-    private static ObjectNode withMonsters(int[]... teams) {
-        ObjectNode info = detailed(DETAILED, 420, "CLASSIC", true);
-        String[] names = {"dragon", "horde", "riftHerald", "baron"};
+    /** Drachen, Grubs und Herolde je Team. */
+    private static ObjectNode withMonsters(int queue, String mode, int[]... teams) {
+        ObjectNode info = detailed(DETAILED, queue, mode, true);
         for (int team = 0; team < teams.length; team++) {
             ObjectNode objectives = ((ObjectNode) info.path("teams").get(team)).putObject("objectives");
-            for (int i = 0; i < names.length; i++) {
-                objectives.putObject(names[i]).put("kills", teams[team][i]);
-            }
+            objectives.putObject("dragon").put("kills", teams[team][0]);
+            objectives.putObject("horde").put("kills", teams[team][1]);
+            objectives.putObject("riftHerald").put("kills", teams[team][2]);
         }
         return info;
+    }
+
+    /**
+     * Beim Jungler zählt zur Hälfte der Anteil seines Teams an Drachen, Grubs (je ein Drittel) und Herolden, in beide
+     * Richtungen: hier 1 zu 5. Die anderen Rollen betrifft er nicht, ohne solche Monster zählt nur die eigene Leistung.
+     */
+    @Test
+    void monstersOfTheTeamCountHalfForItsJungler() {
+        ObjectNode info = withMonsters(420, "CLASSIC", new int[]{1, 0, 0}, new int[]{3, 3, 1});
+        MatchParticipants.View match = view(info);
+
+        assertScores(info, 5.0, 3.0, 3.0, 3.4, 2.4, 5.1, 5.0, 6.7, 10.0, 7.7);
+        assertParts(info, 1, 2.0, 3.7, 2.4, 3.9, 6.5, 2.8, 6.0);
+        assertParts(info, 6, 5.1, 3.0, 2.5, 4.5, 5.8, 7.7, 3.5);
+        MatchRating.Check behind = check(match, 1, "MONSTERS").orElseThrow();
+        MatchRating.Check ahead = check(match, 6, "MONSTERS").orElseThrow();
+        assertEquals(List.of(0.17, 0.83), List.of(behind.value(), ahead.value()));
+        assertEquals(List.of(0.5, 0.5, 0.5, 0.5), List.of(behind.average(), behind.expected(), behind.share(), ahead.share()));
+        assertEquals(-behind.deviation(), ahead.deviation(), 0.001);
+        assertEquals((5 / 6.0 - 0.5) / 0.28, ahead.deviation(), 0.011);
+        assertEquals(2, match.ratings().values().stream().flatMap(r -> r.steps().checks().stream())
+                .filter(c -> "MONSTERS".equals(c.metric())).count(), "nur bei den Junglern");
+
+        assertTrue(check(view(withMonsters(420, "CLASSIC", new int[]{0, 0, 0}, new int[]{0, 0, 0})), 1, "MONSTERS").isEmpty());
+        assertTrue(check(view(withMonsters(480, "SWIFTPLAY", new int[]{1, 0, 0}, new int[]{2, 0, 0})), 1, "MONSTERS").isPresent());
     }
 
     private static List<Double> objectiveShares(MatchRating.Rating rating) {
@@ -448,14 +433,18 @@ class MatchRatingTest {
     }
 
     @Test
-    void frontlineOnlyEverHelpsMidAndAdc() {
+    void frontlineOnlyEverHelpsMidAdcAndSupport() {
         ObjectNode info = detailed(DETAILED, 420, "CLASSIC", true);
         ((ObjectNode) info.path("participants").get(2)).put("timeCCingOthers", 0).put("damageSelfMitigated", 0);
+        ((ObjectNode) info.path("participants").get(4)).put("timeCCingOthers", 0).put("damageSelfMitigated", 0)
+                .put("totalHealsOnTeammates", 0);
         ((ObjectNode) info.path("participants").get(3)).put("timeCCingOthers", 90).put("damageSelfMitigated", 40_000);
         Map<Integer, MatchRating.Rating> ratings = view(info).ratings();
 
-        assertTrue(ratings.get(2).parts().get("frontline") < 5);
-        assertEquals(0.0, ratings.get(2).steps().points().get("frontline"), "ohne CC kein Abzug");
+        for (int slot : new int[]{2, 4}) {
+            assertTrue(ratings.get(slot).parts().get("frontline") < 5);
+            assertEquals(0.0, ratings.get(slot).steps().points().get("frontline"), "ohne CC kein Abzug");
+        }
         assertTrue(ratings.get(3).steps().points().get("frontline") > 0, "mit viel CC ein Bonus");
     }
 
@@ -464,11 +453,11 @@ class MatchRatingTest {
     void theStepsAddUpToTheScore() {
         for (ObjectNode info : List.of(detailed(DETAILED, 420, "CLASSIC", true), detailed(STOMP, 420, "CLASSIC", true),
                 detailed(DETAILED, 450, "ARAM", false), detailed(DETAILED, 480, "SWIFTPLAY", true), info(LOPSIDED, true),
-                withMonsters(new int[]{4, 3, 0, 0}, new int[]{1, 0, 1, 2}))) {
+                withMonsters(420, "CLASSIC", new int[]{1, 0, 0}, new int[]{3, 3, 1}))) {
             view(info).ratings().forEach((slot, r) -> {
                 MatchRating.Steps steps = r.steps();
                 double points = steps.points().values().stream().mapToDouble(Double::doubleValue).sum();
-                assertEquals(steps.total(), steps.base() + points + steps.length(), 0.05, "Platz " + slot + ": " + r);
+                assertEquals(steps.total(), steps.base() + points + steps.length() + steps.high(), 0.06, "Platz " + slot + ": " + r);
                 assertEquals(r.score(), Math.max(0, Math.min(10, steps.total())), 0.051);
                 r.parts().forEach((part, value) -> {
                     List<MatchRating.Check> checks = steps.checks().stream().filter(c -> c.part().equals(part)).toList();
@@ -484,15 +473,31 @@ class MatchRatingTest {
                     double expected = Math.max(0, Math.min(10, 5 + 2 * mean));
                     if ("participation".equals(part)) {
                         expected = 5 + (expected - 5) * steps.certainty();
-                    } else if ("objectives".equals(part)) {
-                        expected = Math.min(10, expected + steps.monsterBonus());
-                    } else if ("damage".equals(part) && Integer.valueOf(5).equals(r.weights().get("damage"))) {
+                    } else if ("damage".equals(part) && r.weights().get("vision") == 10) {
                         expected = Math.max(5, expected); // Support
                     }
                     assertEquals(value, expected, 0.15, "Platz " + slot + " " + part + ": " + checks);
                 });
             });
         }
+    }
+
+    /** Über 7 zählt jeder Punkt 1,3-fach, über 9,5 nur 0,44-fach; darunter und ohne Positionen ändert sich nichts. */
+    @Test
+    void veryGoodScoresAreSpreadOnlyWithPositions() {
+        int spread = 0;
+        int nearTen = 0;
+        for (int[][] rows : List.of(DETAILED, STOMP)) {
+            for (MatchRating.Rating r : view(detailed(rows, 420, "CLASSIC", true)).ratings().values()) {
+                double before = r.steps().total() - r.steps().high();
+                double high = before <= 7 ? 0 : before <= 7 + 2.5 / 1.3 ? 0.3 * (before - 7) : 2.5 + 0.44 * (before - 7 - 2.5 / 1.3) - (before - 7);
+                assertEquals(high, r.steps().high(), 0.02, r.toString());
+                spread += r.steps().high() > 0 ? 1 : 0;
+                nearTen += before > 7 + 2.5 / 1.3 ? 1 : 0;
+            }
+            view(detailed(rows, 450, "ARAM", false)).ratings().values().forEach(r -> assertEquals(0.0, r.steps().high()));
+        }
+        assertTrue(spread >= 3 && nearTen >= 2, "Beide Abschnitte kommen vor: " + spread + ", " + nearTen);
     }
 
     /** {@code reports}: Plätze, bei denen Riot einen AFK-Mitspieler meldet. */
@@ -558,12 +563,13 @@ class MatchRatingTest {
     /** Mehrere Zehnen: Der Platz folgt der ungekappten Wertung, nicht der Reihenfolge in der Liste. */
     @Test
     void cappedScoresKeepTheirOrder() {
-        ObjectNode info = detailed(STOMP, 420, "CLASSIC", true);
-        Map<Integer, MatchRating.Rating> ratings = view(info).ratings();
+        assertScores(detailed(STOMP, 420, "CLASSIC", true), 0.3, 1.4, 0.3, 1.2, 0.4, 7.8, 9.8, 9.8, 10.0, 10.0);
+        int[][] twoCarries = STOMP.clone();
+        twoCarries[7] = new int[]{16, 0, 10, 30_000, 175, 15_000, 16, 0, 9000, 8000, 4, 6000, 9};
+        Map<Integer, MatchRating.Rating> ratings = view(detailed(twoCarries, 420, "CLASSIC", true)).ratings();
 
-        assertScores(info, 0.0, 0.8, 0.1, 0.9, 0.0, 7.8, 10.0, 10.0, 10.0, 9.2);
-        assertEquals(List.of(3, 2, 1, 4), List.of(ratings.get(6).rank(), ratings.get(7).rank(), ratings.get(8).rank(),
-                ratings.get(9).rank()));
+        assertEquals(List.of(10.0, 10.0), List.of(ratings.get(7).score(), ratings.get(8).score()));
+        assertEquals(List.of(2, 1), List.of(ratings.get(7).rank(), ratings.get(8).rank()));
     }
 
     /** Zwischenstand der Kurve mit den eigenen Kennzahlen des Verlaufs (Wards, Beteiligungen, erlittener Schaden). */
@@ -584,7 +590,7 @@ class MatchRatingTest {
         Map<Integer, List<Double>> curve = MatchRating.curve(match,
                 new MatchTimeline.View("EUW1_1", List.of(480, 1136), players, List.of()));
 
-        double[] expected = {3.7, 2.2, 2.3, 2.3, 2.4, 5.1, 4.6, 7.1, 9.0, 8.2};
+        double[] expected = {3.9, 2.8, 2.9, 2.9, 2.9, 5.2, 4.5, 6.9, 9.0, 8.1};
         for (int slot = 0; slot < 10; slot++) {
             assertEquals(expected[slot], curve.get(slot).get(0), 0.001, "Platz " + slot);
         }

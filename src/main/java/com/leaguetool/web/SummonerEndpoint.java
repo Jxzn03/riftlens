@@ -69,9 +69,11 @@ import java.util.function.Function;
  */
 final class SummonerEndpoint {
 
+    private static final System.Logger LOG = System.getLogger(SummonerEndpoint.class.getName());
+
     /**
      * Für so viele der neuesten Spiele eines eigenen Kontos oder Favoriten wird die Timeline nach der Antwort nachgeladen
-     * (Zeitpunkte für die Rekorde, Lane-Gold für die Wertung).
+     * (Zeitpunkte für die Rekorde).
      */
     private static final int TIMELINE_MATCHES = 20;
 
@@ -105,6 +107,9 @@ final class SummonerEndpoint {
         } catch (SummonerNotFoundException e) {
             throw new ApiException(404, e.getMessage());
         } catch (RiotApiException e) {
+            if (!e.isAuthProblem() && !e.isNotFound()) {
+                LOG.log(System.Logger.Level.INFO, "Riot-Abfrage fehlgeschlagen (Status " + e.status() + ")", e);
+            }
             throw new ApiException(e.isAuthProblem() ? 403 : 502, e.getMessage());
         }
     }

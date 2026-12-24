@@ -25,6 +25,10 @@ class LaneEndpointTest extends WebServerTestBase {
         HttpResponse<String> advice = get("/api/stats/lane-advice?role=MIDDLE&ally=103&enemy=222");
         assertEquals(200, advice.statusCode(), advice.body());
         assertTrue(json.readTree(advice.body()).has("keystone"), advice.body());
+        HttpResponse<String> inDraft = get("/api/stats/lane-advice?role=MIDDLE&ally=103&enemy=222&allies=103,64&enemies=222,16");
+        assertEquals(200, inDraft.statusCode(), inDraft.body());
+        assertTrue(json.readTree(inDraft.body()).path("items").has("team"), inDraft.body());
+        assertEquals(400, get("/api/stats/lane-advice?role=MIDDLE&ally=103&enemy=222&enemies=abc").statusCode());
         assertEquals(400, get("/api/stats/lane-advice?ally=103&enemy=222").statusCode());
         assertEquals(400, get("/api/stats/lane-advice?role=MIDDLE&ally=103").statusCode());
         assertEquals(404, get("/api/stats/lane-advice?role=MIDDLE&ally=103&enemy=9999").statusCode());

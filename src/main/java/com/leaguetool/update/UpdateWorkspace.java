@@ -24,6 +24,8 @@ import java.util.Properties;
  */
 final class UpdateWorkspace {
 
+    private static final System.Logger LOGGER = System.getLogger(UpdateWorkspace.class.getName());
+
     static final String DIR = "update";
     static final String LOG = "update.log";
     static final String PENDING = "pending.properties";
@@ -108,6 +110,7 @@ final class UpdateWorkspace {
             Files.deleteIfExists(pending());
         } catch (IOException e) {
             // der nächste Start meldet dann das gescheiterte Update
+            LOGGER.log(System.Logger.Level.WARNING, "pending.properties des Updates nicht entfernt", e);
         }
     }
 

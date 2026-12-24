@@ -74,6 +74,11 @@ public final class JavaHttpFetcher implements HttpFetcher {
             future.cancel(true);
             throw Interrupts.toIo(e, "Abgebrochen: " + url);
         } catch (ExecutionException e) {
+            // Die Ausnahme entstand auf einem Thread des HttpClient. Der angehängte Stapel zeigt, wer abgerufen hat;
+            // ohne ihn hielte das Protokoll auch den Text eines privaten Abrufs für unbedenklich.
+            if (e.getCause() != null) {
+                e.getCause().addSuppressed(new IOException("Aufrufer"));
+            }
             throw Futures.cause(e);
         }
     }

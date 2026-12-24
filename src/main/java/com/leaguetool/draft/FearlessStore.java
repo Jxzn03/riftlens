@@ -32,6 +32,8 @@ import java.util.function.UnaryOperator;
  */
 public final class FearlessStore {
 
+    private static final System.Logger LOG = System.getLogger(FearlessStore.class.getName());
+
     /**
      * 2: Abgeschlossene Spiele stehen auch im Draft-Archiv. Dateien bis Version 1 werden einmal nachgetragen
      * ({@link #takeArchiveBackfill()}).
@@ -488,6 +490,11 @@ public final class FearlessStore {
         }
         finished = List.copyOf(loaded);
         trash = Trash.read(root.path("trash"), FearlessStore::endedSeries);
+        int damaged = root.path("finished").size() - finished.size() + root.path("trash").size() - trash.items().size()
+                + (root.path("active").isObject() && active == null ? 1 : 0);
+        if (damaged > 0) {
+            LOG.log(System.Logger.Level.WARNING, "Fearless: " + damaged + " beschädigte Serien übersprungen");
+        }
     }
 
     /** Eine beendete Serie aus der Datei, sonst {@code null}. */

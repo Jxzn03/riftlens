@@ -21,6 +21,8 @@ import java.util.Set;
  */
 public final class SummonerFavorites {
 
+    private static final System.Logger LOG = System.getLogger(SummonerFavorites.class.getName());
+
     static final String FIELD = "summonerFavorites";
     /** Wie {@code MAX_SUMMONER_FAVORITES} in {@code core.js}; mehr werden nicht geschützt. */
     static final int MAX = 30;
@@ -57,6 +59,7 @@ public final class SummonerFavorites {
             }
         } catch (IOException | RuntimeException e) {
             // beschädigter Zustand: dann eben ohne Schutz, die Oberfläche schreibt ihn neu
+            LOG.log(System.Logger.Level.WARNING, "ui-state.json unlesbar, Summoner-Favoriten sind nicht geschützt", e);
         }
         return favorites;
     }

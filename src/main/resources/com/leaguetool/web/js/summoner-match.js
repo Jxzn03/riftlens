@@ -70,7 +70,7 @@ const RATING_PARTS = [
 
 const RATING_ROLES = [['TOP', 'Top'], ['JUNGLE', 'Jungle'], ['MIDDLE', 'Mid'], ['BOTTOM', 'ADC'], ['UTILITY', 'Support']];
 
-/** Mid und ADC: Tank/Heilung/CC kommt zu den 100 % dazu und zählt nur über 5. */
+/** Mid, ADC und Support: Tank/Heilung/CC kommt zu den 100 % dazu und zählt nur über 5. */
 const isBonus = (weights, key) => key === 'frontline' && Object.values(weights).reduce((sum, w) => sum + w, 0) > 100;
 const weightText = (weights, key) => (weights[key] ? `${weights[key]} %${isBonus(weights, key) ? ' Bonus' : ''}` : '–');
 
@@ -268,33 +268,33 @@ export const ratingOf = (match, player) => match.ratings?.[player.slot]
   || (player.afk && Object.keys(match.ratings || {}).length > 0 ? AFK : undefined);
 
 const CHECK_NAMES = {
-  KDA: 'KDA: (K+A) / (Tode + 1)', DEATHS: 'Tode', KILLS_ASSISTS: 'Kills + Assists', ASSISTS: 'Assists',
+  KDA: 'KDA: (K+A) / (Tode + 1)', DEATHS: 'Tode', KILLS_ASSISTS: 'Kills + Assists', BALANCE: 'Kill-Bilanz', ASSISTS: 'Assists',
   PARTICIPATION: 'Beteiligung in %', DAMAGE: 'Schaden an Champions', GOLD: 'Gold', VISION: 'Vision Score',
-  OBJECTIVE_DAMAGE: 'Schaden an Objectives', TURRETS: 'Turm-Beteiligungen', TANK: 'Erlitten + verhindert',
+  OBJECTIVE_DAMAGE: 'Schaden an Objectives', TURRETS: 'Turm-Beteiligungen', MONSTERS: 'Team-Anteil Monster in %', TANK: 'Erlitten + verhindert',
   HEAL: 'Heilung + Schilde', CONTROL: 'CC-Zeit (s)',
 };
-/** Ganze Zahlen ohne Nachkommastellen, kleine Verhältnisse mit zwei; die Beteiligung in Prozent. */
-const checkValue = (check, value) => (check.metric === 'PARTICIPATION' ? number(Math.round(value * 100))
-  : value >= 100 ? number(Math.round(value)) : decimal(value, Number.isInteger(value) ? 0 : 2));
+/** Ganze Zahlen ohne Nachkommastellen, kleine Verhältnisse mit zwei; Beteiligung und Team-Anteil in Prozent. */
+const checkValue = (check, value) => (check.metric === 'PARTICIPATION' || check.metric === 'MONSTERS' ? number(Math.round(value * 100))
+  : value >= 100 ? number(Math.round(value)) : decimal(value, Number.isInteger(value) ? 0 : 2).replace('-', '−'));
 const signedDecimal = (value) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${decimal(Math.abs(value), 2)}`;
 /** Grün für Gewinn, rot für Verlust; was auf 0,00 gerundet wird, bleibt neutral. */
 const gainTone = (value) => (value >= 0.005 ? 'gain' : value <= -0.005 ? 'loss' : '');
 
 /** Rechenweg einer Wertung. In der Match-Zeile fehlen die Kennzahlen, sie kommen erst mit dem aufgeklappten Match. */
-function RatingSteps({ rating, mode }) {
+function RatingSteps({ rating }) {
   const { score, parts, weights, typical, scale, steps } = rating;
   const note = (key) => {
+    if (key === 'kda' && steps.deathCost) {
+      return `Kill-Bilanz: (3 × Kills + 1,5 × Assists − ${decimal(steps.deathCost, Number.isInteger(steps.deathCost) ? 0 : 1)} × Tode) ÷ √(Kills je Spieler + 1). Ihr Abstand ist (Wert − Erwartet) ÷ Streuung`;
+    }
     if (key === 'participation' && steps.certainty < 1) {
       return `Abstand zur 5 × ${decimal(steps.certainty, 2)} (wenige Team-Kills)`;
     }
     if (key === 'damage' && parts.damage === 5 && steps.checks.some((c) => c.part === 'damage' && c.deviation < -0.02)) {
       return 'beim Support mindestens 5';
     }
-    if (key === 'objectives' && steps.monsterShare != null) {
-      const even = `50 % (${mode === 'Swiftplay' ? 'gilt in Swiftplay immer' : 'Gold der Lanes noch unbekannt'})`;
-      const expected = steps.monsterExpected == null ? even : `${percent(steps.monsterExpected, 0)} beim Gold der Lanes`;
-      return `Drachen, Grubs, Herolde: ${percent(steps.monsterShare, 0)} geholt, erwartet ${expected}${steps.monsterBonus > 0
-        ? `. Bonus +${decimal(steps.monsterBonus, 2)} auf den Teilwert (höchstens 10)` : ', kein Bonus'}`;
+    if (key === 'objectives' && steps.checks.some((c) => c.metric === 'MONSTERS')) {
+      return 'Team-Anteil: Drachen und Herold zählen je 1, Grubs je ⅓. Sein Abstand ist (Wert − Erwartet) ÷ Streuung';
     }
     return key === 'frontline' && steps.frontOffset ? `(Mittel − ${decimal(steps.frontOffset, 2)}) ÷ ${decimal(steps.frontSpread, 2)}` : null;
   };
@@ -308,15 +308,16 @@ function RatingSteps({ rating, mode }) {
           <td>${CHECK_NAMES[c.metric]}${c.cut ? ' (gekürzt: viele Tode)' : ''}</td><td>${checkValue(c, c.value)}</td><td>${checkValue(c, c.average)}</td><td>${checkValue(c, c.expected)}</td><td>${decimal(c.spread, 2)}</td>
           <td class=${gainTone(c.deviation)}>${signedDecimal(c.deviation)}</td><td>${c.share ? `${Math.round(c.share * 100)} %` : 'zählt nicht'}</td><td></td></tr>`)}
         ${steps.checks.length && note(key) ? html`<tr class="rating-check"><td colspan="8">${note(key)}</td></tr>` : null}`)}
-      <tr class="rating-part"><td colspan="7">Spieldauer (üblich ${decimal(typical, 2)} statt 5)</td><td class=${gainTone(steps.length)}>${signedDecimal(steps.length)}</td></tr>
+      <tr class="rating-part"><td colspan="7">Übliche Summe bei Rolle und Spieldauer: ${decimal(typical, 2)} statt 5</td><td class=${gainTone(steps.length)}>${signedDecimal(steps.length)}</td></tr>
+      ${steps.high ? html`<tr class="rating-part"><td colspan="7">Sehr gute Wertung: über 7 zählt jeder Punkt 1,3-fach, über 9,5 nur 0,44-fach</td><td class=${gainTone(steps.high)}>${signedDecimal(steps.high)}</td></tr>` : null}
       <tr class="rating-part"><td colspan="7">Wertung${steps.total < 0 || steps.total > 10 ? ', begrenzt auf 0 bis 10' : ''}</td><td>${decimal(steps.total, 2)} → ${decimal(score)}</td></tr>
     </tbody></table>
     <p>Abstand = ln((Wert + ¼ Schnitt) / (Erwartet + ¼ Schnitt)) ÷ Streuung, bei Toden umgekehrt. Teilwert = 5 + 2 × Abstand (nach Anteil gemittelt).<br />Punkte = (Teilwert − 5) × Gewicht × ${decimal(scale, 2)}. Kleine Abweichungen kommen vom Runden.</p>
     ${steps.checks.length ? null : html`<p>Die einzelnen Kennzahlen stehen im aufgeklappten Match.</p>`}`;
 }
 
-/** Wertung eines Spielers: Zahl in Farbstufe, darunter Platz oder MVP/ACE, am Tooltip der Rechenweg (nicht bei `quiet`). `mode`: Spielmodus des Matches. Mit `onOpen` öffnet ein Klick die Wertungskurve. */
-export function Rating({ rating, mode, quiet = false, onOpen = null }) {
+/** Wertung eines Spielers: Zahl in Farbstufe, darunter Platz oder MVP/ACE, am Tooltip der Rechenweg (nicht bei `quiet`). Mit `onOpen` öffnet ein Klick die Wertungskurve. */
+export function Rating({ rating, quiet = false, onOpen = null }) {
   if (!rating) {
     return '–';
   }
@@ -333,7 +334,7 @@ export function Rating({ rating, mode, quiet = false, onOpen = null }) {
   return html`<span class=${`match-rating ${scoreTier(score)}${open ? ' clickable' : ''}`} data-tip=${quiet ? undefined : label} aria-label=${label} ...${open}>
     <strong>${decimal(score)}</strong>
     ${badge ? html`<small class=${`match-badge ${badge.toLowerCase()}`}>${badge}</small>` : html`<small class="muted">${rank}.</small>`}
-    <div class="tip-content" hidden><div class="tip-wide"><${RatingSteps} rating=${rating} mode=${mode} /></div></div>
+    <div class="tip-content" hidden><div class="tip-wide"><${RatingSteps} rating=${rating} /></div></div>
   </span>`;
 }
 
@@ -486,7 +487,7 @@ function columnsFor(tab, match, data, advancedTips, laneTimeline, onTab) {
   const maxDamage = maxOf((p) => p.damage);
   const rated = Object.keys(match.ratings || {}).length > 0;
   return [
-    ...(rated ? [column('rating', html`<${RatingHelp} match=${match} />`, (p) => html`<${Rating} rating=${ratingOf(match, p)} mode=${match.mode}
+    ...(rated ? [column('rating', html`<${RatingHelp} match=${match} />`, (p) => html`<${Rating} rating=${ratingOf(match, p)}
       onOpen=${() => { showRatingTimeline(p.slot); onTab('score'); }} />`, { cls: 'mc-rating' })] : []),
     column('kda', 'KDA', (p) => html`<strong>${p.kills} / ${p.deaths} / ${p.assists}</strong>
       <small class="muted">${kda(p.kills, p.deaths, p.assists)}${p.kp !== null ? ` · ${percent(p.kp, 0)} KP` : ''}</small>`, { cls: 'mc-kda' }),

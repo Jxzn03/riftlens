@@ -366,7 +366,7 @@ public final class MatchTimeline {
             cache.writeBytes(FileCache.GLOBAL, cacheKey(view.id()),
                     Json.gzip(Json.MAPPER.valueToTree(new Stored(VERSION, view.times(), view.players(), view.events()))));
         } catch (IOException e) {
-            LOG.log(System.Logger.Level.WARNING, "Timeline von " + view.id() + " nicht gespeichert: " + e.getMessage());
+            LOG.log(System.Logger.Level.WARNING, "Timeline eines Matches nicht gespeichert", e);
         }
     }
 

@@ -12,6 +12,7 @@ import java.awt.HeadlessException;
 import java.awt.Rectangle;
 import java.io.IOException;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -25,6 +26,8 @@ import java.util.concurrent.TimeUnit;
  * eigenen Profil, damit sie vom normalen Browser getrennt bleibt.
  */
 public final class AppWindow {
+
+    private static final System.Logger LOG = System.getLogger(AppWindow.class.getName());
 
     private AppWindow() {
     }
@@ -44,6 +47,20 @@ public final class AppWindow {
             "optimization_guide_model_store", "WidevineCdm");
     /** Zuletzt gestarteter Browser-Prozess (nur der eigene App-Fenster-Browser mit eigenem Profil). */
     private static volatile Process opened;
+
+    /** Feste Startparameter des App-Fensters, ohne Größe und Position. */
+    static List<String> browserArgs(String url, Path profile) {
+        return List.of("--app=" + url,
+                "--user-data-dir=" + profile,
+                "--no-first-run",
+                "--no-default-browser-check",
+                // Begrenzt das Profil: Browser-Cache fest statt eines Anteils der Platte, keine
+                // nachgeladenen Browser-Komponenten (die Oberfläche läuft nur auf 127.0.0.1).
+                "--disk-cache-size=" + DISK_CACHE_BYTES,
+                "--disable-component-update",
+                // Im Profil installierte Erweiterungen (gemessen: ein Werbeblocker) kosten sonst über 200 MB Arbeitsspeicher.
+                "--disable-extensions");
+    }
 
     /**
      * Schließt das selbst geöffnete App-Fenster regulär (vor dem Neustart durch ein Update). Unter Windows über
@@ -118,15 +135,8 @@ public final class AppWindow {
                 try {
                     Files.createDirectories(profile);
                     trimProfile(profile);
-                    List<String> command = new ArrayList<>(List.of(exe.toString(),
-                            "--app=" + url,
-                            "--user-data-dir=" + profile,
-                            "--no-first-run",
-                            "--no-default-browser-check",
-                            // Begrenzt das Profil: Browser-Cache fest statt eines Anteils der Platte, keine
-                            // nachgeladenen Browser-Komponenten (die Oberfläche läuft nur auf 127.0.0.1).
-                            "--disk-cache-size=" + DISK_CACHE_BYTES,
-                            "--disable-component-update"));
+                    List<String> command = new ArrayList<>(List.of(exe.toString()));
+                    command.addAll(browserArgs(url, profile));
                     command.addAll(placement);
                     // Arbeitsordner im Profil: sonst erbt der Browser den App-Ordner und sperrt ihn für das Update.
                     opened = new ProcessBuilder(command)
@@ -137,7 +147,43 @@ public final class AppWindow {
                     return true;
                 } catch (IOException e) {
                     // nächsten Kandidaten versuchen
+                    LOG.log(System.Logger.Level.WARNING, "Browserfenster nicht startbar", e);
                 }
+            }
+        }
+        return openInDefaultBrowser(url);
+    }
+
+    /**
+     * Prüft einen Link der Oberfläche: nur vollständige Webadressen, nie Dateien, Programme oder Anmeldedaten.
+     *
+     * @return die Adresse oder {@code null}, wenn sie nicht geöffnet werden darf
+     */
+    static String externalLink(String url) {
+        try {
+            URI uri = new URI(url);
+            boolean web = "https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme());
+            return web && uri.getHost() != null && uri.getUserInfo() == null ? uri.toASCIIString() : null;
+        } catch (URISyntaxException e) {
+            return null;
+        }
+    }
+
+    /** Öffnet eine Adresse im Standard-Browser des Nutzers; {@code false}, wenn das nicht ging. */
+    static boolean openInDefaultBrowser(String url) {
+        if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows")) {
+            // Nicht über Desktop.browse: Ein dadurch gestarteter Browser erbt den App-Ordner und sperrt ihn für das Update.
+            String root = System.getenv("SystemRoot");
+            Path system = Path.of(root == null || root.isBlank() ? "C:\\Windows" : root, "System32");
+            try {
+                new ProcessBuilder(system.resolve("rundll32.exe").toString(), "url.dll,FileProtocolHandler", url)
+                        .directory(system.toFile())
+                        .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                        .redirectError(ProcessBuilder.Redirect.DISCARD)
+                        .start();
+                return true;
+            } catch (IOException | SecurityException e) {
+                LOG.log(System.Logger.Level.WARNING, "Standard-Browser nicht über rundll32 startbar", e);
             }
         }
         try {
@@ -146,6 +192,7 @@ public final class AppWindow {
                 return true;
             }
         } catch (IOException | UnsupportedOperationException | SecurityException e) {
+            LOG.log(System.Logger.Level.WARNING, "Standard-Browser nicht startbar", e);
             // try Linux fallback below
         }
 

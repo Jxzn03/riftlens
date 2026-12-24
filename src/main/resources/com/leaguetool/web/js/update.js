@@ -1,5 +1,6 @@
 // Programm-Update und Versionshinweise.
 import { api, store, toast } from './core.js';
+import { reportUnexpected } from './errors.js';
 
 // ------------------------------------------------------------------ Programm-Update
 
@@ -36,7 +37,7 @@ export function showNewReleaseNotes() {
     if (fresh.length > 0) {
       store.set({ releaseNotes: { mode: 'new', current: notes.current, releases: fresh } });
     }
-  }).catch(() => {});
+  }).catch(reportUnexpected);
 }
 
 /** Öffnet den Verlauf aller Versionshinweise (aus dem Popup heraus gelten dessen Hinweise als gezeigt). */

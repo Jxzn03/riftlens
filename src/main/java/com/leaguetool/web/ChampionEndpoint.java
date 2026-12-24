@@ -10,6 +10,7 @@ import com.leaguetool.calc.RunePage;
 import com.leaguetool.calc.StatBlock;
 import com.leaguetool.calc.StatCalculator;
 import com.leaguetool.data.GameData;
+import com.leaguetool.data.http.Failures;
 import com.leaguetool.data.wiki.WikiAbility;
 import com.leaguetool.calc.WikiAbilityMath;
 import com.leaguetool.data.wiki.WikiChampionData;
@@ -28,6 +29,8 @@ import java.util.Optional;
 
 /** Champion-Detail, Items und Build-Rechner: {@code champions/…}, {@code items/<id>/wiki} und {@code build}. */
 final class ChampionEndpoint {
+
+    private static final System.Logger LOG = System.getLogger(ChampionEndpoint.class.getName());
 
     private final WebContext ctx;
     private final PatchNotesEndpoint patchNotes;
@@ -113,6 +116,9 @@ final class ChampionEndpoint {
         try {
             return wiki.get().champion(champion.id()).orElse(null);
         } catch (IOException e) {
+            if (!Failures.isExpected(e)) {
+                LOG.log(System.Logger.Level.INFO, "Championdaten des Wikis nicht verfügbar", e);
+            }
             return null;
         }
     }

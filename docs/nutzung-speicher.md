@@ -18,7 +18,8 @@ Speicherorte: [`konfiguration.md`](konfiguration.md).
 | `cache/_global/wiki/` | 500 Dateien oder 60 MB |
 | `cache/_global/opgg/` | 2000 Dateien oder 2 MB |
 | `cache/_global/jungle-clears/` | eine Datei, wird überschrieben |
-| `modern-ui/browser-profile/` | Browser-Cache des App-Fensters höchstens 50 MB; nachgeladene Browser-Komponenten (z. B. Shopping, Wallet) werden nicht mehr geladen und beim Start entfernt, solange kein App-Fenster offen ist |
+| `logs/` | Protokoll: `riftlens.log` und `riftlens.1.log`, je höchstens 1 MB. Darin Start (Version, Java, Betriebssystem), geladener Patch, Warnungen und Fehler mit Stapel; gleiche Meldungen werden 10 Minuten lang zusammengefasst. Nie darin: Riot-Key, Spielernamen, Riot-IDs, PUUIDs, Champion-Auswahl. Bleibt lokal, nichts wird verschickt |
+| `modern-ui/browser-profile/` | Browser-Cache des App-Fensters höchstens 50 MB; nachgeladene Browser-Komponenten (z. B. Shopping, Wallet) werden nicht mehr geladen und beim Start entfernt, solange kein App-Fenster offen ist. Browser-Erweiterungen sind im App-Fenster abgeschaltet |
 
 Die übrigen Dateien (Einstellungen, Patch-Liste, Abgleichsstände) haben eine feste Größe und werden nur überschrieben;
 Draft-Archiv und Fearless-Serien begrenzt ihre Einstellung in den Optionen.

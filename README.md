@@ -69,6 +69,8 @@ Die Software wird ohne Gewährleistung bereitgestellt (siehe [Lizenz](LICENSE)).
 
 - Einstellungen, Cache und Draft-Archiv liegen unter `%USERPROFILE%\.leaguetool`. Ordner löschen = Zurücksetzen.
 - Der Riot-API-Key bleibt lokal in `settings.properties`.
+- Fehler stehen in einem lokalen Protokoll (`logs`, Knopf „Protokollordner öffnen“ in den Optionen) ohne Riot-Key,
+  Spielernamen und Champion-Auswahl; verschickt wird nichts.
 - Die Oberfläche läuft über einen Server nur auf `127.0.0.1`, von außen ist nichts erreichbar.
 - Datenquellen: Riot Data Dragon, League of Legends Wiki, Lolalytics, die Riot-API, für den Lane-Verlauf OP.GG (gesendet werden nur Rolle und die beiden Champions,
   abschaltbar in den Einstellungen) und für die Jungle-Clears die

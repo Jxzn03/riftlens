@@ -20,6 +20,8 @@ import java.time.format.DateTimeParseException;
  */
 public final class PatchTracker {
 
+    private static final System.Logger LOG = System.getLogger(PatchTracker.class.getName());
+
     /** Ergebnis von {@link #observe}. */
     public record Change(String previous, String current, boolean isNew, Instant changedAt) {
     }
@@ -81,6 +83,7 @@ public final class PatchTracker {
             cache.writeText(FileCache.GLOBAL, STATE_KEY, Json.pretty(state));
         } catch (IOException e) {
             // Ohne gespeicherten Stand läuft der Abgleich beim nächsten Start erneut; das schadet nicht.
+            LOG.log(System.Logger.Level.WARNING, "Zuletzt geladener Patch nicht gespeichert", e);
         }
     }
 
@@ -97,6 +100,7 @@ public final class PatchTracker {
                 patch = state.path("patch").asText("");
                 changedAt = Instant.parse(state.path("changedAt").asText(Instant.EPOCH.toString()));
             } catch (IOException | DateTimeParseException e) {
+                LOG.log(System.Logger.Level.WARNING, "Gespeicherter Patch-Stand unlesbar", e);
                 patch = "";
                 changedAt = Instant.EPOCH;
             }

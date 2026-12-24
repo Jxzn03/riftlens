@@ -38,6 +38,8 @@ import java.util.function.UnaryOperator;
  */
 public final class DraftArchive {
 
+    private static final System.Logger LOG = System.getLogger(DraftArchive.class.getName());
+
     /** Ab so vielen ausgetauschten Champions gilt ein Draft als neu. Zwei echte Spiele teilen praktisch nie 8 von 10. */
     public static final int MIN_CHANGES = 3;
     private static final int FORMAT_VERSION = 1;
@@ -387,6 +389,10 @@ public final class DraftArchive {
         }
         entries = List.copyOf(loaded);
         trash = Trash.read(root.path("trash"), DraftArchive::entry);
+        int damaged = root.path("entries").size() - entries.size() + root.path("trash").size() - trash.items().size();
+        if (damaged > 0) {
+            LOG.log(System.Logger.Level.WARNING, "Draft-Archiv: " + damaged + " beschädigte Einträge übersprungen");
+        }
     }
 
     private void write(List<Entry> updated, Trash<Entry> updatedTrash) throws IOException {

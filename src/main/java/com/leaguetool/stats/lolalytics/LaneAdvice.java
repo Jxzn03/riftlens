@@ -30,6 +30,9 @@ public final class LaneAdvice {
     static final double MIN_GAIN = 0.01;
     private static final int MIN_GAMES = 50;
     private static final double MIN_PICK_RATE = 0.03;
+    private static final int MORE_RUNES = 2;
+    /** So viele Standardfehler muss eine Nebenrune im Matchup vor der üblichen liegen, um sie zu ersetzen (wie bei Items). */
+    private static final double SWAP_ERRORS = 2;
 
     /**
      * @param <K>       Art des Schlüssels: Rune-ID beim Keystone, sonst der Schlüssel der Quelle
@@ -46,10 +49,11 @@ public final class LaneAdvice {
      * @param page         Runenseite zum empfohlenen Keystone
      * @param assembled    ob {@code page} aus den meistgespielten Einzelrunen zusammengesetzt ist ({@link #assemble})
      * @param standardPage übliche Runenseite gegen alle Gegner (zum üblichen Keystone), leer ohne passende Seite
+     * @param moreRunes    Runen außerhalb von {@code page}, die gegen diesen Gegner deutlich öfter gewählt werden als sonst
      */
     public record Advice(Optional<Choice<Integer>> keystone, Optional<RunePage> page, boolean assembled,
                          Optional<RunePage> standardPage, Optional<Choice<String>> skills,
-                         Optional<Choice<String>> starters) {
+                         Optional<Choice<String>> starters, List<LaneItems.More> moreRunes) {
     }
 
     private LaneAdvice() {
@@ -64,16 +68,65 @@ public final class LaneAdvice {
         IntPredicate keystone = id -> runeInfo.apply(id).map(Rune::isKeystone).orElse(false);
         Optional<Choice<Integer>> runes = choose(general, matchup, keystones(general, keystone), keystones(matchup, keystone),
                 Integer::valueOf);
-        Optional<RunePage> given = runes.flatMap(choice -> page(matchup, choice.best()).or(() -> page(general, choice.best())));
+        Optional<RunePage> given = runes.flatMap(choice -> page(general, matchup, choice.best()));
         Optional<RunePage> page = given.or(() -> runes.flatMap(choice -> assemble(general, choice.best(), runeInfo)));
         return new Advice(runes, page, given.isEmpty() && page.isPresent(),
                 runes.flatMap(choice -> page(general, choice.standard())),
                 choose(general, matchup, general.skills().orders(), matchup.skills().orders(), Function.identity()),
-                choose(general, matchup, general.starters(), matchup.starters(), Function.identity()));
+                choose(general, matchup, general.starters(), matchup.starters(), Function.identity()), moreRunes(general, matchup, page));
+    }
+
+    private static List<LaneItems.More> moreRunes(LolalyticsBuild general, LolalyticsBuild matchup, Optional<RunePage> page) {
+        return LaneItems.more(runeGames(general), general.games(), runeGames(matchup), matchup.games(), Integer.MAX_VALUE).stream()
+                .filter(m -> page.stream().noneMatch(p -> p.primary().contains(m.item()) || p.sub().contains(m.item())))
+                .limit(MORE_RUNES).toList();
+    }
+
+    /** Spiele je Rune, gleich ob im Haupt- oder Zweitbaum. */
+    private static Map<Integer, Integer> runeGames(LolalyticsBuild build) {
+        Map<Integer, Integer> games = new HashMap<>();
+        build.runes().primary().forEach((id, entry) -> games.merge(id, entry.games(), Integer::sum));
+        build.runes().secondary().forEach((id, entry) -> games.merge(id, entry.games(), Integer::sum));
+        return games;
     }
 
     private static List<Entry> keystones(LolalyticsBuild build, IntPredicate keystone) {
         return build.runes().primary().entrySet().stream().filter(e -> keystone.test(e.getKey())).map(Map.Entry::getValue).toList();
+    }
+
+    /** Übliche Seite des Keystones, mit den Nebenrunen des Matchups, soweit sie dort klar öfter gewählt werden. */
+    private static Optional<RunePage> page(LolalyticsBuild general, LolalyticsBuild matchup, int keystone) {
+        Optional<RunePage> usual = page(general, keystone);
+        Optional<RunePage> here = page(matchup, keystone);
+        return usual.isEmpty() || here.isEmpty() ? usual.or(() -> here) : Optional.of(swapped(usual.get(), here.get(), matchup));
+    }
+
+    /**
+     * Im Hauptbaum entscheidet jede Reihe für sich, der Zweitbaum wechselt nur als Ganzes (sonst passten Baum und Reihen nicht
+     * zusammen). Ohne Schwelle war ein Tausch in der Messung etwa so oft falsch wie richtig.
+     */
+    private static RunePage swapped(RunePage usual, RunePage here, LolalyticsBuild matchup) {
+        List<Integer> primary = new ArrayList<>(usual.primary());
+        for (int i = 1; i < Math.min(primary.size(), here.primary().size()); i++) {
+            if (clearlyMore(matchup.runes().primary(), List.of(primary.get(i)), List.of(here.primary().get(i)))) {
+                primary.set(i, here.primary().get(i));
+            }
+        }
+        List<Integer> dropped = usual.sub().stream().filter(id -> !here.sub().contains(id)).toList();
+        List<Integer> added = here.sub().stream().filter(id -> !usual.sub().contains(id)).toList();
+        List<Integer> sub = clearlyMore(matchup.runes().secondary(), dropped, added) ? here.sub() : usual.sub();
+        return primary.equals(usual.primary()) && sub.equals(usual.sub()) ? usual
+                : new RunePage(primary, sub, usual.shards(), here.winRate(), here.games(), here.mostPlayed());
+    }
+
+    private static boolean clearlyMore(Map<Integer, Entry> stats, List<Integer> usual, List<Integer> other) {
+        int before = games(stats, usual);
+        int now = games(stats, other);
+        return now - before > SWAP_ERRORS * Math.sqrt(now + before);
+    }
+
+    private static int games(Map<Integer, Entry> stats, List<Integer> runes) {
+        return runes.stream().mapToInt(id -> games(stats.get(id))).sum();
     }
 
     private static Optional<RunePage> page(LolalyticsBuild build, int keystone) {

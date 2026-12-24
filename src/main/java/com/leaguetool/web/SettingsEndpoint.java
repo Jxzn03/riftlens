@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.leaguetool.config.AppSettings;
 import com.leaguetool.data.lcu.LcuLocator;
 import com.leaguetool.data.riot.Platform;
+import com.leaguetool.log.AppLog;
 import com.leaguetool.util.AtomicFiles;
 import com.leaguetool.util.Json;
 
@@ -48,7 +49,8 @@ final class SettingsEndpoint {
                 "fearlessSeriesDefault", AppSettings.FEARLESS_SERIES.fallback(),
                 "updateCheck", s.updateCheckEnabled(), "updatePrerelease", s.updatePrereleaseEnabled(),
                 "lcuDetected", ctx.lcuLocator().detectedInstallFolder().map(Path::toString).orElse(null),
-                "file", s.file().toString());
+                "file", s.file().toString(),
+                "logFolder", AppLog.folder().map(Path::toString).orElse(null));
     }
 
     Object save(byte[] body) throws IOException {

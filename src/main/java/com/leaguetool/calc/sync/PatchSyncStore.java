@@ -18,6 +18,8 @@ import java.util.Optional;
  */
 final class PatchSyncStore {
 
+    private static final System.Logger LOG = System.getLogger(PatchSyncStore.class.getName());
+
     private static final int MAX_HISTORY = 30;
 
     private final FileCache cache;
@@ -36,6 +38,8 @@ final class PatchSyncStore {
         try {
             return cache.readText(FileCache.GLOBAL, stateKey).map(Json::parseOrThrow);
         } catch (IOException | RuntimeException e) {
+            LOG.log(System.Logger.Level.WARNING,
+                    "Gespeicherter Stand des Patch-Abgleichs unlesbar, es gilt der eingebaute", e);
             return Optional.empty();
         }
     }
@@ -74,6 +78,7 @@ final class PatchSyncStore {
             JsonNode node = cache.readText(FileCache.GLOBAL, historyKey).map(Json::parseOrThrow).orElse(null);
             return node instanceof ArrayNode array ? array : Json.MAPPER.createArrayNode();
         } catch (IOException | RuntimeException e) {
+            LOG.log(System.Logger.Level.WARNING, "Verlauf des Patch-Abgleichs unlesbar, er beginnt neu", e);
             return Json.MAPPER.createArrayNode();
         }
     }

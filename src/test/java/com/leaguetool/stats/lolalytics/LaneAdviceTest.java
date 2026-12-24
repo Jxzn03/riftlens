@@ -67,12 +67,40 @@ class LaneAdviceTest {
     }
 
     @Test
-    void theUsualRunePageComesAlongForComparison() {
-        LolalyticsBuild.RunePage usual = new LolalyticsBuild.RunePage(List.of(8112, 8139), List.of(8210), List.of(), 0.5, 900, true);
-        LolalyticsBuild.RunePage here = new LolalyticsBuild.RunePage(List.of(8112, 8143), List.of(8210), List.of(), 0.5, 90, true);
-        LaneAdvice.Advice advice = LaneAdvice.of(withPages(build(1000, 0.5), usual), withPages(build(100, 0.5), here), LaneAdviceTest::rune);
-        assertEquals(here, advice.page().orElseThrow());
-        assertEquals(usual, advice.standardPage().orElseThrow());
+    void runesTakenMoreOftenAgainstThisEnemyAreListedUnlessOnThePage() {
+        LolalyticsBuild.RunePage page = new LolalyticsBuild.RunePage(List.of(8112, 8101), List.of(8401), List.of(), 0.5, 900, true);
+        LolalyticsBuild general = withRunes(build(100_000, 0.5), stats(played(8112, 90_000)), stats(played(8401, 20_000), played(8402, 10_000)), page);
+        LolalyticsBuild matchup = withRunes(build(2000, 0.5), stats(played(8112, 1800)), stats(played(8401, 800), played(8402, 600)), page);
+        assertEquals(List.of(new LaneItems.More(8402, 0.3, 0.1)), LaneAdvice.of(general, matchup, LaneAdviceTest::rune).moreRunes());
+    }
+
+    private static final LolalyticsBuild.RunePage USUAL = new LolalyticsBuild.RunePage(List.of(8112, 8139, 8105), List.of(8210, 8237), List.of(5008), 0.5, 900, true);
+    private static final LolalyticsBuild.RunePage HERE = new LolalyticsBuild.RunePage(List.of(8112, 8143, 8106), List.of(8444, 8451), List.of(5008), 0.5, 90, true);
+
+    private static LaneAdvice.Advice minorRunes(Map<Integer, Entry> primary, Map<Integer, Entry> secondary) {
+        return LaneAdvice.of(withPages(build(1000, 0.5), USUAL), withRunes(build(200, 0.5), primary, secondary, HERE), LaneAdviceTest::rune);
+    }
+
+    @Test
+    void minorRunesAreOnlySwappedWhenClearlyMorePlayedInTheMatchup() {
+        // 8143 liegt klar vor 8139, 8106 nur knapp vor 8105; der Zweitbaum liegt ebenfalls nur knapp vorne.
+        LaneAdvice.Advice advice = minorRunes(stats(played(8112, 200), played(8143, 130), played(8139, 70), played(8106, 105), played(8105, 95)),
+                stats(played(8444, 52), played(8451, 52), played(8210, 48), played(8237, 48)));
+        assertEquals(List.of(8112, 8143, 8105), advice.page().orElseThrow().primary());
+        assertEquals(USUAL.sub(), advice.page().orElseThrow().sub());
+        assertEquals(USUAL, advice.standardPage().orElseThrow());
+    }
+
+    @Test
+    void theSecondaryTreeIsSwappedAsAWhole() {
+        LaneAdvice.Advice advice = minorRunes(stats(played(8112, 200)), stats(played(8444, 90), played(8451, 85), played(8210, 50), played(8237, 45)));
+        assertEquals(USUAL.primary(), advice.page().orElseThrow().primary());
+        assertEquals(HERE.sub(), advice.page().orElseThrow().sub());
+    }
+
+    @Test
+    void withoutAClearLeadTheUsualPageStays() {
+        assertEquals(USUAL, minorRunes(stats(played(8112, 200)), Map.of()).page().orElseThrow());
     }
 
     private static LaneAdvice.Choice<String> skills(LolalyticsBuild matchup) {

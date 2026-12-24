@@ -22,13 +22,13 @@ import java.util.stream.IntStream;
  * <p>Einheit ist die Änderung der Siegchance in Prozentpunkten je Minute gegenüber einem durchschnittlichen Champion
  * derselben Rolle (0 = Durchschnitt). Summen über die Rollen eines Teams sind deshalb erlaubt, der Vergleich zweier
  * Champions auf verschiedenen Rollen nicht. Die Kurven stammen von Machine LoLing (Patch 16.18 bis 16.23);
- * wo es dort keine gibt, nur aus eigenen Ranked-Spielen (das Eichskript mischt nur, wenn es messbar besser ist). Sie liegen fertig in {@code champion-scaling.json}, hier wird nichts abgerufen.
+ * wo es dort keine gibt, aus eigenen Ranked-Spielen mit Vorwissen aus Spielverhalten, anderen Rollen des Champions und Lolalytics-Winraten.
+ * Sie liegen fertig in {@code champion-scaling.json}, hier wird nichts abgerufen.
  */
 public final class ChampionScaling {
 
-    public static final int LEVELS = 18;
     private static final String RESOURCE = "/com/leaguetool/stats/champion-scaling.json";
-    /** Letzte Minute, bis zu der ein Teamvorteil angegeben wird; danach sind alle auf Level 18. */
+    /** Letzte Minute, bis zu der ein Teamvorteil angegeben wird; danach rechnet jede Rolle mit Level 18. */
     private static final int LAST_MINUTE = 40;
     /** So viele Minuten zählt der {@link #outlook Ausblick}. Gemessen: 25 sagte den Sieger am besten voraus (4 bis 40 geprüft). */
     private static final int OUTLOOK_MINUTES = 25;
@@ -43,13 +43,16 @@ public final class ChampionScaling {
     public enum Peak { EARLY, MIDDLE, LATE, EVEN }
 
     /**
-     * @param values Stärke auf Level 1 bis {@link #LEVELS}; Level 1 bis 3 sind in der Quelle großteils hochgerechnet
+     * @param values Stärke auf Level 1 bis {@link #levels}; Level 1 bis 3 sind in der Quelle großteils hochgerechnet
      * @param own    nur aus eigenen Spielen, nicht von Machine LoLing; ab 30 Spielen, deshalb ungenauer
      */
     public record Curve(int champion, Role role, List<Double> values, Peak peak, boolean own) {
     }
 
-    /** @param levels mittleres Level je Spielminute ab Minute 0 */
+    /**
+     * @param levels mittleres Level je Spielminute ab Minute 0, auf jeder Rolle höchstens 18. Auch auf Top: Mit Level 19 und 20 gerechnet
+     *               sagte die Siegchance ab Minute 15 messbar schlechter voraus, deshalb zeigt sie nur die Kurve.
+     */
     private record RoleCurves(List<Double> levels, Map<Integer, Curve> champions, Map<Integer, Integer> games) {
 
         double level(double minute) {
@@ -77,6 +80,11 @@ public final class ChampionScaling {
             });
             roles.put(role, new RoleCurves(numbers(node.path("levels")), champions, games));
         }
+    }
+
+    /** Höchstes Level der Rolle: Toplaner können Level 20 erreichen, alle anderen 18. */
+    public static int levels(Role role) {
+        return role == Role.TOP ? 20 : 18;
     }
 
     public static ChampionScaling instance() {
@@ -134,7 +142,7 @@ public final class ChampionScaling {
         return sum;
     }
 
-    /** Mittel der Level 4–8, 9–13 und 14–18 im Vergleich. */
+    /** Mittel der Level 4–8, 9–13 und 14–18 im Vergleich, auch auf Top (Level 19 und 20 erreicht nur ein Teil der Spiele). */
     private static Peak peak(List<Double> values) {
         double early = mean(values, 4, 8);
         double middle = mean(values, 9, 13);

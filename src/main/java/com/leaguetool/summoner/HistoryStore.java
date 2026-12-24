@@ -5,6 +5,7 @@ import com.leaguetool.cache.FileCache;
 import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -85,6 +86,7 @@ public final class HistoryStore {
             return history;
         } catch (IOException e) {
             // Beschädigte Datei: neu aufbauen, die Matches werden erneut geladen.
+            logUnreadable(e);
             READ_CACHE.remove(key);
             return new SummonerHistory(puuid);
         }
@@ -98,9 +100,17 @@ public final class HistoryStore {
                 return SummonerHistory.read(puuid, Files.readAllBytes(file.get()));
             } catch (IOException e) {
                 // Beschädigte Datei: neu aufbauen, die Matches werden erneut geladen.
+                logUnreadable(e);
             }
         }
         return new SummonerHistory(puuid);
+    }
+
+    /** Gerade aufgeräumt ist kein Fehler. */
+    private static void logUnreadable(IOException e) {
+        if (!(e instanceof NoSuchFileException)) {
+            LOG.log(System.Logger.Level.WARNING, "Gespeicherte Match-Historie unlesbar, sie wird neu aufgebaut", e);
+        }
     }
 
     /** Speichert, ohne bei einem Fehler abzubrechen (Zwischenstand und Abschluss); der Fehler wird protokolliert. */
@@ -108,7 +118,7 @@ public final class HistoryStore {
         try {
             save(cache, history);
         } catch (IOException e) {
-            LOG.log(System.Logger.Level.WARNING, "Match-Historie konnte nicht gespeichert werden: " + e.getMessage(), e);
+            LOG.log(System.Logger.Level.WARNING, "Match-Historie konnte nicht gespeichert werden", e);
         }
     }
 

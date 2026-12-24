@@ -6,7 +6,7 @@ import { Button, Card, Empty, Icon, Img, Segmented, SortColumnTh, Tag } from './
 import { LaneView } from './draft-lanes.js';
 import { laneExtremes } from './lane-math.js';
 import { guideUrl, opggConflict } from './lane-sources.js';
-import { TeamScaling } from './scaling.js';
+import { TeamScaling, scalingSummary } from './scaling.js';
 
 function verdict(winRate) {
   if (winRate >= 0.58) {
@@ -64,6 +64,15 @@ const LANE_TIP = 'Wer bis Minute 14 mit Gold und XP vorne liegt. Das sagt noch n
 const MATCHUP_TIP = 'Einfluss dieser Paarung auf den Sieg im ganzen Spiel, über die übliche Stärke beider Champions hinaus. Verglichen werden alle Paarungen, nicht nur die Lanes.';
 const SYNERGY_TIP = 'Wie viel besser oder schlechter die beiden zusammen gewinnen, als ihre Einzelstärke erwarten lässt. Grün hilft deinem Team, Rot schadet ihm.';
 
+const SCALING_TIP = 'Wessen Picks bei ausgeglichenem Spielstand wann stärker sind, nur nach der Stärke der Champions je Level. „Skaliert besser“: wessen Vorteil zum späten Spiel hin wächst. Die Spieldauer darüber zählt dagegen, wie oft die Champions Spiele dieser Länge gewinnen.';
+const SIDES = { ally: 'Dein Team', enemy: 'Gegner', even: 'Ausgeglichen' };
+
+/** Zeile mit Zeitabschnitten: wer wann vorne liegt. `children` steht davor. */
+function PhaseFact({ label, phases, tip, children }) {
+  return html`<div class="draft-key-fact" data-tip=${tip}><span class="muted small">${label}</span><span class="draft-key-line phases">
+    ${children}${phases.map((phase, i) => html`<span key=${i} class=${`draft-key-phase ${phase.side}`}>${minuteRange(phase).replace(/^./, (c) => c.toUpperCase())}: <strong>${SIDES[phase.side]}</strong></span>`)}</span></div>`;
+}
+
 /** Eine Zeile der Gesamteinschätzung. */
 function KeyFact({ fact, tip }) {
   return html`<div class="draft-key-fact" data-tip=${tip}><span class="muted small">${fact.label}</span>
@@ -82,7 +91,7 @@ function LaneFact({ fact, scale, data, advancedTips }) {
 
 /**
  * Was den Draft entscheidet: stärkste und schwächste Lane, hilfreichstes und schädlichstes Matchup, auffälligste Synergie und
- * wer wann vorne liegt. Urteil, Winrate und Bausteine stehen immer oben zwischen den Teams und hier nicht noch einmal.
+ * wer wann vorne liegt (nach Spieldauer und nach Scaling). Urteil, Winrate und Bausteine stehen immer oben zwischen den Teams und hier nicht noch einmal.
  */
 function Assessment({ result, data }) {
   const advancedTips = useAdvancedTips();
@@ -93,7 +102,9 @@ function Assessment({ result, data }) {
   const poor = matchups[matchups.length - 1];
   const duo = [...analysis.allyDuos.map((d) => ({ ...d, sign: 1 })), ...analysis.enemyDuos.map((d) => ({ ...d, sign: -1 }))]
     .sort((a, b) => Math.abs(b.rating) - Math.abs(a.rating))[0];
-  const trend = Math.min(profiles.ally.champions, profiles.enemy.champions) >= MIN_PICKS_FOR_PROFILE ? lengthTrend(profiles) : null;
+  const enough = Math.min(profiles.ally.champions, profiles.enemy.champions) >= MIN_PICKS_FOR_PROFILE;
+  const trend = enough ? lengthTrend(profiles) : null;
+  const scaling = enough ? scalingSummary(result.scaling) : null;
   const leads = trend ? lengthPhases(trend, lengthStarts(profiles, trend.length)).filter((phase) => phase.side !== 'even') : [];
 
   const champions = (list) => list.map((c, i) => html`${i ? html`<span class="muted">+</span>` : null}<${ChampionCell} key=${c} data=${data} champion=${c} size=${20} />`);
@@ -112,12 +123,13 @@ function Assessment({ result, data }) {
     synergy(duo && Math.abs(impact(duo.rating)) >= KEY_IMPACT ? duo : null),
   ].filter(Boolean);
   return html`<${Card} cls="draft-assessment">
-    ${facts.length || leads.length ? html`<div class="draft-key-facts">
+    ${facts.length || leads.length || scaling ? html`<div class="draft-key-facts">
       ${facts.map((f) => (f.entry
         ? html`<${LaneFact} key=${f.label} fact=${f} scale=${result.lanes.scale} data=${data} advancedTips=${advancedTips} />`
         : html`<${KeyFact} key=${f.label} fact=${f} tip=${advancedTips ? f.tip : undefined} />`))}
-      ${leads.length ? html`<div class="draft-key-fact"><span class="muted small">Spieldauer</span><span class="draft-key-line">
-        ${leads.map((phase, i) => html`<span key=${i} class=${`draft-key-phase ${phase.side}`}>${minuteRange(phase).replace(/^./, (c) => c.toUpperCase())}: <strong>${phase.side === 'ally' ? 'Dein Team' : 'Gegner'}</strong></span>`)}</span></div>` : null}
+      ${leads.length ? html`<${PhaseFact} label="Spieldauer" phases=${leads} />` : null}
+      ${scaling ? html`<${PhaseFact} label="Scaling" phases=${scaling.phases} tip=${advancedTips ? SCALING_TIP : undefined}>
+        <span class=${`draft-key-phase ${scaling.better}`}>Skaliert besser: <strong>${scaling.better === 'even' ? 'Beide ähnlich' : SIDES[scaling.better]}</strong></span><//>` : null}
     </div>` : html`<p class="muted small">Bisher sticht nichts heraus.</p>`}
   <//>`;
 }

@@ -7,6 +7,7 @@ import { api, percent, useAdvancedTips, useFetch, useStore } from './core.js';
 import { Card, Img, Segmented } from './ui.js';
 import { MatchDetail } from './summoner-match.js';
 import { championName, duration } from './summoner-match-base.js';
+import { reportUnexpected } from './errors.js';
 
 const TOP = 5;
 export const RIFT_QUEUES = new Set([400, 420, 430, 440, 480, 490, 700, 710]);
@@ -183,7 +184,7 @@ export function useMoments(matches, result) {
         }
       }
     };
-    load().catch(() => {}); // ohne Antwort bleiben diese Listen leer
+    load().catch(reportUnexpected); // ohne Antwort bleiben diese Listen leer
     return () => { current = false; };
   }, [matches, result, version]);
   return useMemo(() => matches.map((m) => (moments[momentKey(m)] ? { ...m, moments: moments[momentKey(m)] } : m)), [matches, moments]);

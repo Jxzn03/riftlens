@@ -21,6 +21,8 @@ import java.util.Properties;
  */
 public final class AppSettings {
 
+    private static final System.Logger LOG = System.getLogger(AppSettings.class.getName());
+
     public static final String ENV_RIOT_KEY = "RIOT_API_KEY";
     public static final String FILE_NAME = "settings.properties";
     /** Zahl aus fester Auswahl; fehlende und unbekannte Werte ergeben {@code fallback}. */
@@ -116,10 +118,10 @@ public final class AppSettings {
     private void setAsideBroken(Path file) {
         try {
             AtomicFiles.setAside(file);
-            System.err.println("RiftLens: " + file + " war nicht lesbar und liegt jetzt als " + file.getFileName()
-                    + ".bad daneben; es gelten die Standardwerte.");
+            LOG.log(System.Logger.Level.WARNING, "settings.properties war nicht lesbar und liegt jetzt als "
+                    + "settings.properties.bad daneben; es gelten die Standardwerte.");
         } catch (IOException e) {
-            System.err.println("RiftLens: " + file + " ist nicht lesbar und konnte nicht gesichert werden: " + e.getMessage());
+            LOG.log(System.Logger.Level.WARNING, "settings.properties ist nicht lesbar und konnte nicht gesichert werden", e);
         }
     }
 

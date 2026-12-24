@@ -14,6 +14,8 @@ import java.util.Optional;
  */
 public final class JsonFile {
 
+    private static final System.Logger LOG = System.getLogger(JsonFile.class.getName());
+
     private final Path path;
     private boolean unreadable;
 
@@ -35,8 +37,10 @@ public final class JsonFile {
             if (root != null && root.isObject()) {
                 return Optional.of(root);
             }
+            LOG.log(System.Logger.Level.WARNING,
+                    path.getFileName() + " enthält kein JSON-Objekt und gilt als leer");
         } catch (IOException e) {
-            // unten: wie ein falsches Format behandeln
+            LOG.log(System.Logger.Level.WARNING, path.getFileName() + " ist unlesbar und gilt als leer", e);
         }
         unreadable = true;
         return Optional.empty();

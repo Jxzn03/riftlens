@@ -1,7 +1,8 @@
 // Wiederverwendbare Bausteine: Icons, Bilder, Karten, Regler, virtualisierte Tabelle, Geteilte Ansicht.
-import { html, useState, useEffect, useLayoutEffect, useRef } from '/vendor/htm-preact.js';
-import { store, useStore, useWinRateClass, go, nextSort, sortRows } from './core.js';
+import { html, useState, useEffect, useLayoutEffect, useRef, Component } from '/vendor/htm-preact.js';
+import { api, store, useStore, useWinRateClass, go, nextSort, sortRows } from './core.js';
 import { toggleFavorite, shownRole } from './favorites.js';
+import { reportError } from './errors.js';
 
 // ------------------------------------------------------------------ Icons
 
@@ -32,6 +33,7 @@ const ICONS = {
   undo: 'M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3',
   alert: 'M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
   ok: 'M20 6 9 17l-5-5',
+  folder: 'M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
   list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
   user: 'M20 21a8 8 0 0 0-16 0M12 13a5 5 0 1 0 0-10 5 5 0 0 0 0 10z',
   target: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
@@ -86,6 +88,43 @@ export function Empty({ title, children }) {
 
 export function ErrorNote({ prefix, error }) {
   return html`<p class="note bad"><${Icon} name="alert" size=${15} /> ${prefix}: ${error.message || String(error)}</p>`;
+}
+
+/**
+ * Fehlergrenze: Scheitert das Rendern darunter, bleibt der Rest der App benutzbar. Ein neuer `resetKey` oder „Erneut
+ * versuchen“ rendert neu. `fallback(retry)` ersetzt den Standardhinweis, `title` und `text` nur seine Texte.
+ */
+export class ErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { failed: false, resetKey: props.resetKey };
+    this.retry = () => this.setState({ failed: false });
+  }
+
+  static getDerivedStateFromProps({ resetKey }, state) {
+    return resetKey === state.resetKey ? null : { resetKey, failed: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch(error) {
+    reportError('render', error);
+  }
+
+  render({ children, fallback, title = 'Diese Ansicht konnte nicht angezeigt werden',
+    text = 'Die übrigen Bereiche funktionieren weiter. Der Fehler steht im Protokoll (Optionen → Protokollordner öffnen).' }, { failed }) {
+    // Die eigene Hülle (`display: contents`) ist nötig: Preact lässt beim Fehler sonst alte Elemente stehen.
+    if (!failed) {
+      return html`<div key="ok" class="boundary">${children}</div>`;
+    }
+    if (fallback) {
+      return fallback(this.retry);
+    }
+    return html`<div key="failed" class="failed" role="alert"><${Empty} title=${title}>${text}<br /><br />
+      <${Button} icon="refresh" onClick=${this.retry}>Erneut versuchen<//><//></div>`;
+  }
 }
 
 /** Breiter Schalter unter einer gekürzten Tabelle; der Pfeil zeigt, dass es mehr Einträge gibt. */
@@ -291,6 +330,23 @@ export function RateCell({ value, neutral = false, decimals = 1 }) {
     return html`<span class="muted">–</span>`;
   }
   return html`<span class=${neutral ? '' : winRateClass(value)}>${(value * 100).toFixed(decimals)}</span>`;
+}
+
+// ------------------------------------------------------------------ Links
+
+// Fremde Seiten im Standard-Browser öffnen: Im App-Fenster füllten sie dessen Profil. Klappt das nicht, öffnet das Fenster selbst.
+export function installExternalLinks() {
+  const open = (e) => {
+    const link = e.target.closest?.('a[href]');
+    if (!link || e.defaultPrevented || e.button > 1 || !/^https?:$/.test(link.protocol) || link.origin === location.origin) {
+      return;
+    }
+    e.preventDefault();
+    const url = link.href;
+    api.post('/api/open-link', { url }).catch(() => window.open(url, '_blank', 'noopener,noreferrer'));
+  };
+  window.addEventListener('click', open);
+  window.addEventListener('auxclick', open); // Mittelklick
 }
 
 // ------------------------------------------------------------------ Tooltips
@@ -517,13 +573,14 @@ export function ChampionLink({ data, championKey, name, size = 28 }) {
 }
 
 /** Ein mehrfach vorhandenes Item (z. B. zwei Control Wards) erscheint nur einmal, die Anzahl steht klein rechts unten. {@code marked}: hervorgehobene IDs. */
-export function ItemIcons({ data, ids, size = 30, marked = null }) {
+/** {@code details}: Zusatz je Item-ID für den Tooltip; {@code marked}: IDs, die hervorgehoben werden. */
+export function ItemIcons({ data, ids, size = 30, marked = null, details = null }) {
   const shown = [...new Set(ids)];
   return html`<span class="icon-row">${shown.map((id, i) => {
     const item = data.itemById.get(id);
     const count = ids.filter((other) => other === id).length;
     return item
-      ? html`<button key=${i} type="button" class=${`icon-link ${marked && marked.has(id) ? 'marked' : ''}`} onClick=${() => go('items', id)}><${Img} src=${item.icon} size=${size} tip=${`${count > 1 ? `${count}× ` : ''}${item.name} · ${item.gold.total} Gold`} />${count > 1 ? html`<span class="icon-count">${count}</span>` : null}</button>`
+      ? html`<button key=${i} type="button" class=${`icon-link ${marked && marked.has(id) ? 'marked' : ''}`} onClick=${() => go('items', id)}><${Img} src=${item.icon} size=${size} tip=${`${count > 1 ? `${count}× ` : ''}${item.name} · ${item.gold.total} Gold${details?.[id] ? ` · ${details[id]}` : ''}`} />${count > 1 ? html`<span class="icon-count">${count}</span>` : null}</button>`
       : html`<span key=${i} class="muted">${count > 1 ? `${count}× ` : ''}Item ${id}</span>`;
   })}</span>`;
 }

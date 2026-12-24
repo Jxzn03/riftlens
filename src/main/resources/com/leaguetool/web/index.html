@@ -11,6 +11,7 @@
   <!-- Alle Module vorab ankündigen: Der Browser lädt sie parallel statt Importebene für Importebene. Neue Dateien in js/
        hier ergänzen (geprüft von IndexModulePreloadTest). -->
   <link rel="modulepreload" href="/vendor/htm-preact.js">
+  <link rel="modulepreload" href="/js/errors.js">
   <link rel="modulepreload" href="/js/core.js">
   <link rel="modulepreload" href="/js/build.js">
   <link rel="modulepreload" href="/js/favorites.js">
@@ -58,6 +59,8 @@
     <div class="boot"><div class="boot-mark"></div><p>Lade Spieldaten …</p></div>
   </div>
   <div id="tip" class="tip" role="tooltip" hidden></div>
+  <!-- Zuerst: fängt auch Fehler beim Laden der übrigen Module. -->
+  <script type="module" src="/js/errors.js"></script>
   <script type="module" src="/js/main.js"></script>
 </body>
 </html>

@@ -43,6 +43,7 @@
 .lane-advice .icon-row { gap: 6px; }
 .lane-instead .icon-row { opacity: .6; }
 .lane-advice-choice { display: inline-flex; align-items: center; gap: 8px; min-height: 26px; }
+.lane-alternatives { flex-wrap: wrap; gap: 6px 16px; }
 .lane-instead, .lane-more { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .lane-changed { color: var(--accent); }
 .lane-clear { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }

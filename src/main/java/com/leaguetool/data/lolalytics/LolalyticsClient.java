@@ -1,5 +1,6 @@
 package com.leaguetool.data.lolalytics;
 
+import com.leaguetool.data.http.Failures;
 import com.leaguetool.data.http.SingleFlight;
 import com.leaguetool.util.IoFunction;
 import com.leaguetool.data.http.Interrupts;
@@ -32,6 +33,8 @@ import java.util.function.Supplier;
  * der Fehler gemeldet.
  */
 public final class LolalyticsClient {
+
+    private static final System.Logger LOG = System.getLogger(LolalyticsClient.class.getName());
 
     public static final String DEFAULT_TIER = "emerald_plus";
     public static final String BASE_URL = "https://lolalytics.com/lol/tierlist/";
@@ -390,6 +393,9 @@ public final class LolalyticsClient {
                 refreshPausedUntil.remove(key);
             } catch (IOException | RuntimeException e) {
                 refreshPausedUntil.put(key, System.nanoTime() + REFRESH_PAUSE.toNanos());
+                if (!Failures.isExpected(e)) {
+                    LOG.log(System.Logger.Level.WARNING, "Lolalytics: Erneuerung im Hintergrund gescheitert", e);
+                }
             }
         });
     }

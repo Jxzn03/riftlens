@@ -3,6 +3,7 @@ package com.leaguetool.data.opgg;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.leaguetool.data.http.Failures;
 import com.leaguetool.data.http.SingleFlight;
 import com.leaguetool.cache.FileCache;
 import com.leaguetool.data.http.FailurePause;
@@ -112,7 +113,7 @@ public final class OpggLaneClient {
             try {
                 cache.writeText(FileCache.GLOBAL, key, fetch.get());
             } catch (IOException | RuntimeException e) {
-                LOG.log(System.Logger.Level.DEBUG, "OP.GG-Eintrag nicht erneuert: " + key + " (" + e + ")");
+                LOG.log(System.Logger.Level.DEBUG, "OP.GG-Eintrag nicht erneuert", e);
             }
         });
     }
@@ -135,6 +136,12 @@ public final class OpggLaneClient {
         } catch (IOException | RuntimeException e) {
             if (!(e instanceof MatchupMissing)) {
                 pause.start(e);
+                if (e instanceof IOException && !Failures.isExpected(e)) {
+                    LOG.log(System.Logger.Level.INFO, "OP.GG: Lane-Einschätzung nicht geladen", e);
+                }
+            }
+            if (e instanceof RuntimeException) {
+                LOG.log(System.Logger.Level.WARNING, "OP.GG: unerwarteter Fehler bei der Lane-Einschätzung", e);
             }
             throw e;
         }

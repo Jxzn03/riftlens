@@ -151,6 +151,14 @@ class WebServerTest extends WebServerTestBase {
         assertEquals("[1]", new String(WebServer.responseBytes(List.of(1), "GET test"), StandardCharsets.UTF_8));
     }
 
+    /** Nur abgelehnte Links: Ein gültiger würde beim Test wirklich den Browser öffnen. */
+    @Test
+    void openLinkRejectsEverythingButWebAddresses() throws Exception {
+        assertEquals(400, send("POST", "/api/open-link", "{\"url\":\"file:///C:/Windows/System32/calc.exe\"}").statusCode());
+        assertEquals(400, send("POST", "/api/open-link", "{}").statusCode());
+        assertEquals(404, get("/api/open-link").statusCode());
+    }
+
     /** Rückbau-Regression: keine Riot-Statistik, kein Sammler, keine globalen Gegenstandsstatistiken von Lolalytics. */
     @Test
     void removedEndpointsStayGone() throws Exception {

@@ -1,5 +1,32 @@
 [
   {
+    "version": "3.2.2",
+    "date": "2026-12-24",
+    "title": "Draft und Summoner: Items nach Teams, neue Wertung",
+    "sections": [
+      {
+        "kind": "new",
+        "items": [
+          "Draft: Der Lane-Verlauf schlägt Items passend zu beiden Teams vor und zeigt situative Items samt den Gegnern, gegen die sie öfter gekauft werden",
+          "Draft: Die Gesamteinschätzung zeigt, welches Team besser skaliert und wer wann stärker ist",
+          "Web: Stürzt eine Ansicht ab, erscheint ein Hinweis mit „Erneut versuchen“, der Rest läuft weiter",
+          "Web: Fehler stehen in einer lokalen Protokolldatei ohne Riot-Key und Spielernamen (Optionen: „Protokollordner öffnen“), verschickt wird nichts"
+        ]
+      },
+      {
+        "kind": "improved",
+        "items": [
+          "Summoner: Die Wertung rechnet mit einer Kill-Bilanz, sehr gute Spiele bekommen höhere Noten, Jungler werden nicht mehr zu tief bewertet",
+          "Summoner: Vision zählt nur noch beim Support, statt des Objective-Bonus aus 3.2.1 zählt beim Jungler der Anteil seines Teams an Drachen, Grubs und Herolden",
+          "Summoner: Die Ø Wertung ist über alle Rollen vergleichbar",
+          "Scaling: Bessere Kurven für seltene Picks, Top geht bis Level 20",
+          "Draft: Nebenrunen weichen nur noch bei klarem Vorsprung vom Standard ab",
+          "Web: Links öffnen im Standard-Browser, Browser-Erweiterungen sind im App-Fenster aus"
+        ]
+      }
+    ]
+  },
+  {
     "version": "3.2.1",
     "date": "2026-12-22",
     "title": "Summoner: Objectives in der Wertung",

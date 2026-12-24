@@ -1,6 +1,7 @@
 package com.leaguetool.update;
 
 import com.leaguetool.config.AppSettings;
+import com.leaguetool.data.http.Failures;
 import com.leaguetool.data.http.HttpFetcher;
 import com.leaguetool.util.AppVersion;
 import com.leaguetool.util.Errors;
@@ -29,6 +30,8 @@ import java.util.function.Predicate;
  * (Log {@code update.log}).
  */
 public final class UpdateService implements AutoCloseable {
+
+    private static final System.Logger LOG = System.getLogger(UpdateService.class.getName());
 
     /** Laufende Tätigkeit; ohne Tätigkeit {@code IDLE}. */
     public enum Phase { IDLE, CHECKING, DOWNLOADING, EXTRACTING, RESTARTING }
@@ -187,6 +190,9 @@ public final class UpdateService implements AutoCloseable {
                 publishLocked();
             }
         } catch (IOException | RuntimeException e) {
+            if (!Failures.isExpected(e)) {
+                LOG.log(System.Logger.Level.INFO, "Update-Prüfung fehlgeschlagen", e);
+            }
             fail(Action.CHECK, "Update-Prüfung fehlgeschlagen: " + Errors.message(e));
         }
     }
@@ -262,6 +268,7 @@ public final class UpdateService implements AutoCloseable {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (IOException | RuntimeException e) {
+            LOG.log(System.Logger.Level.WARNING, "Update-Installation fehlgeschlagen", e);
             try {
                 workspace.log("FEHLER: " + Errors.message(e));
             } catch (IOException ignored) {

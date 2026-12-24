@@ -37,6 +37,7 @@ für die Draft-Synergien behalten ihre 12 Stunden Cache.
 | `cache/_global/riot/match/…` | Früherer Match-Cache; wird nur noch gelesen und in die Historie übernommen |
 | `cache/_global/item-passives/` | Stand und Verlauf der automatischen Item-Passiv-Updates |
 | `modern-ui/` | UI-Zustand (`ui-state.json`, u. a. Favoriten und Marvins-Liste des Draft-Tabs) und Browserprofil |
+| `logs/riftlens.log`, `logs/riftlens.1.log` | Protokoll für die Fehlersuche: Fehler von Programm und Oberfläche, zu öffnen über Optionen → „Protokollordner öffnen“ (zwei Dateien je höchstens 1 MB, ohne Riot-Key, Namen, Kennungen und Champion-Auswahl) |
 | `draft-archive.json` | Draft-Archiv (nur Champions, Rollen, Bans; Anzahl in den Einstellungen) |
 | `update/` | Automatisches Update: `update.log`, Updater-Skript mit Auftrag (`update-params.json`), Sperrdatei; Download und entpackte Version nur während eines Updates |
 

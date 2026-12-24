@@ -7,12 +7,13 @@ Tab sind die Matches samt Reiter noch offen, und die Seite steht an derselben St
 - **Übersicht:** dazu die eigene **Wertung** von 0 bis 10 mit Platz bzw. MVP/ACE; der Tooltip an der Überschrift
   „Wertung“ zeigt, was je Rolle wie viel zählt, der Tooltip an jeder Wertung der Teilnehmer den Rechenweg mit den Zahlen
   des Spiels (in der Match-Zeile nur mit „Show Advanced Tooltips“). Wer laut Riot AFK war, bekommt „AFK“ statt einer
-  Wertung (nur bei neu geladenen Spielen). Üblich sind 5 bei Mid und ADC, 5,2 im Jungle, 4,5 bei Top und 4,8 beim Support (nach
+  Wertung (nur bei neu geladenen Spielen). Üblich sind 5 bei Mid und ADC, 5,4 im Jungle, 4,6 bei Top und 4,8 beim Support (nach
   dem Rollenausgleich); die Spieldauer ist eingerechnet, jede Rolle streut gleich stark. KDA und Tode zählen am meisten; beim
-  Support wiegen Tode weniger, und wenig Schaden ist dort kein Nachteil. Bei Mid und ADC bringen CC, Heilung und Tanken
-  einen kleinen Bonus, fehlen sie, kostet das nichts. Der Jungler bekommt einen Bonus, wenn sein Team mehr Drachen,
-  Grubs und Herolde geholt hat, als beim Gold der Lanes zu erwarten war: Mit schwachen Lanes zählen sie mehr (Baron nicht).
-  Ohne Timeline und in Swiftplay (dort immer) gilt die Hälfte als erwartet. Im Rechenweg ist Plus grün und Minus rot.
+  Support wiegen Tode weniger, und wenig Schaden ist dort kein Nachteil. Die Hälfte der KDA-Note ist die Kill-Bilanz
+  (Kills und Assists gegen Tode, jeder Tod kostet gleich viel; nicht in Swiftplay, ARAM und URF). Vision zählt nur beim Support. Beim Jungler zählt zur Hälfte
+  der Objectives der Anteil des Teams an Drachen, Grubs und Herolden, Schaden dafür wenig. Bei Mid, ADC und Support bringen CC, Heilung und Tanken
+  einen kleinen Bonus, fehlen sie, kostet das nichts. Im Rechenweg ist Plus grün und Minus rot.
+  Sehr gute Wertungen werden gespreizt: Über 7 zählt jeder Punkt 1,3-fach, über 9,5 nur 0,44-fach (nicht im ARAM und in URF).
   Die Beteiligung zählt weniger, wenn das Team kaum Kills hatte. Die Wertung gilt für dieses Spiel (keine in Arena,
   Remakes und abgebrochenen Spielen unter 10 Minuten, im ARAM und in URF unter 5) und steht auch in der Match-Zeile.
 - **Build:** Items nach Kaufzeit (Verkäufe mit ✕), Skill-Reihenfolge und volle Runenseite je Champion.

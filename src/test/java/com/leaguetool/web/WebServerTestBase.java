@@ -50,6 +50,10 @@ abstract class WebServerTestBase {
                 .respond(BASE + "/api/versions.json", Fixtures.read("ddragon/versions.json"))
                 .respondDataDragon(BASE, PATCH);
         ctx = new WebContext(settings, fake, BASE);
+        // Kein Test darf wirklich ein Fenster des Dateimanagers öffnen.
+        ctx.setFolderOpener(folder -> {
+            throw new IOException("im Test gesperrt");
+        });
         server = WebServer.start(ctx, 0);
         settings.save();
         ctx.reload().join();

@@ -256,7 +256,7 @@ public final class FileCache {
         try {
             writeText(scope, key, fresh);
         } catch (IOException e) {
-            LOG.log(System.Logger.Level.WARNING, "Cache-Eintrag konnte nicht gespeichert werden: " + key + " (" + e + ")");
+            LOG.log(System.Logger.Level.WARNING, "Cache-Eintrag konnte nicht gespeichert werden", e);
         }
         return new CacheResult(fresh, false, false);
     }

@@ -4,7 +4,7 @@ import { store, useStore, useFetch, useStatsUrl, api, go, normalize, percent, to
   clearResponseCache, cancelSummonerLoad, flashStatus, useRiotWait, waitText,
   useAdvancedTips,
 } from './core.js';
-import { Icon, Img, Button, Select, Segmented, Switch, Spinner, Loading, ErrorNote, ConfirmHost, confirmDialog, Dialog } from './ui.js';
+import { Icon, Img, Button, Select, Segmented, Switch, Spinner, Loading, ErrorNote, ConfirmHost, confirmDialog, Dialog, ErrorBoundary } from './ui.js';
 import { ChampionsView } from './champions.js';
 import { ItemsView } from './items.js';
 import { RunesView } from './runes.js';
@@ -43,6 +43,9 @@ export function App() {
   const theme = useStore((s) => s.theme);
   const dialog = useStore((s) => s.dialog);
   const palette = useStore((s) => s.palette);
+  // Nur für die Fehlergrenzen: Mit dem Schließen verschwindet auch ein gemerkter Fehler.
+  const notes = useStore((s) => Boolean(s.releaseNotes));
+  const confirm = useStore((s) => Boolean(s.confirm));
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -66,17 +69,47 @@ export function App() {
   return html`<div class="app">
     <${Rail} active=${route.view} />
     <div class="main">
-      <${TopBar} data=${data} view=${route.view} />
-      <main class="content">${view}</main>
-      <${StatusBar} />
+      <${ErrorBoundary} fallback=${topBarFailed}><${TopBar} data=${data} view=${route.view} /><//>
+      <main class="content"><${ErrorBoundary} resetKey=${`${route.view}/${route.id}`}>${view}<//></main>
+      <${ErrorBoundary} fallback=${statusBarFailed}><${StatusBar} /><//>
     </div>
-    ${palette ? html`<${Palette} data=${data} />` : null}
-    ${dialog === 'settings' ? html`<${SettingsDialog} />` : null}
-    <${ReleaseNotesDialog} />
-    <${Toast} />
-    <${ConfirmHost} />
-    <${BuildRoleSync} />
+    ${palette ? html`<${ErrorBoundary} key="palette" fallback=${dialogFailed('Schnellsuche', () => store.set({ palette: false }))}><${Palette} data=${data} /><//>` : null}
+    ${dialog === 'settings' ? html`<${ErrorBoundary} key="settings" fallback=${dialogFailed('Optionen', closeDialog)}><${SettingsDialog} /><//>` : null}
+    ${notes ? html`<${ErrorBoundary} key="notes" fallback=${dialogFailed('Versionshinweise', closeReleaseNotes)}><${ReleaseNotesDialog} /><//>` : null}
+    <${ErrorBoundary} key="toast" fallback=${nothing}><${Toast} /><//>
+    ${confirm ? html`<${ErrorBoundary} key="confirm" fallback=${dialogFailed('Rückfrage', cancelConfirm)}><${ConfirmHost} /><//>` : null}
+    <${ErrorBoundary} key="build-role" fallback=${nothing}><${BuildRoleSync} /><//>
   </div>`;
+}
+
+/** Die App in der letzten Fehlergrenze: fängt, was der Rahmen selbst oder die Navigation wirft. */
+export function Root() {
+  return html`<${ErrorBoundary} title="RiftLens konnte nicht angezeigt werden" text="Der Fehler steht im Protokoll."><${App} /><//>`;
+}
+
+// ------------------------------------------------------------------ Ersatz für ausgefallene Nebenbereiche
+
+const nothing = () => null;
+
+const areaNote = (text, retry) => html`<span class="note bad" role="alert"><${Icon} name="alert" size=${15} />${text}
+  <${Button} kind="ghost" icon="refresh" onClick=${retry}>Erneut versuchen<//></span>`;
+
+const topBarFailed = (retry) => html`<header class="topbar">${areaNote('Die Kopfleiste konnte nicht angezeigt werden.', retry)}</header>`;
+
+const statusBarFailed = (retry) => html`<footer class="statusbar" role="alert">
+  <span class="bad">Die Statusleiste konnte nicht angezeigt werden.</span>
+  <button type="button" class="status-cancel" onClick=${retry}>Erneut versuchen</button>
+</footer>`;
+
+// Mit `Modal`, damit er sich wie jeder Dialog schließen lässt (Kreuz, Escape, Klick daneben).
+const dialogFailed = (title, close) => (retry) => html`<${Modal} title=${title} onClose=${close}>
+  ${areaNote('Dieser Dialog konnte nicht angezeigt werden.', retry)}
+<//>`;
+
+function cancelConfirm() {
+  const request = store.get().confirm;
+  store.set({ confirm: null });
+  request?.resolve(false);
 }
 
 function retryBoot() {
@@ -231,6 +264,15 @@ function UpdateStatus({ version }) {
       data-tip=${update?.errorKind === 'check' ? `${update.error}. Klick sucht erneut.` : 'Nach Updates suchen'}>RiftLens ${version}</button>
     ${extra}
   </span>`;
+}
+
+/** Protokollordner für die Fehlersuche; das Programm verschickt nichts davon. */
+function LogSetting({ folder }) {
+  const open = () => api.post('/api/logs/open').catch((e) => toast(e.message, 'error'));
+  return html`<div class="setting-row">
+    <span>Protokoll für die Fehlersuche <span class="muted small">· wird nie automatisch verschickt</span></span>
+    <${Button} icon="folder" disabled=${!folder} onClick=${open}>Protokollordner öffnen<//>
+  </div>`;
 }
 
 /** Update-Bereich der Einstellungen: Suche von Hand und Stand; der Schalter für die Suche beim Start liegt im Formular. */
@@ -470,6 +512,7 @@ function SettingsDialog() {
       <${Switch} checked=${form.updatePrerelease} onChange=${(updatePrerelease) => set({ updatePrerelease })}
         tip="Testversionen sind noch nicht für die allgemeine Nutzung gedacht. Ausschalten stuft eine installierte Testversion nicht zurück, das nächste stabile Release wird dann normal angeboten.">Auch Testversionen (Pre-Releases) installieren<//>
       <${UpdateSetting} />
+      <${LogSetting} folder=${form.logFolder} />
       <div class="divider"></div>
       <${Switch} checked=${form.riotEnabled} onChange=${(riotEnabled) => set({ riotEnabled })}>Riot-API verwenden (Summoner-Abfrage, Verifizierung)<//>
       <label class="field"><span>Riot-API-Key</span>

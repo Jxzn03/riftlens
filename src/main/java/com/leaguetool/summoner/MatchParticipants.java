@@ -290,7 +290,7 @@ public final class MatchParticipants {
         try {
             store(cache, matchId, info);
         } catch (IOException e) {
-            LOG.log(System.Logger.Level.WARNING, "Teilnehmer von " + matchId + " nicht gespeichert: " + e.getMessage());
+            LOG.log(System.Logger.Level.WARNING, "Teilnehmer eines Matches nicht gespeichert", e);
         }
     }
 
@@ -312,13 +312,11 @@ public final class MatchParticipants {
                 RiotMatch.copy(before, (ObjectNode) players.get(slot), TIMELINE_FIELDS);
             }
         }
-        RiotMatch.copy(old, fresh, List.of(MonsterChances.FIELD));
     }
 
     /**
-     * Ergänzt die Zeitpunkte für die Rekorde ({@link MatchMoments}) und den Spielstand vor Drachen, Grubs und Herolden
-     * ({@link MonsterChances}, für die Wertung) aus der Timeline und speichert beides bei den Teilnehmern: Die Timeline
-     * selbst fällt früher aus dem Cache. Passt sie nicht, bleibt alles, wie es ist.
+     * Ergänzt die Zeitpunkte für die Rekorde ({@link MatchMoments}) aus der Timeline und speichert sie bei den
+     * Teilnehmern: Die Timeline selbst fällt früher aus dem Cache. Passt sie nicht, bleibt alles, wie es ist.
      */
     static JsonNode withTimeline(FileCache cache, String matchId, JsonNode stored, MatchTimeline.View timeline) {
         Map<Integer, MatchMoments> moments = MatchMoments.of(timeline);
@@ -329,15 +327,10 @@ public final class MatchParticipants {
             }
             ((ObjectNode) copy.path("players").get(slot)).set("moments", Json.MAPPER.valueToTree(moments.get(slot)));
         }
-        MonsterChances.states(view(matchId, stored, Set.of(), Set.of()).teams(), timeline)
-                .ifPresent(states -> ((ObjectNode) copy).set(MonsterChances.FIELD, states));
-        if (copy.equals(stored)) {
-            return stored; // nichts Neues, z. B. ohne eindeutigen Jungler: nicht bei jedem Aufruf neu schreiben und melden
-        }
         try {
             cache.writeBytes(FileCache.GLOBAL, cacheKey(matchId), Json.gzip(copy));
         } catch (IOException e) {
-            LOG.log(System.Logger.Level.WARNING, "Timeline-Werte von " + matchId + " nicht gespeichert: " + e.getMessage());
+            LOG.log(System.Logger.Level.WARNING, "Timeline-Werte eines Matches nicht gespeichert", e);
         }
         return copy;
     }
@@ -433,8 +426,7 @@ public final class MatchParticipants {
         int queue = stored.path("queueId").asInt();
         String gameMode = stored.path("gameMode").asText("");
         return new View(matchId, MatchRow.modeLabel(queue, gameMode), duration, arena, detailed, remake, teams,
-                MatchRating.rate(arena, detailed, remake, gameMode, duration, teams,
-                        MonsterChances.expectedBlueShare(stored)), gameMode);
+                MatchRating.rate(arena, detailed, remake, gameMode, duration, teams), gameMode);
     }
 
     /**

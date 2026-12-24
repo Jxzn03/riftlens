@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.leaguetool.cache.FileCache;
 import com.leaguetool.calc.RuneEffects;
 import com.leaguetool.data.GameData;
+import com.leaguetool.data.http.Failures;
 import com.leaguetool.data.wiki.WikiClient;
 import com.leaguetool.data.wiki.WikiRuneShards;
 import com.leaguetool.model.Rune;
@@ -31,6 +32,8 @@ import java.util.regex.Matcher;
  * Stand bleibt komplett.
  */
 public final class RuneEffectUpdater {
+
+    private static final System.Logger LOG = System.getLogger(RuneEffectUpdater.class.getName());
 
     record Result(Map<Integer, double[]> params, List<List<Integer>> rows, List<String> review, List<String> notes) {
     }
@@ -88,6 +91,8 @@ public final class RuneEffectUpdater {
                     new StoredReport(latest.checkedAt(), changes, latest.review(), notes)));
             store.appendHistory(data.patch(), changes);
         } catch (IOException | RuntimeException e) {
+            // Netzfehler fängt der Wiki-Abruf selbst ab: Hier scheitern das Speichern oder das Programm.
+            LOG.log(System.Logger.Level.WARNING, "Abgleich der Runenwerte fehlgeschlagen, letzter Stand bleibt aktiv", e);
             RuneEffects.install(previous, previousRows);
             latest = UpdateReport.failed(data.patch(), previous.size(),
                     "Abgleich fehlgeschlagen, letzter Stand bleibt aktiv: " + e.getMessage());
@@ -104,6 +109,9 @@ public final class RuneEffectUpdater {
         try {
             return Optional.of(wiki.runeShards());
         } catch (IOException e) {
+            if (!Failures.isExpected(e)) {
+                LOG.log(System.Logger.Level.INFO, "Runen-Shards des Wikis nicht verfügbar", e);
+            }
             notes.add("Wiki nicht verfügbar, Shards behalten ihren letzten Stand (" + e.getMessage() + ")");
             return Optional.empty();
         }

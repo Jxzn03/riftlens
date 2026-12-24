@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.ToDoubleFunction;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -37,6 +38,11 @@ class MatchRatingCacheTest {
     private static final int MIN_GAMES = 20;
 
     private record Row(String player, MatchRating.Rating rating, double sum, boolean win) {
+
+        /** Wertung ohne das Spreizen sehr guter Werte: Nur daran zeigt sich, ob die Normen der Rolle stimmen. */
+        double unspread() {
+            return Math.max(0, Math.min(10, rating.steps().total() - rating.steps().high()));
+        }
     }
 
     @Test
@@ -67,7 +73,7 @@ class MatchRatingCacheTest {
                         continue; // AFK: keine Wertung
                     }
                     boolean win = view.teams().stream().filter(t -> t.players().contains(p)).findFirst().orElseThrow().win();
-                    // Mid und ADC: „frontline“ ist ein Bonus und zählt nur über 5.
+                    // Mid, ADC und Support: „frontline“ ist ein Bonus und zählt nur über 5.
                     boolean bonus = r.weights().values().stream().mapToInt(Integer::intValue).sum() > 100;
                     double sum = r.weights().entrySet().stream().mapToDouble(e -> e.getValue() * (bonus && "frontline".equals(e.getKey())
                             ? Math.max(0, r.parts().get(e.getKey()) - 5) : r.parts().get(e.getKey()))).sum() / 100;
@@ -86,13 +92,15 @@ class MatchRatingCacheTest {
             List<Row> list = rows.get(role);
             double mean = list.stream().mapToDouble(r -> r.rating().score()).average().orElse(0);
             double spread = Math.sqrt(list.stream().mapToDouble(r -> Math.pow(r.rating().score() - mean, 2)).average().orElse(0));
-            double fair = meanPerPlayer(list);
+            double fair = meanPerPlayer(list, r -> r.rating().score());
+            double norm = meanPerPlayer(list, Row::unspread);
             double mvp = best(list, true);
             double ace = best(list, false);
             System.out.printf("%-8s je Spieler %.2f  je Spiel %.2f +- %.2f  Sieg %.2f Niederlage %.2f  MVP %.2f ACE %.2f  Platz 1: %2d  %s%n",
                     ROLES.get(role), fair, mean, spread, mean(list, true), mean(list, false), mvp, ace, first[role], shares(list));
-            double unshifted = fair - list.get(0).rating().shift();
-            assertTrue(unshifted >= 4.7 && unshifted <= 5.3, ROLES.get(role) + " liegt im Schnitt bei " + fair);
+            double unshifted = norm - list.get(0).rating().shift();
+            assertTrue(unshifted >= 4.7 && unshifted <= 5.3, ROLES.get(role) + " liegt im Schnitt bei " + norm);
+            assertTrue(fair - norm <= 0.1, ROLES.get(role) + " steigt durch das Spreizen um " + (fair - norm));
             assertTrue(first[role] <= 0.35 * games, ROLES.get(role) + " ist in " + first[role] + " von " + games + " Spielen Platz 1");
             // Weiter gefasst: Der Rollenausgleich macht den Jungler gewollt öfter, Toplaner und Support seltener zum Besten.
             assertTrue(mvp >= 0.1 && mvp <= 0.35, ROLES.get(role) + " ist in " + mvp + " der Siege MVP");
@@ -100,7 +108,7 @@ class MatchRatingCacheTest {
         }
     }
 
-    /** Modi mit eigenen Erwartungen: ARAM und URF insgesamt, Swiftplay je Rolle. */
+    /** Modi mit eigenen Erwartungen: ARAM und URF insgesamt, Swiftplay je Rolle, ohne den gewollten Rollenausgleich. */
     @Test
     void otherModesAverageAboutFive() throws Exception {
         Path dir = Path.of(System.getProperty("wertung.home"), "cache", "_global", "riot", "participants");
@@ -119,7 +127,7 @@ class MatchRatingCacheTest {
                 }
                 view.teams().stream().flatMap(t -> t.players().stream()).filter(p -> view.ratings().containsKey(p.slot()))
                         .forEach(p -> scores.computeIfAbsent("SWIFTPLAY".equals(mode) ? mode + " " + p.position() : mode,
-                                k -> new ArrayList<>()).add(view.ratings().get(p.slot()).score()));
+                                k -> new ArrayList<>()).add(view.ratings().get(p.slot()).score() - view.ratings().get(p.slot()).shift()));
             }
         }
         scores.forEach((group, list) -> {
@@ -133,8 +141,8 @@ class MatchRatingCacheTest {
     }
 
     /** Schnitt der Spieler-Schnitte. */
-    private static double meanPerPlayer(List<Row> list) {
-        return list.stream().collect(Collectors.groupingBy(Row::player, Collectors.averagingDouble(r -> r.rating().score())))
+    private static double meanPerPlayer(List<Row> list, ToDoubleFunction<Row> value) {
+        return list.stream().collect(Collectors.groupingBy(Row::player, Collectors.averagingDouble(value)))
                 .values().stream().mapToDouble(Double::doubleValue).average().orElse(0);
     }
 

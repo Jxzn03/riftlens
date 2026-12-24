@@ -10,6 +10,7 @@ import { useLaneJump } from './lane-jump.js';
 import { ActiveOptions, AvoidTag, DraftOptions, FavMark, FavTags, QuickFilter, useDraftMarks } from './draft-options.js';
 import { OwnLaneRecord, OwnPickRecord, localChampionOf, ownLaneMatch, ownLaneOf, ownRoleOf, ownSidePatch, masteryRoleOf, masteryTip, useOwnMatchups, withMastery } from './draft-own.js';
 import { useFavorites, useFavoriteInfo, toggleFavorite, useAvoid, toggleAvoid } from './favorites.js';
+import { reportUnexpected } from './errors.js';
 
 // ------------------------------------------------------------------ Archiv: Aufzeichnung
 
@@ -85,7 +86,7 @@ function archiveDraft(key) {
         toast('Draft im Archiv gespeichert');
       }
     })
-    .catch(() => {});
+    .catch(reportUnexpected);
 }
 
 /**
@@ -171,8 +172,12 @@ function useDraftResult(view, dataSource, locked) {
           }
           return post(fullId, false).then((full) => !controller.signal.aborted && show(full, fullId));
         })
-        .catch((error) => !controller.signal.aborted
-          && setState((previous) => ({ ...previous, error, loading: false, completing: false })));
+        .catch((error) => {
+          reportUnexpected(error);
+          if (!controller.signal.aborted) {
+            setState((previous) => ({ ...previous, error, loading: false, completing: false }));
+          }
+        });
     }, delay);
     return () => {
       clearTimeout(timer);
