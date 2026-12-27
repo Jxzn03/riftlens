@@ -1,17 +1,14 @@
-// Ansicht "Items": Liste mit Filtern, Build-Rechner und Detail mit Werten und Baupfad.
-import { html, useMemo, useEffect, useState, useCallback } from '/vendor/htm-preact.js';
+// Ansicht "Items": Liste mit Filtern, Build-Rechner und Detail mit Werten und Baupfad; Item-Auswahl.
+import { html, useMemo, useCallback, useEffect, useRef, useState } from '/vendor/htm-preact.js';
 import {
-  useStore, useViewState, useFetch, select, go, normalize, number, sortRows, store,
-  api, useChampionRole,
-  ROLES, nextSort,
-  useAdvancedTips,
-  roleLabel, 
+  store, useStore, useViewState, useFetch, select, go, normalize, number, sortRows, nextSort, useAdvancedTips, toast,
 } from './core.js';
 import {
-  Img, Card, Button, Select, SearchInput, Switch, Tag, DataGrid, VirtualTable, MasterDetail, Empty, Icon, RuneIcons, ShardIcons,
-  PickerDialog,
+  Img, Card, Button, Select, SearchInput, Switch, Tag, DataGrid, VirtualTable, MasterDetail, Empty, Dialog, Icon,
 } from './ui.js';
-import { addToBuild, removeFromBuild, moveInBuild, MAX_BUILD, runePageRunes, useBuildItems, canAddToBuild, setBuildMode, isBoots, isJunglePet, isSupportItem, supportLocked, upgradedBootsLocked, JACK_RUNE, jackText, modeForRole, roleForMode, useBuildTotals, useBuildChampion } from './build.js';
+import { addProblem, isBoots, isJunglePet, isSupportItem } from './build.js';
+import { BuildPanel } from './build-panel.js';
+import { activeSetup, addItem, moveItem, removeItem, simOf } from './sim-setup.js';
 import { goldValueOf } from './items-gold.js';
 
 const DEFAULTS = { q: '', tag: '', stat: '', completed: false, sort: { key: 'name', dir: 1 } };
@@ -139,16 +136,18 @@ export function ItemsView({ id }) {
 
   const item = itemId !== null ? data.itemById.get(itemId) : null;
 
-  // Ziehen im Build-Rechner: from = Platz des gezogenen Items oder 'list' (aus Liste oder „Baut aus“, dazu id), over = Ziel
+  // Ziehen in den Build: from = Platz des gezogenen Items oder 'list' (aus Liste oder „Baut aus“, dazu id), over = Ziel
   // (Platznummer, 'boots' oder 'table'). Ablegen auf der Liste entfernt nur Items aus dem Build.
   const [drag, setDrag] = useState(null);
+  const [picker, setPicker] = useState(null); // Item-Auswahl über einen leeren Platz
+  const [runesOpen, setRunesOpen] = useState(false);
   const fromBuild = Boolean(drag) && drag.from !== 'list';
-  // Zeilen der Liste und Icons in „Baut aus“ lassen sich in den Build ziehen; passt das Item nicht, startet kein Ziehen.
-  // Kostet kaum etwas: nur die sichtbaren Zeilen sind im DOM, geprüft wird erst beim Start des Ziehens.
+  const ownSetup = () => activeSetup(simOf(store.get()));
+  // Passt das Item nicht, startet kein Ziehen.
   const itemDragProps = useCallback((dragged) => ({
     draggable: 'true',
     onDragStart: (e) => {
-      if (!canAddToBuild(store.get(), dragged)) {
+      if (addProblem(data, ownSetup(), dragged)) {
         e.preventDefault();
         return;
       }
@@ -157,8 +156,17 @@ export function ItemsView({ id }) {
       setDrag({ from: 'list', id: dragged.id, over: null });
     },
     onDragEnd: () => setDrag(null),
-  }), []); // hängt nur an setDrag (stabil): bleibt gleich, damit das Detail nicht neu rendert
+  }), [data]);
   const listDragProps = (r) => itemDragProps(r.item);
+  const dropItem = (id, index) => {
+    const before = ownSetup().build.length;
+    addItem('me', id);
+    const after = ownSetup().build.length;
+    // Boots ordnen sich selbst ein (erster Platz).
+    if (index !== 'boots' && !isBoots(data.itemById.get(id)) && after === before + 1 && index < after - 1) {
+      moveItem('me', after - 1, index);
+    }
+  };
   const overTable = (e) => {
     if (fromBuild) {
       e.preventDefault();
@@ -176,14 +184,12 @@ export function ItemsView({ id }) {
   const dropOnTable = (e) => {
     if (fromBuild) {
       e.preventDefault();
-      removeFromBuild(drag.from);
+      removeItem('me', drag.from);
       setDrag(null);
     }
   };
-  // Gleiche Elemente wie beim letzten Rendern: Preact überspringt Build-Rechner und Detail beim Tippen in die Suche
-  // oder bei Filteränderungen. Eigene Store-Abos rendern sie weiter selbst neu.
-  const buildPanel = useMemo(() => html`<${BuildPanel} data=${data} selected=${itemId} drag=${drag} setDrag=${setDrag} />`,
-    [data, itemId, drag]);
+
+  // Gleiches Element wie beim letzten Rendern: Preact überspringt das Detail beim Tippen in die Suche.
   const detail = useMemo(() => (item
     ? html`<${ItemDetail} key=${item.id} item=${item} data=${data} dragProps=${itemDragProps} />`
     : html`<${Empty} title="Item auswählen">Wähle links ein Item für Werte, Beschreibung und Baupfad.<//>`), [item, data]);
@@ -205,215 +211,123 @@ export function ItemsView({ id }) {
         <${Switch} checked=${view.completed} onChange=${(completed) => setView({ completed })}>Nur fertige Items<//>
       </div>
     </div>
-    <div class=${`build-drop-zone ${fromBuild ? 'armed' : ''} ${fromBuild && drag.over === 'table' ? 'over' : ''}`}
+    <div class=${`build-drop-zone ${fromBuild && drag.over === 'table' ? 'over' : ''}`}
       onDragOver=${overTable} onDragLeave=${leaveTable} onDrop=${dropOnTable}>
       <${VirtualTable} rows=${visible} columns=${columns} rowKey=${(r) => r.item.id} selected=${itemId}
         onSelect=${(r) => select('items', r.item.id)} sort=${view.sort} onSort=${(sort) => setView({ sort })}
         rowHeight=${44} empty=${empty} rowProps=${listDragProps} />
       ${fromBuild ? html`<div class="build-drop-hint"><${Icon} name="trash" size=${16} /> Hier ablegen, um aus dem Build zu entfernen</div>` : null}
     </div>
-    ${buildPanel}
+    <${BuildPanel} data=${data} selected=${itemId} dnd=${{ drag, setDrag, onDropItem: dropItem }} onAdd=${(query) => setPicker({ query })}
+      onOpen=${(entry) => select('items', entry.id)} runesOpen=${runesOpen} setRunesOpen=${setRunesOpen} />
+    ${picker ? html`<${OwnItemPicker} data=${data} query=${picker.query} onClose=${() => setPicker(null)} />` : null}
   </div>`;
 
   return html`<${MasterDetail} name="items" detailKey=${id} initial=${0.5} master=${master}
     detail=${detail} />`;
 }
 
-// Was die Rolle im Build-Rechner ändert (früher Schalter im Menü „Rollen-Modus“), nur bei „Show Advanced Tooltips“.
-const ROLE_TIP = [
-  'Die Rolle steuert den Build-Rechner:',
-  'Jungle: erlaubt ein Jungle-Pet im Build (kommt nicht von selbst hinein); bei anderer Rolle wird es entfernt',
-  'Mid: Boots aufgewertet; aufgewertete Boots gibt es nur hier',
-  'ADC: 6 normale Items, Boots auf einem festen 7. Platz',
-  'Support: World Atlas und Runic Compass werden zu Bounty of Worlds; ohne Champion schaltet ein Support-Item Support ein',
-  'Top: nichts davon',
-].join('\n');
+/** Filter der Item-Auswahl nach Werten; ein Item passt, wenn es einen davon hat. */
+const PICKER_FILTERS = [
+  { value: '', label: 'All' },
+  { value: 'ad', label: 'AD', stats: ['ATTACK_DAMAGE'] },
+  { value: 'ap', label: 'AP', stats: ['ABILITY_POWER'] },
+  { value: 'as', label: 'Attack Speed', stats: ['ATTACK_SPEED'] },
+  { value: 'crit', label: 'Crit', stats: ['CRIT_CHANCE'] },
+  { value: 'pen', label: 'Penetration', stats: ['LETHALITY', 'ARMOR_PENETRATION', 'MAGIC_PENETRATION', 'MAGIC_PENETRATION_PERCENT'] },
+  { value: 'haste', label: 'Haste', stats: ['ABILITY_HASTE'] },
+  { value: 'hp', label: 'Health', stats: ['HEALTH'] },
+  { value: 'armor', label: 'Armor', stats: ['ARMOR'] },
+  { value: 'mr', label: 'MR', stats: ['MAGIC_RESIST'] },
+  { value: 'boots', label: 'Boots' },
+];
+const PICKER_GROUPS = ['Fertige Items', 'Boots', 'Starter', 'Support & Jungle', 'Komponenten'];
+const groupOf = (item) => (isBoots(item) ? 'Boots' : isSupportItem(item) || isJunglePet(item) ? 'Support & Jungle'
+  : !item.completed ? 'Komponenten' : !item.from.length && item.gold.total <= 500 ? 'Starter' : 'Fertige Items');
 
 /**
- * Auswahl des Build-Champions und seiner Rolle (die Rolle wendet {@link BuildRoleSync} an). Ohne Champion setzt das
- * Rollenfeld den Modus direkt; es zeigt den aktuellen Modus (Top und keine Rolle sind derselbe Zustand).
+ * Item-Auswahl für ein Setup: Suche nach Name oder Kategorie (Enter nimmt das erste passende), Filter nach Werten,
+ * nach Art gruppiert; rechts Werte und Passiven des Items unter der Maus. Trinkets und Verbrauchsgegenstände fehlen,
+ * Items, die gerade nicht passen, sind ausgegraut und nennen rechts den Grund.
  */
-function BuildChampion({ data }) {
-  const champion = useBuildChampion(data);
-  const championKey = champion ? String(champion.key) : '';
-  const roleState = useChampionRole(champion ? champion.key : null);
-  const auto = useStore((s) => s.buildAuto);
-  const mode = useStore((s) => s.buildMode);
-  const advancedTips = useAdvancedTips();
-  const champions = useMemo(() => [...data.champions].sort((a, b) => a.name.localeCompare(b.name)), [data]);
-
-  const autoLabel = roleState.chosen ? 'Auto'
-    : `Auto (${roleState.role ? roleLabel(roleState.role) : !auto.known ? '…' : auto.role ? roleLabel(auto.role) : 'unbekannt'})`;
-  // „Kein Champion“ wirkt wie „Champion entfernen“: alle Rollen-Schalter aus.
-  const chooseChampion = (value) => {
-    store.set({ buildChampion: value || null });
-    if (!value) {
-      setBuildMode('');
-    }
-  };
-  return html`<div class="build-champion">
-    ${champion ? html`<button type="button" class="icon-link" onClick=${() => go('champions', champion.id)}>
-        <${Img} src=${champion.icon} size=${28} /></button>`
-      : html`<span class="build-champion-empty"><${Icon} name="user" size=${14} /></span>`}
-    <${Select} label="Champion für den Build" value=${championKey} cls="build-champion-select"
-      onChange=${chooseChampion}
-      options=${[{ value: '', label: 'Kein Champion' }, ...champions.map((c) => ({ value: String(c.key), label: c.name }))]} />
-    ${champion ? html`<${Select} label=${`Rolle von ${champion.name}`} value=${roleState.chosen} onChange=${roleState.setRole}
-        tip=${advancedTips ? ROLE_TIP : undefined} options=${[{ value: '', label: autoLabel }, ...ROLES]} />`
-      : html`<${Select} label="Rolle für den Build" value=${roleForMode(mode)} onChange=${(role) => setBuildMode(modeForRole(role))}
-        tip=${advancedTips ? ROLE_TIP : undefined}
-        options=${[{ value: '', label: 'Top' }, ...ROLES.filter((r) => modeForRole(r.value))]} />`}
-  </div>`;
-}
-
-function BuildPanel({ data, selected, drag, setDrag }) {
-  const build = useStore((s) => s.build);
-  const mode = useStore((s) => s.buildMode);
-  const adc = mode === 'adc';
-  const boots = useStore((s) => s.buildBoots);
-  const championSet = useStore((s) => Boolean(s.buildChampion));
-  const all = useBuildItems();
-  const runePage = useStore((s) => s.runePage);
-  const advancedTips = useAdvancedTips();
-  const runes = runePageRunes(runePage);
-  const totals = useBuildTotals(all);
-  const slots = Array.from({ length: MAX_BUILD }, (_, i) => build[i]);
-  const [picker, setPicker] = useState(null); // Item-Auswahl über einen leeren Platz: { query }
-
-  // Leere Plätze stehen immer hinten: Ablegen dort schiebt das Item ans Ende.
-  // Der Boots-Platz tauscht nicht mit normalen Plätzen; von dort geht es nur auf die Liste (entfernen).
-  // Aus der Liste gezogene Items nimmt jeder Platz an; wohin sie kommen (Boots-Platz, Modus), entscheidet addToBuild.
-  const fromList = Boolean(drag) && drag.from === 'list';
-  const target = (index) => (index === 'boots' ? 'boots' : Math.min(index, fromList ? build.length : build.length - 1));
-  const accepts = (index) => Boolean(drag) && (fromList || (drag.from !== 'boots' && index !== 'boots'));
-  const dropFromList = (id, index) => {
-    const before = store.get().build.length;
-    addToBuild(id);
-    const after = store.get().build;
-    if (index !== 'boots' && after.length === before + 1 && index < after.length - 1) {
-      moveInBuild(after.length - 1, index);
-    }
-  };
-  const dragProps = (index) => ({
-    onDragOver: (e) => {
-      if (accepts(index)) {
-        e.preventDefault();
-        e.stopPropagation();
-        e.dataTransfer.dropEffect = fromList ? 'copy' : 'move';
-        if (drag.over !== target(index)) {
-          setDrag({ ...drag, over: target(index) });
-        }
-      }
-    },
-    onDrop: (e) => {
-      if (accepts(index)) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (fromList) {
-          dropFromList(drag.id, target(index));
-        } else {
-          moveInBuild(drag.from, target(index));
-        }
-        setDrag(null);
-      }
-    },
-  });
-  const slotClass = (index, filled) => ['build-slot', filled ? 'filled' : '', index === 'boots' ? 'boots' : '',
-    filled && (index === 'boots' ? boots : build[index]) === selected ? 'selected' : '',
-    drag && drag.from === index ? 'dragging' : '',
-    drag && drag.over === index && drag.from !== index ? 'drop-target' : ''].join(' ');
-  // Zwischen den Plätzen: keine Ablage möglich, Markierung entfernen.
-  const clearOver = () => {
-    if (drag && drag.over !== null) {
-      setDrag({ ...drag, over: null });
-    }
-  };
-  const filledSlot = (item, index, extraProps) => html`<button key=${index} type="button" class=${slotClass(index, true)} draggable="true"
-    onClick=${() => select('items', item.id)}
-    onDragStart=${(e) => {
-      e.dataTransfer.effectAllowed = 'move';
-      e.dataTransfer.setData('text/plain', String(item.id));
-      setDrag({ from: index, over: null });
-    }}
-    onDragEnd=${() => setDrag(null)} ...${extraProps}>
-    <${Img} src=${item.icon} size=${40} tip=${`${item.name} (${item.gold.total} Gold)${advancedTips ? ' – Klick zeigt Details, Ziehen ordnet um, auf die Liste ziehen entfernt' : ''}`} />
-  </button>`;
-  const bootsItem = adc && boots !== null ? data.itemById.get(boots) : null;
-  return html`<section class="build-panel" onDragOver=${clearOver}>
-    <header class="card-head">
-      <h3>Build-Rechner</h3>
-      <div class="card-aside">
-        ${all.length ? html`<strong class="gold">${number(totals ? totals.gold : 0)} Gold</strong>` : null}
-        <${Button} icon="x" kind="ghost" disabled=${!championSet} onClick=${() => { store.set({ buildChampion: null }); setBuildMode(''); }}>Champion entfernen<//>
-        <${Button} icon="trash" kind="ghost" disabled=${!all.length} onClick=${() => { store.set({ build: [], buildBoots: null }); setBuildMode(''); }}>Leeren<//>
-      </div>
-    </header>
-    <${BuildChampion} data=${data} />
-    <div class="build-slots">
-      ${slots.map((id, index) => {
-        const item = id === undefined ? null : data.itemById.get(id);
-        return item ? filledSlot(item, index, dragProps(index))
-          : html`<button key=${index} type="button" class=${slotClass(index, false)} aria-label="Item hinzufügen"
-              onClick=${() => setPicker({ query: '' })} ...${dragProps(index)}><${Icon} name="plus" size=${14} /></button>`;
-      })}
-      ${adc ? html`<span class="build-slot-sep" aria-hidden="true"></span>
-        ${bootsItem ? filledSlot(bootsItem, 'boots', {})
-          : html`<button key="boots" type="button" class=${slotClass('boots', false)} aria-label="Boots-Platz"
-              onClick=${() => setPicker({ query: 'boots' })} ...${dragProps('boots')}>Boots</button>`}` : null}
-    </div>
-    ${picker ? html`<${ItemPicker} data=${data} query=${picker.query} onClose=${() => setPicker(null)} />` : null}
-    ${all.length === 0 ? html`<p class="muted small">Leer – Items über „+“, per Ziehen aus der Liste oder im Detail über „Zum Build hinzufügen“ ergänzen.${adc ? ' Als ADC kommen Boots auf den eigenen 7. Platz.' : ''}</p>` : null}
-    ${runes.includes(JACK_RUNE) ? html`<p class="build-jack small"><${Img} src=${(data.runeById.get(JACK_RUNE) || {}).icon} size=${20} />
-      Jack of All Trades: <strong>${jackText(all.length ? totals : null)}</strong></p>` : null}
-    <div class="build-runes">
-      ${runes.length ? html`<${RuneIcons} data=${data} ids=${runes} size=${26} />` : html`<span class="muted small">Keine Runenseite</span>`}
-      <${ShardIcons} data=${data} ids=${runePage.shards} />
-      <${Button} kind="ghost" onClick=${() => go('runes', 'page')}>${runes.length ? 'Runen bearbeiten' : 'Runen wählen'}<//>
-    </div>
-    ${all.length && totals ? html`<div class="stat-chips">${totals.stats.map((s) => html`<span class="stat-chip" key=${s.label}><strong>${s.value}</strong> ${s.label}</span>`)}</div>
-      ${totals.unparsed.length ? html`<details class="unparsed"><summary>Nicht verrechnet (${totals.unparsed.length})</summary>${totals.unparsed.map((u, i) => html`<p class="muted small" key=${i}>• ${u}</p>`)}</details>` : null}` : null}
-  </section>`;
-}
-
-/**
- * Item-Auswahl für den Build (wie die Champion-Auswahl im Draft): Suche nach Name oder Kategorie, Enter nimmt das
- * erste passende Item. Trinkets und Verbrauchsgegenstände fehlen, Items, die gerade nicht passen, sind ausgegraut.
- */
-function ItemPicker({ data, query: initial, onClose }) {
-  const [query, setQuery] = useState(initial || '');
-  // Nur was canAddToBuild liest: Andere Store-Änderungen (z. B. `busy` je Anfrage) rendern das Raster nicht neu.
-  const buildKey = useStore((s) => `${s.build.join(',')}|${s.buildMode}|${s.buildBoots}|${s.buildChampion}|${s.buildRole}`);
+export function ItemPicker({ data, setup, query: initial = '', onPick, onClose }) {
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState(initial === 'boots' ? 'boots' : '');
+  const [hovered, setHovered] = useState(null);
+  const input = useRef();
+  useEffect(() => input.current.focus(), []);
   const items = useMemo(() => data.items
     .filter((i) => i.rift && !i.tags.includes('Trinket') && !i.tags.includes('Consumable'))
-    .map((item) => ({ item, categories: categoriesOf(item).map((c) => c.toLowerCase().replace('-', '')) }))
-    .sort((a, b) => a.item.name.localeCompare(b.item.name, 'de')), [data]);
-  const matches = useMemo(() => {
+    .map((item) => ({ item, group: groupOf(item), categories: categoriesOf(item).map((c) => c.toLowerCase().replace('-', '')),
+      problem: addProblem(data, setup, item) }))
+    .sort((a, b) => a.item.name.localeCompare(b.item.name, 'de')), [data, setup]);
+  const groups = useMemo(() => {
     const q = normalize(query);
-    return items.filter((r) => !q || r.item.name.toLowerCase().includes(q)
-      || r.categories.some((c) => c.startsWith(q.replace('-', ''))));
-  }, [query, items]);
-  // Items, die gerade in den Build passen (Stand aus dem Store, neu bei geändertem Build oder Spieldaten).
-  const allowed = useMemo(() => {
-    const state = store.get();
-    return new Set(matches.filter((r) => canAddToBuild(state, r.item)).map((r) => r.item.id));
-  }, [buildKey, data, matches]);
-  const choose = (item) => {
-    addToBuild(item.id);
-    onClose();
-  };
-  const chooseFirst = () => {
-    const first = matches.find((r) => allowed.has(r.item.id));
-    if (first) {
-      choose(first.item);
+    const stats = PICKER_FILTERS.find((f) => f.value === filter).stats;
+    const matches = items.filter((r) => (!q || r.item.name.toLowerCase().includes(q)
+        || r.categories.some((c) => c.startsWith(q.replace('-', ''))))
+      && (!filter || (stats ? r.item.stats.some((s) => stats.includes(s.key)) : r.group === 'Boots')));
+    return PICKER_GROUPS.map((name) => [name, matches.filter((r) => r.group === name)]).filter(([, rows]) => rows.length);
+  }, [query, filter, items]);
+  const shown = groups.flatMap(([, rows]) => rows);
+  const first = shown.find((r) => !r.problem);
+  const info = shown.find((r) => r.item.id === hovered) || first || shown[0];
+  const choose = (row) => {
+    if (row && !row.problem) {
+      onPick(row.item.id);
+      onClose();
     }
   };
-  return html`<${PickerDialog} title="Item hinzufügen" query=${query} onQuery=${setQuery} onEnter=${chooseFirst} onClose=${onClose}
-    placeholder="Item oder Kategorie suchen, Enter wählt das erste">
-    ${matches.map(({ item }) => html`<button type="button" key=${item.id} disabled=${!allowed.has(item.id)}
-      onClick=${() => choose(item)} data-tip=${`${item.name} (${item.gold.total} Gold)`}>
-      <${Img} src=${item.icon} size=${40} /><span>${item.name}</span>
-    </button>`)}
+  const onKeyDown = (e) => {
+    if (e.key === 'Escape') {
+      onClose();
+    } else if (e.key === 'Enter' && e.target === input.current) {
+      choose(first);
+    }
+  };
+  return html`<${Dialog} title="Item hinzufügen" cls="item-picker" onClose=${onClose} onKeyDown=${onKeyDown}>
+    <label class="search">
+      <${Icon} name="search" size=${16} />
+      <input ref=${input} type="search" value=${query} spellcheck="false" placeholder="Item oder Kategorie suchen, Enter wählt das erste"
+        onInput=${(e) => setQuery(e.currentTarget.value)} />
+    </label>
+    <div class="item-picker-filters" role="group" aria-label="Nach Werten filtern">
+      ${PICKER_FILTERS.map((f) => html`<button type="button" key=${f.value} class=${`tree-btn ${filter === f.value ? 'selected' : ''}`}
+        aria-pressed=${filter === f.value} onClick=${() => setFilter(f.value)}>${f.label}</button>`)}
+    </div>
+    <div class="item-picker-body">
+      <div class="item-picker-list">
+        ${groups.map(([name, rows]) => html`<section key=${name}>
+          <h3>${name} <span class="muted">${rows.length}</span></h3>
+          <div class="item-picker-grid">${rows.map((r) => html`<button type="button" key=${r.item.id} aria-disabled=${Boolean(r.problem)}
+            class=${info && info.item.id === r.item.id ? 'current' : ''} onClick=${() => choose(r)}
+            onMouseEnter=${() => setHovered(r.item.id)} onFocus=${() => setHovered(r.item.id)}>
+            <${Img} src=${r.item.icon} size=${44} /><span>${r.item.name}</span><small class="gold">${number(r.item.gold.total)}</small>
+          </button>`)}</div>
+        </section>`)}
+        ${shown.length ? null : html`<p class="muted">Keine Items gefunden.</p>`}
+      </div>
+      ${info ? html`<${ItemInfo} key=${info.item.id} data=${data} item=${info.item} problem=${info.problem} />` : null}
+    </div>
   <//>`;
+}
+
+/** Item-Auswahl für den eigenen Build (Items-Tab). */
+function OwnItemPicker({ data, query, onClose }) {
+  const setup = useStore((s) => activeSetup(simOf(s)));
+  return html`<${ItemPicker} data=${data} setup=${setup} query=${query} onClose=${onClose} onPick=${(id) => addItem('me', id)} />`;
+}
+
+/** Werte und Passiven eines Items (Info-Spalte der Auswahl, Fenster „Item im Build“). */
+export function ItemInfo({ data, item, problem = '' }) {
+  return html`<aside class="item-picker-info">
+    <header><${Img} src=${item.icon} size=${48} /><div><strong>${item.name}</strong><span class="gold">${number(item.gold.total)} Gold</span></div></header>
+    ${problem ? html`<p class="note warn"><${Icon} name="alert" size=${15} />${problem}</p>` : null}
+    ${item.stats.length ? html`<ul class="item-picker-stats">${item.stats.map((s) => html`<li key=${s.key}>
+      <strong>${s.value}</strong> ${statName(data.statNames, s).label}</li>`)}</ul>` : null}
+    <${PassiveBlocks} item=${item} />
+    ${item.plaintext && !passiveText(item) ? html`<p class="muted small">${item.plaintext}</p>` : null}
+  </aside>`;
 }
 
 const goldText = (value) => number(Math.round(value));
@@ -424,7 +338,6 @@ const percentText = (ratio, digits = 1) => `${(ratio * 100).toLocaleString('de-D
  * Baupfad als Baum wie im Spiel: das Item oben, seine Komponenten nebeneinander darunter, verbunden durch Linien.
  * Unter jedem Icon der Gesamtpreis. Komponenten öffnen sich per Klick und zeigen im Tooltip „Name (Stats in Kurzform)“
  * (Preis und Kombinationskosten nur bei „Show Advanced Tooltips“); das betrachtete Item selbst hat keinen Tooltip.
- * Alle Icons lassen sich in den Build-Rechner ziehen (`dragProps` aus {@link ItemsView}).
  */
 function RecipeNode({ item, data, root, dragProps, depth = 0 }) {
   const advancedTips = useAdvancedTips();
@@ -561,14 +474,11 @@ function PassiveBlocks({ item }) {
 }
 
 function ItemDetail({ item, data, dragProps }) {
-  const canAdd = useStore((s) => canAddToBuild(s, item));
-  const toBootsSlot = useStore((s) => s.buildMode === 'adc' && isBoots(item));
-  const petLocked = useStore((s) => s.buildMode !== 'jungle' && isJunglePet(item));
-  const notBuildable = item.tags.includes('Trinket') || item.tags.includes('Consumable');
-  const inBuild = useStore((s) => item.completed && s.build.concat(s.buildBoots ?? []).includes(item.id));
-  const supLocked = useStore((s) => isSupportItem(item) && supportLocked(s));
-  const bootsLocked = useStore((s) => upgradedBootsLocked(s, item));
-  const addLabel = notBuildable ? 'Nicht für den Build' : inBuild ? 'Schon im Build' : supLocked ? 'Nur als Support' : bootsLocked ? 'Nur mit „Mid“' : petLocked ? 'Nur mit „Jungle“' : toBootsSlot ? 'Auf den Boots-Platz' : 'Zum Build hinzufügen';
+  const problem = useStore((s) => addProblem(data, activeSetup(simOf(s)), item));
+  const add = () => {
+    addItem('me', item.id);
+    toast(`${item.name} zum Build hinzugefügt`);
+  };
   // Bei SR-Items keine Modus-Varianten verlinken (Data Dragon listet sie mit im Baupfad).
   const linked = (ids) => (item.rift ? ids.filter((id) => (data.itemById.get(id) || {}).rift) : ids);
   const from = linked(item.from);
@@ -581,7 +491,7 @@ function ItemDetail({ item, data, dragProps }) {
         <p class="hero-sub gold">${item.gold.total} Gold <span class="muted">(Kombination ${item.gold.base}, Verkauf ${item.gold.sell})</span></p>
         <div class="tags">${categoriesOf(item).map((t) => html`<${Tag} key=${t}>${t}<//>`)}<${Tag} kind="soft">ID ${item.id}<//></div>
       </div>
-      <${Button} icon="plus" kind="primary" disabled=${!canAdd} onClick=${() => addToBuild(item.id)}>${addLabel}<//>
+      <${Button} icon="plus" kind="primary" disabled=${Boolean(problem)} onClick=${add}>${problem || 'In den Build'}<//>
     </header>
     ${item.plaintext ? html`<p class="lore">${item.plaintext}</p>` : null}
     <${Card} title=${item.stats.length ? 'Werte und Beschreibung' : 'Beschreibung'}>

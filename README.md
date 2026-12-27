@@ -1,6 +1,6 @@
 # RiftLens
 
-Desktop-Tool für Windows rund um League of Legends: Draft-Analyse, Champion-Statistiken, Build-Rechner und
+Desktop-Tool für Windows rund um League of Legends: Draft-Analyse, Champion-Statistiken, Build- und Kampf-Simulator und
 Summoner-Auswertung in einem Fenster.
 
 ## Installation
@@ -28,7 +28,8 @@ weiterhin: den alten Ordner durch den neuen ersetzen. Einstellungen und Cache bl
 |---|---|
 | **Draft** | Picks und Bans beider Teams eintragen, die fünf besten Picks je Situation, erwartete Winrate, Matchups, Synergien, Lane-Verlauf je Level, Schadensverteilung und ein lokales Archiv vergangener Drafts. Optional liest RiftLens die Champion-Auswahl aus dem League-Client mit (standardmäßig aus), Fearless-Serien für Scrims und Bo3/Bo5. |
 | **Champions** | Sortierbare Tabelle mit Winrate, Pickrate und Stärke je Rolle, Server und Rang-Bereich, dazu Builds, Runen, Skill-Reihenfolge, Counters und Scaling je Level je Champion, bei Junglern die besten Jungle-Clears. |
-| **Items, Runen, Abilities** | Build-Rechner: Werte nach Level mit Items und Runenseite, Cooldowns mit Ability Haste, Schadensvorschau der Fähigkeiten. |
+| **Items** | Item-Liste mit Goldwert, Effizienz und Baupfad, darunter ein Build-Rechner für den Simulator. |
+| **Simulator** | Eigenes Setup (Items, Runen, Ränge, Stapel) gegen einen Dummy oder einen Champion mit eigenem Setup: Combo, Kampf über Zeit oder Duell, Werte beider Seiten, Fähigkeiten und Verlauf je Level, bis zu drei Builds im Vergleich. |
 | **Summoner** | Ränge, meistgespielte Champions, häufige Mitspieler, Rollen, Rekorde und Match-Verlauf über die Riot-API (bis 1000 Spiele), je Match Details mit eigener Wertung, Build, Team-Vergleich, Verlaufskurven, Siegchance und Timeline. |
 
 Schnellsuche über alles mit `Strg`+`K`. Helles und dunkles Design; Build, Filter und Layout bleiben gespeichert.
@@ -111,7 +112,8 @@ automatisch im Browser (bevorzugt `BROWSER`, sonst Chromium/Chrome als App-Fenst
 
 - [Bedienung im Detail](docs/nutzung.md): Statistiken, Stärke-Formel, Startparameter
 - [Summoner-Tab](docs/nutzung-summoner.md): Match-Details, Champions und Matchups, Spielstil, Rekorde, Meisterschaft, Live-Spiel, eigenes Konto. Eigene Konten und „Alle meine Konten“: [nutzung-summoner-konten.md](docs/nutzung-summoner-konten.md).
-- [Items-Tab und Build-Rechner](docs/nutzung-items.md): Item-Liste, Hinzufügen per „+“ oder Ziehen, Schalter, Rolle
+- [Simulator](docs/nutzung-simulator.md): Setups, Kampfarten, Annahmen der Rechnung
+- [Items-Tab](docs/nutzung-items.md): Item-Liste, Build-Rechner, Baupfad
 - [Draft-Tab im Detail](docs/nutzung-draft.md): Bedienung, Favoriten, Client-Abgleich
 - [Draft: Rechenmodell und Daten](docs/nutzung-draft-modell.md): Siegchance, Glättung, Bewertung der Vorschläge
 - [Lane-Verlauf](docs/nutzung-lane.md): Vorsprung je Level, Kampfstärke, Runen und Skills gegen den Gegner

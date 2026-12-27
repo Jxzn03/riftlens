@@ -27,7 +27,7 @@ class ChampionEndpointTest extends WebServerTestBase {
         assertEquals(200, response.statusCode(), response.body());
         JsonNode data = json.readTree(response.body());
         assertEquals(18, data.path("finals").size());
-        assertEquals(18, data.path("base").path(0).path("values").size());
+        assertEquals(20, data.path("base").path(0).path("values").size());
     }
 
     @Test
@@ -70,6 +70,11 @@ class ChampionEndpointTest extends WebServerTestBase {
         assertEquals(18, curve.path("values").size());
         assertTrue(curve.path("peak").isTextual());
         assertFalse(curve.path("own").asBoolean());
+    }
+
+    @Test
+    void roleIsEstimatedFromTagsWithoutWiki() throws Exception {
+        assertEquals("MIDDLE", getJson("/api/champions/Ahri/role").path("role").asText());
     }
 
     @Test

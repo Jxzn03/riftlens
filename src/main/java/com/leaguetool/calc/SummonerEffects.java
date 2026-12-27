@@ -16,7 +16,7 @@ public final class SummonerEffects {
     /** Ignite als Treffer; in der Kampf-Rechnung zählt er einmal (Abklingzeit 180 s). */
     public static List<AttackHits.Hit> hits(List<String> spells, int level) {
         return spells.contains(IGNITE)
-                ? List.of(new AttackHits.Hit("Ignite: Schaden über 5 s", ignite(level), Target.Damage.TRUE))
+                ? List.of(new AttackHits.Hit("Ignite: damage over 5s", ignite(level), Target.Damage.TRUE))
                 : List.of();
     }
 
@@ -29,11 +29,11 @@ public final class SummonerEffects {
         List<SupportEffects.Support> result = new ArrayList<>();
         double power = 1 + f.healShieldPower() / 100;
         if (spells.contains(BARRIER)) {
-            result.add(new SupportEffects.Support("Barrier: Schild", RuneEffects.byLevel(100, 460, f.level()) * power,
+            result.add(new SupportEffects.Support("Barrier: shield", RuneEffects.byLevel(100, 460, f.level()) * power,
                     true));
         }
         if (spells.contains(HEAL)) {
-            result.add(new SupportEffects.Support("Heal: Heilung, du und ein Verbündeter",
+            result.add(new SupportEffects.Support("Heal: you and one ally",
                     RuneEffects.byLevel(80, 318, f.level()) * power, false));
         }
         return result;

@@ -65,6 +65,12 @@ function statGoldTable(data) {
   return table;
 }
 
+/** Goldwert von {@code amount} Einheiten eines Stats; {@code null} ohne Goldpreis. */
+export function statGold(data, key, amount) {
+  const ref = statGoldTable(data)[key];
+  return ref ? ref.gold * amount : null;
+}
+
 /**
  * Immer aktive Passiven als zusätzliche Stats, unter der Annahme, dass man nur dieses Item besitzt (wie das Wiki bei
  * Rabadon's: 130 AP × 30 % = +39 AP). Bezugsgröße sind die Stats des Items selbst. `from` = Stat des Items, aus dem

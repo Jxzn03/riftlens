@@ -70,9 +70,8 @@ class UiFlowTest {
     void everyTabOpensWithoutConsoleErrors() {
         page.click("Draft").see("Dein Team").see("Beste Picks");
         page.click("Champions").see("3 von 3 Champions").see("Aatrox");
-        page.click("Items").see("Build-Rechner").see("Rabadon's Deathcap");
-        page.click("Runen").see("Primärbaum wählen");
-        page.click("Abilities").see("Beschwörerzauber").see("Flash");
+        page.click("Items").see("Rabadon's Deathcap");
+        page.click("Simulator").see("Champion wählen").see("Dummy").see("Squishy");
         page.click("Summoner").see("Gib eine Riot-ID ein");
         assertNoProblems();
     }
@@ -80,7 +79,14 @@ class UiFlowTest {
     @Test
     void quickSearchOpensAnItem() {
         page.press("k", 75, 2).type("zhonya").see("3250 Gold").enter();
-        page.see("Baut aus").see("Zum Build hinzufügen");
+        page.see("Baut aus").see("In den Build");
+        assertNoProblems();
+    }
+
+    @Test
+    void itemsTabSharesTheBuildWithTheSimulator() {
+        page.click("Items").see("Build-Rechner").click("Item hinzufügen").type("rabadon").enter().see("3.500 Gold");
+        page.click("Zum Simulator").see("3.500 Gold");
         assertNoProblems();
     }
 
@@ -98,10 +104,34 @@ class UiFlowTest {
     }
 
     @Test
-    void buildAddsUpItems() {
-        page.click("Items").see("Build-Rechner").click("Item hinzufügen").type("rabadon").enter();
-        page.see("3.500 Gold").click("Item hinzufügen").type("zhonya").enter();
-        page.see("6.750 Gold");
+    void championDetailsOpenAsAWindow() {
+        page.click("Champions").clickText("Ahri").see("Orb of Deception").click("Im Detail").see("Fähigkeiten: Ahri");
+        page.click("In den Simulator").gone("Fähigkeiten: Ahri").see("Gegner überlebt");
+        assertNoProblems();
+    }
+
+    @Test
+    void simulatorFightsADummy() {
+        page.click("Simulator").click("Champion wählen (Ich)").type("ahri").enter().see("Gegner überlebt");
+        page.click("Item hinzufügen").type("rabadon").enter().see("3.500 Gold");
+        page.click("Item hinzufügen").type("zhonya").enter().see("6.750 Gold");
+        page.click("Basiswerte").see("Alle Level").see("pro Level").click("Werte").see("Fähigkeitsstärke").click("Level-Verlauf").see("Schaden je Level");
+        assertNoProblems();
+    }
+
+    @Test
+    void simulatorFightsAnotherChampion() {
+        page.click("Simulator").click("Champion wählen (Ich)").type("ahri").enter().see("Gegner überlebt");
+        page.click("Champion").see("Gegner wählen").click("Champion wählen (Gegner)").type("aatrox").enter();
+        page.click("Duell").see("Schaden des Gegners").see("Gegner beginnt");
+        assertNoProblems();
+    }
+
+    @Test
+    void enemyGetsTheUsualRunesAndItems() {
+        page.click("Simulator").see("Squishy").click("Champion").click("Champion wählen (Gegner)").type("ahri").enter();
+        page.see("Gold"); // Core-Build des Gegners
+        page.click("Runen bearbeiten (Gegner)").see("Verrechnete Werte"); // erscheint nur mit gewählten Runen
         assertNoProblems();
     }
 
@@ -124,16 +154,16 @@ class UiFlowTest {
 
     @Test
     void brokenViewShowsAHintAndLeavesTheRestUsable() throws Exception {
-        page.click("Items").see("Build-Rechner").answer("/api/build", "{\"gold\":3500,\"stats\":null}");
-        page.click("Item hinzufügen").type("rabadon").enter();
+        page.click("Simulator").see("Squishy").answer("/api/battle", "{\"me\":null,\"fight\":{\"mine\":null}}");
+        page.click("Champion wählen (Ich)").type("ahri").enter();
         page.see("Diese Ansicht konnte nicht angezeigt werden");
 
         page.click("Champions").see("3 von 3 Champions").gone("Diese Ansicht konnte nicht angezeigt werden");
-        page.click("Items").see("Diese Ansicht konnte nicht angezeigt werden");
+        page.click("Simulator").see("Diese Ansicht konnte nicht angezeigt werden");
 
-        page.answerNormally().click("Neu laden").see("geladen").click("Erneut versuchen").see("3.500 Gold");
-        Await.until("Fehler im Protokoll", () -> server.log().contains("Fehler in der Oberfläche (render, items): TypeError"));
-        assertFalse(server.log().contains("Rabadon"), server.log());
+        page.answerNormally().click("Neu laden").see("geladen").click("Erneut versuchen").see("Gegner überlebt");
+        Await.until("Fehler im Protokoll", () -> server.log().contains("Fehler in der Oberfläche (render, simulator): TypeError"));
+        assertFalse(server.log().contains("Ahri"), server.log());
     }
 
     @Test

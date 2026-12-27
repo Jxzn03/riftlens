@@ -35,9 +35,6 @@ export const EMPTY_RUNE_PAGE = Object.freeze({
   shards: [null, null, null], stacks: {},
 });
 
-/** Ziel, gegen das der Build-Rechner rechnet. Gespeicherte Stände können Felder noch nicht kennen. */
-export const DEFAULT_TARGET = { on: false, bonusHp: 1000, armor: 100, mr: 60, maxHp: 2000, hpPct: 100 };
-
 export const store = createStore({
   data: null,
   bootError: null,
@@ -55,15 +52,10 @@ export const store = createStore({
   momentsVersion: 0, // steigt, wenn das Backend Timelines für die Rekorde nachgeladen hat (Ereignis `summoner-moments`)
   riotWaitUntil: 0, // Zeitpunkt (ms), bis zu dem Riots Rate-Limit Anfragen aufhält (Ereignis `riot-wait`)
   draftProgress: null,
-  build: [],
-  buildMode: '', // '' | 'adc' | 'mid' | 'support' | 'jungle', siehe build.js
-  buildBoots: null, // Boots-Platz im ADC-Modus
-  buildChampion: null, // Champion-Key, auf den der Build angewendet wird (bestimmt die Rolle)
-  buildRole: '', // zuletzt angewendete Rolle des Build-Champions (setzt den Modus)
-  buildAuto: { known: true, role: '' }, // automatische Rolle des Build-Champions aus dem Cache (BuildRoleSync)
-  runePage: EMPTY_RUNE_PAGE,
+  sim: null, // Battle-Simulator (sim-setup.js); null, bis Spieldaten und gespeicherter Stand da sind
+  reference: null, // offenes Nachschlage-Fenster { view: 'runes' | 'abilities', id }
   split: {},
-  prefs: { level: 1, haste: 0, previewLevel: 11, advancedTips: false, target: { ...DEFAULT_TARGET } },
+  prefs: { advancedTips: false },
   favorites: [], // Champion-Keys des eigenen Pools, nur lokal gespeichert
   favoriteInfo: {}, // je Favorit (Champion-Key) feste Rollen, „Üben“ und „Off-Meta“, nur lokal gespeichert
   avoid: [], // Marvins-Liste: Champion-Keys, die man besser nicht spielt (Draft-Optionen), nur lokal gespeichert
@@ -574,7 +566,9 @@ export function setPref(patch) {
 
 // ------------------------------------------------------------------ Routing
 
-const VIEWS = ['champions', 'items', 'runes', 'abilities', 'summoner', 'draft', 'patch'];
+const VIEWS = ['champions', 'items', 'simulator', 'summoner', 'draft', 'patch'];
+/** Ohne eigenen Tab: öffnen als Fenster über der aktuellen Ansicht. */
+const REFERENCES = ['runes', 'abilities'];
 const lastIds = {};
 
 function parseHash() {
@@ -598,6 +592,10 @@ function hashFor(view, id) {
 
 /** Wechselt die Ansicht (neuer Verlaufseintrag). */
 export function go(view, id) {
+  if (REFERENCES.includes(view)) {
+    store.set({ reference: { view, id } });
+    return;
+  }
   const target = hashFor(view, id);
   if (location.hash === target) {
     applyRoute();

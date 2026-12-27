@@ -59,7 +59,7 @@ final class BuildDto {
     }
 
     /**
-     * Grundwerte als Zeilen; jede Zeile enthält die Werte aller 18 Level (der Regler braucht keine Anfrage). Mit
+     * Grundwerte als Zeilen; jede Zeile enthält die Werte aller Level bis 20 (nur Toplaner erreichen 19 und 20). Mit
      * Wiki-Daten gelten deren Werte (Data Dragon ist bei einzelnen Werten ungenau); weicht Data Dragon ab, nennt
      * {@code dd} dessen Wert. Danach folgen die Zusatzdaten aus dem Wiki (Angriffstempo-Ratio, Windup).
      */
@@ -80,7 +80,7 @@ final class BuildDto {
         double asBase = wikiAs ? w.asBase() : s.attackSpeed();
         double asLvl = wikiAs ? w.asLvl() : s.attackSpeedPerLevel();
         List<String> attackSpeed = new ArrayList<>();
-        for (int level = StatCalculator.MIN_LEVEL; level <= StatCalculator.MAX_LEVEL; level++) {
+        for (int level = StatCalculator.MIN_LEVEL; level <= StatCalculator.TOP_MAX_LEVEL; level++) {
             attackSpeed.add(Text.num(StatCalculator.attackSpeedAtLevel(asBase, asLvl, level), 3));
         }
         Map<String, Object> as = obj("label", "Angriffstempo", "base", Text.num(asBase),
@@ -142,7 +142,7 @@ final class BuildDto {
 
     private static Map<String, Object> fixedRow(String label, String value) {
         return obj("label", label, "base", value, "perLevel", "–",
-                "values", Collections.nCopies(StatCalculator.MAX_LEVEL - StatCalculator.MIN_LEVEL + 1, value));
+                "values", Collections.nCopies(StatCalculator.TOP_MAX_LEVEL - StatCalculator.MIN_LEVEL + 1, value));
     }
 
     private static boolean differs(double ddBase, double ddLvl, double base, double lvl) {
@@ -165,7 +165,7 @@ final class BuildDto {
 
     private static Map<String, Object> statRow(String label, double base, double perLevel) {
         List<String> values = new ArrayList<>();
-        for (int level = StatCalculator.MIN_LEVEL; level <= StatCalculator.MAX_LEVEL; level++) {
+        for (int level = StatCalculator.MIN_LEVEL; level <= StatCalculator.TOP_MAX_LEVEL; level++) {
             values.add(Text.num(StatCalculator.statAtLevel(base, perLevel, level), 1));
         }
         return obj("label", label, "base", Text.num(base), "perLevel", perLevel == 0 ? "–" : "+" + Text.num(perLevel),
@@ -506,17 +506,20 @@ final class BuildDto {
             value += curse;
             double amp = stats.bonus().get(StatType.ABILITY_DAMAGE_AMP)
                     + (a.slot() == AbilitySlot.R ? stats.bonus().get(StatType.ULT_AMP) : 0);
-            List<Double> cooldowns = a.cooldownValues();
-            double cooldown = cooldowns.isEmpty() ? firstNumber(a.cooldownText())
-                    : cooldowns.get(Math.min(rank, cooldowns.size() - 1));
-            if (!a.staticCooldown()) {
-                cooldown *= 100 / (100 + stats.abilityHaste(a.slot(), a.immobilizes()));
-            }
+            double cooldown = cooldown(a, rank, stats);
             // Unter 1 s gilt die Abklingzeit meist nicht gegen dasselbe Ziel (Yasuo E): dann zählt eine Wirkung.
             return new Fight.Cast(a.name(), value * (1 + amp / 100), cooldown < 1 ? 0 : cooldown,
                     a.slot() != AbilitySlot.R);
         }
         return null;
+    }
+
+    /** Abklingzeit auf diesem Rang (ab 0) mit Haste; 0 = keine. */
+    static double cooldown(WikiAbility a, int rank, FinalStats stats) {
+        List<Double> cooldowns = a.cooldownValues();
+        double cooldown = cooldowns.isEmpty() ? firstNumber(a.cooldownText())
+                : cooldowns.get(Math.min(rank, cooldowns.size() - 1));
+        return a.staticCooldown() ? cooldown : cooldown * 100 / (100 + stats.abilityHaste(a.slot(), a.immobilizes()));
     }
 
     /** Erste Zahl einer Abklingzeit, die nicht je Rang angegeben ist („4 to 1.48 …“, Yasuo Q); 0 = keine. */

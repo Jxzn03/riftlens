@@ -40,7 +40,7 @@ public final class ChampionBuildCalculator {
     }
 
     /**
-     * Gesamtwerte auf Level {@code level} (wird auf 1..18 begrenzt).
+     * Gesamtwerte auf Level {@code level} (wird auf 1..20 begrenzt; {@link FinalStats#level()} höchstens 18).
      *
      * @param bonus            Bonus-Werte; ohne Boni {@link StatBlock#EMPTY}
      * @param attackSpeedRatio Angriffstempo-Ratio des Champions (meist gleich der Basis-AS); Werte
@@ -193,7 +193,7 @@ public final class ChampionBuildCalculator {
         double haste = b.get(StatType.ABILITY_HASTE) + bonusAd * b.get(hastePerBonusAd) / 100.0;
 
         return new FinalStats(
-                lvl.level(),
+                StatCalculator.clampLevel(lvl.level()),
                 maxHealth, bonusHealth, healthRegen,
                 maxMana, bonusMana, manaRegen,
                 lvl.attackDamage() + bonusAd, bonusAd,

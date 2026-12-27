@@ -436,8 +436,8 @@ class LogFilterTest {
 
         @Test
         void kindViewAndNameComeFromFixedLists() {
-            assertEquals("Fehler in der Oberfläche (promise, runes): RangeError: " + LogFilter.OMITTED,
-                    filter.uiError("promise", "runes", "RangeError", "", "").head());
+            assertEquals("Fehler in der Oberfläche (promise, simulator): RangeError: " + LogFilter.OMITTED,
+                    filter.uiError("promise", "simulator", "RangeError", "", "").head());
             for (String raw : Arrays.asList(null, "", "Faker", "Draft", "error\nFaker")) {
                 assertEquals("Fehler in der Oberfläche (unbekannt, unbekannt): Fehler: " + LogFilter.OMITTED,
                         filter.uiError(raw, raw, raw, raw, raw).head(), raw);

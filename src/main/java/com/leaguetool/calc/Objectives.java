@@ -16,7 +16,7 @@ public record Objectives(List<Integer> drakes, Drake soul, int baronMinute, int 
 
     public enum Drake { INFERNAL, MOUNTAIN, OCEAN, CLOUD, HEXTECH, CHEMTECH }
 
-    /** Baron-Werte je zwei Minuten von Minute 20 bis 40. */
+    /** Baron-Werte je zwei Minuten von Minute 20 bis 40; das Wiki nennt keine Werte dazwischen. */
     private static final int[] BARON_AD = {12, 14, 16, 19, 22, 26, 30, 34, 39, 43, 48};
     private static final int[] BARON_AP = {20, 23, 27, 32, 37, 43, 50, 57, 65, 72, 80};
 
@@ -50,6 +50,13 @@ public record Objectives(List<Integer> drakes, Drake soul, int baronMinute, int 
                 elderMinute <= 0 ? 0 : Math.max(25, Math.min(45, elderMinute)));
     }
 
+    /** Der Wert steigt im Spiel laufend: ungerade Minuten liegen in der Mitte der beiden Nachbarwerte. */
+    private static double baron(int[] values, int minute) {
+        int low = (minute - 20) / 2;
+        int high = Math.min(values.length - 1, (minute - 19) / 2);
+        return Math.round((values[low] + values[high]) / 2.0);
+    }
+
     private int stacks(Drake drake) {
         return drakes.get(drake.ordinal());
     }
@@ -64,9 +71,8 @@ public record Objectives(List<Integer> drakes, Drake soul, int baronMinute, int 
                 .plus(StatBlock.of(StatType.TENACITY, 6 * stacks(Drake.CHEMTECH)))
                 .plus(StatBlock.of(StatType.HEAL_SHIELD_POWER, 6 * stacks(Drake.CHEMTECH)));
         if (baronMinute > 0) {
-            int step = (baronMinute - 20) / 2;
-            block = block.plus(StatBlock.of(StatType.ATTACK_DAMAGE, BARON_AD[step]))
-                    .plus(StatBlock.of(StatType.ABILITY_POWER, BARON_AP[step]));
+            block = block.plus(StatBlock.of(StatType.ATTACK_DAMAGE, baron(BARON_AD, baronMinute)))
+                    .plus(StatBlock.of(StatType.ABILITY_POWER, baron(BARON_AP, baronMinute)));
         }
         if (soul == Drake.CHEMTECH) {
             block = block.plus(StatBlock.of(StatType.DAMAGE_AMP, 13));
@@ -83,18 +89,18 @@ public record Objectives(List<Integer> drakes, Drake soul, int baronMinute, int 
         if (soul == Drake.INFERNAL) {
             boolean magic = f.abilityPower() > f.bonusAd()
                     || (f.abilityPower() == f.bonusAd() && adaptiveType == AdaptiveType.MAGIC);
-            hits.add(new AttackHits.Hit("Infernal-Drachenseele: Explosion", 100 + 0.225 * f.bonusAd()
+            hits.add(new AttackHits.Hit("Infernal Soul: explosion", 100 + 0.225 * f.bonusAd()
                     + 0.135 * f.abilityPower() + 0.0275 * f.bonusHealth(),
                     magic ? Target.Damage.MAGIC : Target.Damage.PHYSICAL, 3));
         }
         if (soul == Drake.HEXTECH) {
-            hits.add(new AttackHits.Hit("Hextech-Drachenseele: Blitz", RuneEffects.byLevel(25, 50, f.level()),
+            hits.add(new AttackHits.Hit("Hextech Soul: lightning", RuneEffects.byLevel(25, 50, f.level()),
                     Target.Damage.TRUE, 8));
         }
         if (elderMinute > 0) {
             // Ein Brennen, das jeder Treffer erneuert: alle 2,25 s einmal voll.
-            double burn = 75 + 15 * ((elderMinute - 25) / 2);
-            hits.add(new AttackHits.Hit("Ältester Drache: Brennen über 2,25 s", Math.min(225, burn),
+            double burn = 75 + 7.5 * (elderMinute - 25);
+            hits.add(new AttackHits.Hit("Elder Drake: burn over 2.25s", Math.min(225, burn),
                     Target.Damage.TRUE, 2.25));
         }
         return hits;
@@ -105,15 +111,15 @@ public record Objectives(List<Integer> drakes, Drake soul, int baronMinute, int 
         List<SupportEffects.Support> result = new ArrayList<>();
         double power = 1 + f.healShieldPower() / 100;
         if (stacks(Drake.OCEAN) > 0) {
-            result.add(new SupportEffects.Support("Ocean-Drachen: Heilung alle 5 s (bei halbem Leben)",
+            result.add(new SupportEffects.Support("Ocean Drakes: heal every 5s (at half HP)",
                     0.02 * stacks(Drake.OCEAN) * f.maxHealth() / 2, false));
         }
         if (soul == Drake.OCEAN) {
-            result.add(new SupportEffects.Support("Ocean-Drachenseele: Heilung über 4 s",
+            result.add(new SupportEffects.Support("Ocean Soul: heal over 4s",
                     (150 + 0.26 * f.bonusAd() + 0.17 * f.abilityPower() + 0.07 * f.bonusHealth()) * power, false));
         }
         if (soul == Drake.MOUNTAIN) {
-            result.add(new SupportEffects.Support("Mountain-Drachenseele: Schild nach 5 s ohne Schaden",
+            result.add(new SupportEffects.Support("Mountain Soul: shield after 5s without damage",
                     (220 + 0.16 * f.bonusAd() + 0.12 * f.abilityPower() + 0.12 * f.bonusHealth()) * power, true));
         }
         return result;
@@ -123,13 +129,13 @@ public record Objectives(List<Integer> drakes, Drake soul, int baronMinute, int 
     public List<RuneNotes.Note> notes() {
         List<RuneNotes.Note> notes = new ArrayList<>();
         if (soul == Drake.CHEMTECH) {
-            notes.add(new RuneNotes.Note("Chemtech-Drachenseele: Schadensminderung", "13 %", "unter 50 % Leben, Schaden +13 %"));
+            notes.add(new RuneNotes.Note("Chemtech Soul: damage reduction", "13 %", "below 50 % HP, damage +13 %"));
         }
         if (soul == Drake.CLOUD) {
-            notes.add(new RuneNotes.Note("Cloud-Drachenseele: Lauftempo nach der Ultimate", "60 %", "6 s, alle 30 s"));
+            notes.add(new RuneNotes.Note("Cloud Soul: MS after ultimate", "60 %", "6s, every 30s"));
         }
         if (elderMinute > 0) {
-            notes.add(new RuneNotes.Note("Ältester Drache: Hinrichtung", "unter 20 % Leben", ""));
+            notes.add(new RuneNotes.Note("Elder Drake: Execute", "below 20 % HP", ""));
         }
         return notes;
     }

@@ -1,23 +1,7 @@
-// Ansicht "Abilities": Fähigkeiten je Rang, Abklingzeit mit Ability Haste, Wiki-Details, Schadensvorschau.
-import { html, useMemo, useEffect, useState } from '/vendor/htm-preact.js';
-import {
-  useStore, useViewState, useFetch, useSettled, select, go, normalize, matchesChampion, number, percent, setPref, 
-} from './core.js';
-import {
-  Img, Card, Button, Select, SearchInput, Slider, DataGrid, VirtualTable, MasterDetail, Empty, Skeleton, ErrorNote,
-  TargetControl, PassiveControl, usePassiveQuery,
-} from './ui.js';
-import { useBuildQuery, useBuildItems, runePageRunes } from './build.js';
-
-const DEFAULTS = { q: '' };
-/** Wartezeit vor dem ersten Wiki-Abruf eines noch nicht geladenen Champions (Durchklicken der Liste). */
-const WIKI_DELAY = 300;
-const LEVELS = Array.from({ length: 18 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
-
-const COLUMNS = [{
-  key: 'name', title: 'Champion', width: '240px',
-  render: (c) => html`<div class="cell-hero"><${Img} src=${c.icon} size=${32} cls="round" /><div><strong>${c.name}</strong></div></div>`,
-}];
+// Fähigkeiten: Karten je Fähigkeit (Simulator und Detailfenster eines Champions) und Beschwörerzauber.
+import { html, useMemo, useState } from '/vendor/htm-preact.js';
+import { useFetch, number } from './core.js';
+import { Img, Card, Button, DataGrid, Skeleton, ErrorNote } from './ui.js';
 
 /** Obergrenze für Ability Haste samt Basic/Ultimate Haste laut Wiki (83,33 % kürzer). */
 const HASTE_CAP = 500;
@@ -25,119 +9,88 @@ const HASTE_CAP = 500;
 const withHaste = (base, haste, cap = HASTE_CAP) => (base * 100) / (100 + Math.min(cap, Math.max(0, haste)));
 const seconds = (value) => number(Number(value.toFixed(2)));
 
-export function AbilitiesView({ id }) {
-  const data = useStore((s) => s.data);
-  const [view, setView] = useViewState('abilities', DEFAULTS);
-  const sorted = useMemo(() => [...data.champions].sort((a, b) => a.name.localeCompare(b.name, 'de')), [data]);
-  const visible = useMemo(() => {
-    const q = normalize(view.q);
-    return sorted.filter((c) => !q || matchesChampion(c, q));
-  }, [sorted, view.q]);
-
-  useEffect(() => {
-    if (id && data.championById.has(id) && !visible.some((c) => c.id === id)) {
-      setView({ q: '' });
-    }
-  }, [id]);
-
-  const champion = id ? data.championById.get(id) : null;
-  // Gleiches Element wie beim letzten Rendern: Preact überspringt das Detail beim Tippen in die Suche.
-  const detail = useMemo(() => (champion ? html`<${AbilityDetail} key=${champion.id} champion=${champion} />`
-    : html`<div class="detail"><${Empty} title="Champion auswählen">Wähle links einen Champion für Fähigkeiten, Abklingzeiten und Schadensvorschau.<//>
-        <${SummonerSpells} data=${data} haste=${0} startTable=${true} /></div>`), [champion, data]);
-  const master = html`<div class="pane">
-    <div class="toolbar"><${SearchInput} value=${view.q} onInput=${(q) => setView({ q })} placeholder="Champion suchen …" /></div>
-    <${VirtualTable} rows=${visible} columns=${COLUMNS} rowKey=${(c) => c.id} selected=${id} rowHeight=${44}
-      onSelect=${(c) => select('abilities', c.id)} onDeselect=${() => select('abilities', null)} empty="Keine Champions gefunden" />
-  </div>`;
-
-  return html`<${MasterDetail} name="abilities" detailKey=${id} initial=${0.22} min=${0.15} max=${0.45} master=${master}
-    detail=${detail} />`;
-}
-
-function AbilityDetail({ champion }) {
-  const data = useStore((s) => s.data);
-  const haste = useStore((s) => s.prefs.haste);
-  const previewLevel = useStore((s) => s.prefs.previewLevel);
-  const build = useBuildItems();
-  const runeCount = useStore((s) => runePageRunes(s.runePage).length);
-  const buildQuery = useBuildQuery();
-  const details = useFetch(`/api/champions/${champion.id}/detail`);
-  const [champStacks, setChampStacks] = useState(0);
-  const passiveQuery = usePassiveQuery(champion.id);
-  const insightsUrl = `/api/champions/${champion.id}/insights?level=${previewLevel}&${buildQuery}${champStacks ? `&champStacks=${champStacks}` : ''}${passiveQuery}`;
-  // Erster Wiki-Abruf erst, wenn der Champion kurz ausgewählt bleibt (Durchklicken der Liste); aus dem Speicher sofort.
-  const settled = useSettled(insightsUrl, WIKI_DELAY);
-  const insights = useFetch(settled ? insightsUrl : null, { keep: true });
-  const hasBuild = build.length > 0 || runeCount > 0;
-
-  let previewInfo = 'Lade Wiki-Daten …';
-  const source = [build.length ? `${build.length} Items` : '', runeCount ? `${runeCount} Runen` : ''].filter(Boolean).join(' und ');
-  if (insights.error) {
-    previewInfo = `Wiki nicht verfügbar: ${insights.error.message}`;
-  } else if (insights.data && insights.data.disabled) {
-    previewInfo = 'Wiki-Zusatzdaten sind in den Einstellungen deaktiviert.';
-  } else if (insights.data) {
-    previewInfo = hasBuild
-      ? `${source} aus dem Build-Rechner – „mit Build“ vor Resistenzen.`
-      : 'Ohne Items und Runen (Build-Rechner ist leer) – „mit Build“ vor Resistenzen.';
+/** Alle Fähigkeiten eines Champions ohne Setup; `insights` sind die Wiki-Werte. */
+function AbilityList({ championId, insights }) {
+  const details = useFetch(`/api/champions/${championId}/detail`);
+  if (details.error) {
+    return html`<${ErrorNote} prefix="Fähigkeiten nicht verfügbar" error=${details.error} />`;
   }
+  if (!details.data) {
+    return html`<${Skeleton} lines=${8} />`;
+  }
+  return details.data.abilities.map((a) => html`<${AbilityCard} key=${a.slot} ability=${a}
+    staticCooldown=${(insights?.staticCooldowns || []).includes(a.slot)}
+    wiki=${insights?.abilities?.[a.slot]} />`);
+}
 
-  return html`<div class="detail">
-    <header class="plain-hero">
-      <${Img} src=${champion.icon} size=${72} cls="hero-icon" />
-      <div class="hero-text">
-        <h1>${champion.name}</h1>
-        <p class="hero-sub">${champion.title}</p>
-      </div>
-      <${Button} icon="arrow" onClick=${() => go('champions', champion.id)}>Zum Champion<//>
-    </header>
-
-    <div class="control-bar">
-      <div class="control-grow">
-        <div class="control-label">Ability Haste <strong>${haste}</strong> <span class="muted">(${percent(haste / (100 + haste))} weniger Abklingzeit)</span></div>
-        <${Slider} label="Ability Haste" value=${haste} min=${0} max=${200} step=${5} onInput=${(value) => setPref({ haste: value })} ticks=${[0, 50, 100, 150, 200]} />
-      </div>
-      <div>
-        <div class="control-label">Vorschau-Level</div>
-        <${Select} label="Vorschau-Level" value=${String(previewLevel)} options=${LEVELS} onChange=${(value) => setPref({ previewLevel: Number(value) })} />
-      </div>
-    </div>
-    <p class="muted small">Schadensvorschau: ${previewInfo}</p>
-    <${PassiveControl} championId=${champion.id} passives=${insights.data && insights.data.passives} />
-    <${TargetControl} />
-    ${insights.data && insights.data.championStacks ? html`<div class="rune-effect">
-      <div class="rune-effect-control">
-        <span class="control-label">${insights.data.championStacks.label}: <strong>${champStacks}</strong></span>
-        <${Slider} label=${insights.data.championStacks.label} value=${champStacks} min=${0} max=${insights.data.championStacks.max}
-          step=${insights.data.championStacks.step} onInput=${setChampStacks} />
-      </div>
-    </div>` : null}
-
-    ${details.loading ? html`<${Skeleton} lines=${8} />` : null}
-    ${details.error ? html`<${ErrorNote} prefix="Fähigkeiten nicht verfügbar" error=${details.error} />` : null}
-    ${details.data ? details.data.abilities.map((a) => html`<${AbilityCard} key=${a.slot} ability=${a} haste=${haste}
-      buildHaste=${hasBuild && insights.data && insights.data.haste ? insights.data.haste[a.slot] : null}
-      staticCooldown=${Boolean(insights.data && (insights.data.staticCooldowns || []).includes(a.slot))}
-      wiki=${insights.data && insights.data.abilities ? insights.data.abilities[a.slot] : null} />`) : null}
-
-    <${SummonerSpells} data=${data} haste=${insights.data ? insights.data.summonerSpellHaste || 0 : 0} />
+/** Zeile je Fähigkeit auf dem Rang des Setups: Schaden, am Ziel, Abklingzeit; ein Klick klappt alle Werte auf. */
+export function AbilityRows({ championId, insights, ranks }) {
+  const details = useFetch(`/api/champions/${championId}/detail`);
+  const [open, setOpen] = useState(null);
+  if (details.error) {
+    return html`<${ErrorNote} prefix="Fähigkeiten nicht verfügbar" error=${details.error} />`;
+  }
+  if (!details.data) {
+    return html`<${Skeleton} lines=${5} />`;
+  }
+  return html`<div class="card sim-abilities">
+    <div class="sim-ability head"><span></span><span>Fähigkeit</span><span>Rang</span><span>Schaden</span><span>am Ziel</span><span>Abklingzeit</span></div>
+    ${details.data.abilities.map((a) => {
+      const wiki = insights?.abilities?.[a.slot];
+      const fixed = (insights?.staticCooldowns || []).includes(a.slot);
+      const haste = insights?.haste?.[a.slot] ?? 0;
+      const rank = a.passive ? 0 : ranks['QWER'.indexOf(a.slot)] ?? 0;
+      const at = (values) => (rank > 0 && values && values[rank - 1]) || '–';
+      const line = damageLine(wiki);
+      const cooldown = rank > 0 ? cooldownsOf(a, wiki)[rank - 1] : 0;
+      return html`<div key=${a.slot}>
+        <button type="button" class="sim-ability" aria-expanded=${open === a.slot} onClick=${() => setOpen(open === a.slot ? null : a.slot)}>
+          <${Img} src=${a.icon} size=${32} />
+          <span><strong>${a.slotLabel} · ${a.name}</strong>${line && rank > 0 ? html`<small class="muted">${line.label}</small>` : null}</span>
+          <span>${a.passive ? '–' : rank}</span><span>${at(line?.previews)}</span><strong>${at(line?.target)}</strong>
+          <span>${cooldown > 0 ? `${seconds(fixed ? cooldown : withHaste(cooldown, haste))} s` : '–'}</span>
+        </button>
+        ${open === a.slot ? html`<${AbilityCard} ability=${a} buildHaste=${haste} staticCooldown=${fixed} wiki=${wiki} />` : null}
+      </div>`;
+    })}
   </div>`;
 }
 
-function AbilityCard({ ability: a, haste, buildHaste, staticCooldown, wiki }) {
+/** Schadenszeile wie in der Kampf-Rechnung: die Gesamtzeile, sonst die erste. */
+function damageLine(wiki) {
+  const lines = (wiki || []).flatMap((w) => w.levelings).filter((l) => l.previews && l.previews.length && /damage/i.test(l.label));
+  return lines.find((l) => /^total/i.test(l.label)) || lines[0] || null;
+}
+
+/** Fenster „Im Detail“: Fähigkeiten eines Champions zum Nachschlagen, ohne das Setup im Simulator zu ändern. */
+export function AbilityReference({ championId }) {
+  const insights = useFetch(`/api/champions/${championId}/insights?level=1`);
+  return html`${insights.error ? html`<${ErrorNote} prefix="Wiki nicht verfügbar" error=${insights.error} />` : null}
+    <${AbilityList} championId=${championId} insights=${insights.data} />`;
+}
+
+/** Abklingzeiten je Rang; Data Dragon nennt bei einzelnen Fähigkeiten (z. B. Kalista E) nur Nullen, dann gelten die des Wikis. */
+function cooldownsOf(a, wiki) {
+  const own = wiki && wiki[0] ? wiki[0].cooldowns : [];
+  return a.cooldowns.every((c) => c === 0) && own.some((c) => c > 0)
+    ? Array.from({ length: a.ranks }, (_, i) => own[Math.min(i, own.length - 1)]) : a.cooldowns;
+}
+
+/**
+ * Eine Fähigkeit mit Rängen, Abklingzeit und Wiki-Werten.
+ *
+ * @param buildHaste Ability Haste des Setups für diese Fähigkeit; {@code null} = ohne Setup
+ */
+export function AbilityCard({ ability: a, buildHaste = null, staticCooldown, wiki }) {
   const ranks = Array.from({ length: a.ranks }, (_, i) => i);
-  // Data Dragon nennt bei einzelnen Fähigkeiten (z. B. Kalista E) nur Nullen; dann gelten die Werte des Wikis.
-  const wikiCooldowns = a.cooldowns.every((c) => c === 0) && wiki && wiki[0] && wiki[0].cooldowns.some((c) => c > 0) ? wiki[0].cooldowns : null;
-  const cooldowns = wikiCooldowns ? ranks.map((i) => wikiCooldowns[Math.min(i, wikiCooldowns.length - 1)]) : a.cooldowns;
+  const cooldowns = cooldownsOf(a, wiki);
   const cooldownRow = (label, value) => [label, ...ranks.map((i) => html`<strong>${i < cooldowns.length ? seconds(withHaste(cooldowns[i], value)) : '–'}</strong>`)];
   // Statische Abklingzeiten verringert Haste laut Wiki nicht.
   const hasteRows = staticCooldown || cooldowns.length === 0 ? [] : [
-    cooldownRow('Abklingzeit mit Haste (s)', haste),
-    ...(typeof buildHaste === 'number' ? [cooldownRow(`Abklingzeit mit Build (${Number(buildHaste.toFixed(1))} Haste)`, buildHaste)] : []),
+    ...(buildHaste ? [cooldownRow(`Abklingzeit im Setup (${Number(buildHaste.toFixed(1))} Haste)`, buildHaste)] : []),
   ];
   const rows = [
-    [staticCooldown ? 'Abklingzeit statisch (s)' : 'Abklingzeit Basis (s)', ...(wikiCooldowns ? cooldowns.map(seconds) : a.cooldownTexts)],
+    [staticCooldown ? 'Abklingzeit statisch (s)' : 'Abklingzeit Basis (s)', ...(cooldowns === a.cooldowns ? a.cooldownTexts : cooldowns.map(seconds))],
     ...hasteRows,
     [a.costType ? `Kosten (${a.costType})` : 'Kosten', ...a.costs],
     ['Reichweite', ...a.ranges],
@@ -153,7 +106,7 @@ function AbilityCard({ ability: a, haste, buildHaste, staticCooldown, wiki }) {
     <p class="prose">${a.description}</p>
     ${a.hasRankTable ? html`<${DataGrid} head=${['Wert', ...ranks.map((i) => `Rang ${i + 1}`)]} rows=${rows} />` : null}
     ${staticCooldown ? html`<p class="muted small">Statische Abklingzeit laut Wiki: Ability Haste verringert sie nicht.</p>` : null}
-    ${wiki ? wiki.map((w, i) => html`<${WikiBox} key=${i} ability=${w} />`) : null}
+    ${wiki ? wiki.map((w, i) => html`<${WikiBox} key=${i} ability=${w} plain=${buildHaste === null} />`) : null}
   </section>`;
 }
 
@@ -167,7 +120,7 @@ const SPELL_HASTE_STEPS = [
 ];
 
 /** Beschwörerzauber von Summoner's Rift mit Summoner Spell Haste aus dem Build (eigene Haste-Art, kein Cap). */
-function SummonerSpells({ data, haste, startTable = false }) {
+export function SummonerSpells({ data, haste, startTable = false }) {
   const [table, setTable] = useState(startTable);
   const spells = useMemo(() => [...data.spellByKey.values()].filter((s) => s.classic && s.cooldown > 0)
     .sort((a, b) => a.name.localeCompare(b.name, 'de')), [data]);
@@ -201,7 +154,8 @@ function SummonerSpells({ data, haste, startTable = false }) {
   <//>`;
 }
 
-function WikiBox({ ability: w }) {
+/** Werte laut Wiki; `plain` ohne die Zeilen, die ein Setup voraussetzen. */
+function WikiBox({ ability: w, plain }) {
   const ranks = Array.from({ length: w.ranks }, (_, i) => i);
   const rows = [];
   w.levelings.forEach((l) => {
@@ -210,8 +164,11 @@ function WikiBox({ ability: w }) {
       return;
     }
     rows.push([l.label, ...ranks.map((r) => l.values[r] ?? ''), html`<span class="muted">${l.ratios}</span>`]);
+    if (plain) {
+      return;
+    }
     if (l.previews.length) {
-      rows.push([html`<strong class="preview-label">mit Build</strong>`, ...ranks.map((r) => html`<strong>${l.previews[r] ?? ''}</strong>`),
+      rows.push([html`<strong class="preview-label">im Setup</strong>`, ...ranks.map((r) => html`<strong>${l.previews[r] ?? ''}</strong>`),
         l.complete ? '' : html`<span class="muted">(Ratios auf Zielwerte nicht eingerechnet)</span>`]);
     }
     if (l.support) {

@@ -1,6 +1,6 @@
 // Wiederverwendbare Bausteine: Icons, Bilder, Karten, Regler, virtualisierte Tabelle, Geteilte Ansicht.
 import { html, useState, useEffect, useLayoutEffect, useRef, Component } from '/vendor/htm-preact.js';
-import { api, store, useStore, useWinRateClass, go, nextSort, sortRows, setPref, DEFAULT_TARGET } from './core.js';
+import { api, store, useStore, useWinRateClass, go, nextSort, sortRows} from './core.js';
 import { toggleFavorite, shownRole } from './favorites.js';
 import { reportError } from './errors.js';
 
@@ -682,11 +682,28 @@ export function Dialog({ title, cls = '', onClose, onKeyDown, children }) {
   </div>`;
 }
 
+/** Dialog mit Inhalt und Fußzeile; Escape schließt. */
+export function Modal({ title, children, onClose, footer, cls = '' }) {
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  return html`<${Dialog} title=${title} cls=${cls} onClose=${onClose}>
+    <div class="modal-body">${children}</div>
+    ${footer ? html`<footer class="modal-foot">${footer}</footer>` : null}
+  <//>`;
+}
+
 /**
  * Auswahl-Dialog mit Suchfeld und Kacheln (`children`): Das Feld hat den Fokus, Escape schließt, Enter ruft `onEnter`
  * (die aufrufende Auswahl nimmt dann den ersten passenden Eintrag).
  */
-export function PickerDialog({ title, query, onQuery, placeholder, onEnter, onClose, children }) {
+export function PickerDialog({ title, query, onQuery, placeholder, onEnter, onClose, cls = '', children }) {
   const input = useRef();
   useEffect(() => input.current.focus(), []);
   const onKeyDown = (e) => {
@@ -696,7 +713,7 @@ export function PickerDialog({ title, query, onQuery, placeholder, onEnter, onCl
       onEnter();
     }
   };
-  return html`<${Dialog} title=${title} cls="draft-picker" onClose=${onClose} onKeyDown=${onKeyDown}>
+  return html`<${Dialog} title=${title} cls=${`draft-picker ${cls}`} onClose=${onClose} onKeyDown=${onKeyDown}>
     <label class="search">
       <${Icon} name="search" size=${16} />
       <input ref=${input} type="search" value=${query} spellcheck="false" placeholder=${placeholder}
@@ -757,102 +774,5 @@ export function ConfirmHost() {
         </button>
       </footer>
     </div>
-  </div>`;
-}
-
-/** Schalter und Regler für das Ziel, gegen das der Build-Rechner Schaden rechnet (gilt für alle Ansichten). */
-/** Reglerstände der Passiven je Champion; 0 = nicht eingerechnet. */
-export function usePassiveQuery(championId) {
-  const values = useStore((s) => (s.prefs.passives || {})[championId]) || {};
-  const set = Object.entries(values).filter(([, value]) => value).map(([key, value]) => `${key}:${value}`);
-  return set.length ? `&passives=${set.join(',')}` : '';
-}
-
-export function PassiveControl({ championId, passives }) {
-  const all = useStore((s) => s.prefs.passives) || {};
-  if (!passives) return null;
-  const values = all[championId] || {};
-  const set = (key, value) => setPref({ passives: { ...all, [championId]: { ...values, [key]: value } } });
-  const { controls, applied, unread } = passives;
-  if (!controls.length && !applied.length && !unread.length) return null;
-  return html`<div>
-    ${controls.map((c) => {
-      // Aphelios hat immer eine Hauptwaffe: ohne Wahl rechnet der Server mit Calibrum.
-      const min = c.key === 'waffe' ? 1 : 0;
-      const value = values[c.key] || min;
-      return html`<div class="rune-effect" key=${c.key}><div class="rune-effect-control">
-        <span class="control-label">${c.label}: <strong>${value || 'aus'}</strong></span>
-        <${Slider} label=${c.label} value=${value} min=${min} max=${c.max} step=${1} onInput=${(v) => set(c.key, v)} />
-      </div></div>`;
-    })}
-    ${applied.length ? html`<p class="muted">Eingerechnete Passiven: ${applied.join(', ')}</p>` : null}
-    ${unread.length ? html`<p class="muted">Nicht eingerechnet, Wiki-Text geändert: ${unread.join(', ')}</p>` : null}
-  </div>`;
-}
-
-/** Drachen in der Reihenfolge, in der der Server sie erwartet. */
-export const DRAKES = ['Infernal', 'Mountain', 'Ocean', 'Cloud', 'Hextech', 'Chemtech'];
-
-const SPELLS = [['ignite', 'Ignite'], ['barrier', 'Barrier'], ['heal', 'Heal']];
-
-/**
- * So viele Drachen einer Art sind noch möglich: vier insgesamt aus höchstens drei Arten, nur die Art des Rifts
- * mehrfach. Wie `Objectives.of` im Server.
- */
-function drakeLimit(drakes, drake, wanted) {
-  const others = DRAKES.filter((d) => d !== drake).map((d) => drakes[d] || 0);
-  if (others.filter(Boolean).length >= 3) return 0;
-  const free = 4 - others.reduce((a, b) => a + b, 0);
-  return Math.max(0, Math.min(wanted, free, others.some((n) => n > 1) ? 1 : 4));
-}
-
-/** Beschwörerzauber (höchstens zwei), Drachen-Stacks mit der daraus folgenden Seele, Baron und Ältester Drache (`prefs.buffs`). */
-export function BuffControl() {
-  const buffs = useStore((s) => s.prefs.buffs) || {};
-  const set = (patch) => setPref({ buffs: { ...buffs, ...patch } });
-  const spells = buffs.spells || [];
-  // Ältere gespeicherte Stände in Reihenfolge auf das Mögliche kürzen.
-  const drakes = DRAKES.reduce((kept, d) => ({ ...kept, [d]: drakeLimit(kept, d, (buffs.drakes || {})[d] || 0) }), {});
-  const soul = DRAKES.reduce((n, d) => n + drakes[d], 0) === 4 ? DRAKES.find((d) => drakes[d] > 1) : null;
-  const [open, setOpen] = useState(false);
-  const slider = (label, value, min, max, step, onInput) => html`<div class="rune-effect-control" key=${label}>
-    <span class="control-label">${label}: <strong>${value}</strong></span>
-    <${Slider} label=${label} value=${value} min=${min} max=${max} step=${step} onInput=${onInput} />
-  </div>`;
-  const active = spells.length + DRAKES.filter((d) => drakes[d]).length + (soul ? 1 : 0)
-    + (buffs.baron ? 1 : 0) + (buffs.elder ? 1 : 0);
-  return html`<div class="rune-effect">
-    <button type="button" class="stat-more" aria-expanded=${open} onClick=${() => setOpen(!open)}>
-      Beschwörerzauber, Drachen und Baron${active ? ` (${active} aktiv)` : ''}<${Icon} name="chevron" size=${14} /></button>
-    ${open ? html`
-      <div class="buff-group">${SPELLS.map(([id, label]) => html`<${Switch} key=${id} checked=${spells.includes(id)}
-        onChange=${(on) => set({ spells: on ? [...spells, id].slice(-2) : spells.filter((s) => s !== id) })}>${label}<//>`)}</div>
-      <div class="buff-group">${DRAKES.map((d) => slider(`${d}-Drachen`, drakes[d] || 0, 0, 4, 1, (v) => set({ drakes: { ...drakes, [d]: drakeLimit(drakes, d, v) } })))}</div>
-      <div class="buff-group"><span class="muted small">Höchstens 4 Drachen aus 3 Arten, nur die Art des Rifts mehrfach.
-        Drachenseele: <strong>${soul || 'erst mit 4 Drachen'}</strong></span></div>
-      <div class="buff-group"><${Switch} checked=${Boolean(buffs.baron)} onChange=${(baron) => set({ baron })}>Baron-Buff<//>
-      ${buffs.baron ? slider('Baron getötet in Minute', buffs.baronMinute || 25, 20, 40, 2, (v) => set({ baronMinute: v })) : null}</div>
-      <div class="buff-group"><${Switch} checked=${Boolean(buffs.elder)} onChange=${(elder) => set({ elder })}>Ältester Drache<//>
-      ${buffs.elder ? slider('Ältester Drache in Minute', buffs.elderMinute || 35, 25, 45, 2, (v) => set({ elderMinute: v })) : null}</div>
-    ` : null}
-  </div>`;
-}
-
-export function TargetControl() {
-  const saved = useStore((s) => s.prefs.target);
-  const target = { ...DEFAULT_TARGET, ...saved };
-  const set = (patch) => setPref({ target: { ...target, ...patch } });
-  const slider = (key, label, max, step) => html`<div class="rune-effect-control">
-    <span class="control-label">${label}: <strong>${target[key]}</strong></span>
-    <${Slider} label=${`Ziel: ${label}`} value=${target[key]} min=${0} max=${max} step=${step} onInput=${(v) => set({ [key]: v })} />
-  </div>`;
-  const fight = useStore((s) => s.prefs.fightSeconds) || 0;
-  return html`<div class="rune-effect">
-    <div class="rune-effect-control">
-      <span class="control-label">Kampfdauer: <strong>${fight ? `${fight} s` : 'aus'}</strong></span>
-      <${Slider} label="Kampfdauer in Sekunden" value=${fight} min=${0} max=${30} step=${1} onInput=${(v) => setPref({ fightSeconds: v })} />
-    </div>
-    <${Switch} checked=${target.on} onChange=${(on) => set({ on })}>Gegen Ziel rechnen<//>
-    ${target.on ? html`${slider('maxHp', 'Leben', 6000, 100)}${slider('hpPct', 'Aktuelles Leben in %', 100, 5)}${slider('bonusHp', 'Bonus-Leben', 3000, 100)}${slider('armor', 'Rüstung', 300, 5)}${slider('mr', 'Magieresistenz', 300, 5)}` : null}
   </div>`;
 }

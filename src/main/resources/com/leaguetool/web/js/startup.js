@@ -1,7 +1,8 @@
 // Spieldaten laden und den Oberflächen-Zustand speichern: die Stellen, die Build und Favoriten mit prüfen.
-import { BUILD_MODES, MAX_BUILD, isJunglePet, markBoots, sanitizeRunePage, shapeRunePage } from './build.js';
-import { MAX_SUMMONER_FAVORITES, ROLES, api, clearResponseCache, gamePatch, store, toast } from './core.js';
+import { markBoots } from './build.js';
+import { MAX_SUMMONER_FAVORITES, api, clearResponseCache, gamePatch, store, toast } from './core.js';
 import { sanitizeFavoriteInfo, sanitizeFavorites } from './favorites.js';
+import { migrateSim, sanitizeSim } from './sim-setup.js';
 import { reportUnexpected } from './errors.js';
 
 // ------------------------------------------------------------------ Spieldaten
@@ -67,11 +68,7 @@ async function loadBootstrap() {
     store.set({
       data,
       bootError: null,
-      // Unbekannte IDs (nach einem Patch) fallen weg, ein Jungle-Pet außerhalb des Jungle-Modus auch.
-      build: store.get().build.filter((id) => data.itemById.has(id)
-        && (store.get().buildMode === 'jungle' || !isJunglePet(data.itemById.get(id)))),
-      buildBoots: data.itemById.has(store.get().buildBoots) ? store.get().buildBoots : null,
-      runePage: sanitizeRunePage(store.get().runePage, data),
+      ...simPatch(data),
       status: `Patch ${gamePatch(data.patch)} geladen: ${data.champions.length} Champions`
         + (data.offline ? ' (offline aus dem Cache)' : ''),
     });
@@ -87,7 +84,16 @@ async function loadBootstrap() {
 
 // ------------------------------------------------------------------ Zustand speichern
 
-const PERSISTED = ['theme', 'filter', 'dataSource', 'build', 'buildMode', 'buildBoots', 'buildChampion', 'buildRole', 'runePage', 'split', 'prefs', 'summonerRecent', 'summonerFavorites', 'summonerLast', 'favorites', 'favoriteInfo', 'avoid', 'window', 'draftDetailsOpen', 'draftAssessmentOpen', 'draftLanesOpen', 'draftOverviewOpen', 'draftFearlessLocksOpen'];
+let savedState = null; // gelesener Stand, bis der Simulator daraus übernommen ist
+
+/** Simulator-Zustand zu den Spieldaten: beim ersten Mal aus dem gespeicherten Stand, sonst der laufende, neu geprüft. */
+function simPatch(data) {
+  const sim = store.get().sim ?? savedState?.sim ?? (savedState && migrateSim(savedState, data));
+  return sim ? { sim: sanitizeSim(sim, data) } : {};
+}
+
+// `build…` und `runePage` stammen aus der Zeit vor dem Simulator und bleiben für den Rückweg auf eine ältere Version liegen.
+const PERSISTED = ['theme', 'filter', 'dataSource', 'build', 'buildMode', 'buildBoots', 'buildChampion', 'buildRole', 'runePage', 'sim', 'split', 'prefs', 'summonerRecent', 'summonerFavorites', 'summonerLast', 'favorites', 'favoriteInfo', 'avoid', 'window', 'draftDetailsOpen', 'draftAssessmentOpen', 'draftLanesOpen', 'draftOverviewOpen', 'draftFearlessLocksOpen'];
 let saveTimer = null;
 let lastSaved = null;
 
@@ -114,29 +120,11 @@ export async function loadUiState() {
       patch.summonerFavorites = (Array.isArray(patch.summonerFavorites) ? patch.summonerFavorites : [])
         .filter((f) => f && typeof f.riotId === 'string' && typeof f.platform === 'string').slice(0, MAX_SUMMONER_FAVORITES);
     }
-    if (Array.isArray(patch.build)) {
-      patch.build = patch.build.filter((id) => Number.isInteger(id)).slice(0, MAX_BUILD);
-    }
-    // Ältere Stände kannten nur den ADC-Schalter (`buildAdc`).
-    if (patch.buildMode === undefined && saved && saved.buildAdc === true) {
-      patch.buildMode = 'adc';
-    }
-    if (patch.buildMode !== undefined && !BUILD_MODES.some((m) => m.value === patch.buildMode)) {
-      patch.buildMode = '';
-    }
-    if (patch.buildBoots !== undefined && !Number.isInteger(patch.buildBoots)) {
-      patch.buildBoots = null;
-    }
-    if (patch.buildChampion !== undefined && typeof patch.buildChampion !== 'string') {
-      patch.buildChampion = null;
-    }
-    if (patch.buildRole !== undefined && !ROLES.some((r) => r.value === patch.buildRole)) {
-      patch.buildRole = '';
-    }
-    if (patch.runePage !== undefined) {
-      const { data } = store.get();
-      patch.runePage = data ? sanitizeRunePage(patch.runePage, data) : shapeRunePage(patch.runePage);
-    }
+    // Der Simulator wird erst mit den Spieldaten geprüft (Champions, Items und Runen müssen bekannt sein).
+    savedState = saved || {};
+    delete patch.sim;
+    const { data } = store.get();
+    Object.assign(patch, data ? simPatch(data) : {});
     store.set(patch);
   } catch (error) {
     reportUnexpected(error);
@@ -190,7 +178,8 @@ function trackWindow() {
 
 function snapshot() {
   const state = store.get();
-  return JSON.stringify(Object.fromEntries(PERSISTED.map((key) => [key, state[key]])));
+  // Ohne Spieldaten ist der Simulator noch nicht geladen: Der gespeicherte Stand darf dann nicht verloren gehen.
+  return JSON.stringify(Object.fromEntries(PERSISTED.map((key) => [key, key === 'sim' ? state.sim ?? savedState?.sim : state[key]])));
 }
 
 function scheduleSave() {

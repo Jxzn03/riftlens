@@ -103,7 +103,7 @@ final class LogFilter {
 
     // ---- Fehler der Oberfläche: feste Werte und die Formen, in denen Chromium seine Meldungen schreibt
     private static final Set<String> UI_KINDS = Set.of("render", "error", "promise");
-    private static final Set<String> UI_VIEWS = Set.of("draft", "champions", "items", "runes", "abilities", "summoner",
+    private static final Set<String> UI_VIEWS = Set.of("draft", "champions", "items", "simulator", "summoner",
             "patch");
     private static final Set<String> UI_NAMES = Set.of("Error", "TypeError", "ReferenceError", "RangeError",
             "SyntaxError", "URIError", "EvalError", "AggregateError", "InternalError", "DOMException", "AbortError",

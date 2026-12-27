@@ -1,4 +1,4 @@
-# RiftLens – Items-Tab und Build-Rechner
+# RiftLens – Items-Tab
 
 Ergänzt [`nutzung.md`](nutzung.md).
 
@@ -15,38 +15,15 @@ nach der Anzahl der Stats. Die Stat-Namen folgen der eingestellten Data-Dragon-S
 
 ## Build-Rechner
 
-Items kommen auf drei Wegen in den Build: über „+“ auf einem leeren Platz (Auswahlfenster mit Suche nach Name oder
-Kategorie, Enter nimmt das erste passende Item), per Ziehen einer Zeile aus der Item-Liste auf einen Platz oder im
-Detail über „Zum Build hinzufügen“. Ein Klick auf ein Item im Build zeigt dessen Details. Die Items lassen sich per
-Ziehen umordnen, und wer eines auf die Item-Liste zieht, entfernt es aus dem Build.
+Unter der Liste steht der Build-Rechner. Er bearbeitet denselben Build wie die linke Seite im
+[Simulator](nutzung-simulator.md) (bei mehreren Varianten die gewählte); was an einer Stelle geändert wird, gilt auch an
+der anderen.
 
-Boots, Support-Item, Jungle-Pet und jedes fertige Item passen je nur einmal in den Build (Komponenten auch mehrfach),
-Trinkets und Verbrauchsgegenstände gar nicht; solche Items sind im Auswahlfenster und bei „Zum Build hinzufügen“
-ausgegraut und lassen sich nicht hineinziehen. Die Rolle (Feld neben der Champion-Auswahl, siehe unten) stellt den
-Build-Rechner ein; Top ändert nichts:
-
-- **ADC:** 6 normale Items, Boots liegen auf einem festen 7. Platz und zählen in allen Berechnungen mit. „+“ auf dem
-  leeren Boots-Platz öffnet die Auswahl mit den Boots.
-- **Mid:** Boots werden zur aufgewerteten Variante, bei einer anderen Rolle wieder zur normalen. Aufgewertete Boots
-  lassen sich nur mit Mid hinzufügen.
-- **Support:** World Atlas und Runic Compass werden zu Bounty of Worlds, bei einer anderen Rolle wieder zu World Atlas;
-  eine gewählte Endstufe bleibt. Ohne Champion stellt ein Support-Item die Rolle von selbst auf Support.
-- **Jungle:** Nur dann lässt sich ein Jungle-Pet (Scorchclaw Pup, Gustwalker Hatchling, Mosstomper Seedling) in den
-  Build legen, höchstens eins. Es kommt nie von selbst hinein, weil es sich im Spielverlauf auflöst und den Platz
-  freigibt. Bei einer anderen Rolle wird das Pet entfernt.
-
-## Champion und Rolle
-
-Über dem Build lässt sich der Champion wählen, auf den der Build angewendet wird, daneben die Rolle. Mit Champion gilt
-„Auto“ (die häufigste Rolle aus bereits geladener, notfalls älterer Statistik; es wird dafür nichts abgerufen) oder
-eine von Hand gewählte Rolle, die auch im Champions-Tab gilt. Bleibt die Rolle unbekannt, wirkt sie wie Top. Ohne
-Champion wählt das Feld die Rolle direkt (Top, Jungle, Mid, ADC, Support). „In Build-Rechner“ bei
-einer Runenseite im Champions-Tab übernimmt auch den Champion, „Champion entfernen“ neben „Leeren“ setzt ihn zurück;
-beide Knöpfe und die Auswahl „Kein Champion“ stellen die Rolle auf Top. Mit Champion lassen sich
-Support-Items nur in der Rolle Support hinzufügen, bei einer anderen Rolle werden sie entfernt.
-
-Ist die Rune **Jack of All Trades** gewählt, nennt der Build-Rechner die aktuellen Stacks (ab 5 bzw. 10 mit dem Bonus, z. B. „5 Stacks (+5 AD | 8 AP)“, AD gerundet): einer je verschiedener
-Werteart aus den Items (laut Wiki). Die Rechnung nutzt dieselbe Zahl, ein Regler auf der Runenseite entfällt.
+- **Champion und Rolle:** Ein gewählter Champion bekommt seine übliche Rolle, beide lassen sich ändern.
+- **Items:** über „+“, per Ziehen aus der Liste oder dem Baupfad oder im Detail über „In den Build“. Passt ein Item nicht
+  (z. B. schon Boots im Build, falsche Rolle, kein Platz frei), steht der Grund auf dem Knopf bzw. in der Auswahl.
+  Ein Klick auf ein Item im Build zeigt seine Details, Ziehen ordnet um, Ziehen auf die Liste oder das × entfernt.
+- Dazu Gold, Summe der Werte, nicht verrechnete Angaben und die Runenseite.
 
 ## Baupfad, Goldwert und Goldeffizienz
 

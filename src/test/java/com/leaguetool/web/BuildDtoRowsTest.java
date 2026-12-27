@@ -47,7 +47,7 @@ class BuildDtoRowsTest {
         assertEquals("53 / +3", ad.get("dd"));
         assertNull(row(rows, "Leben").get("dd"), "gleiche Werte: kein Hinweis");
         assertEquals("0.625", String.valueOf(row(rows, "Angriffstempo-Ratio").get("base")).replace(',', '.'));
-        assertEquals(18, ((List<?>) row(rows, "Windup").get("values")).size());
+        assertEquals(20, ((List<?>) row(rows, "Windup").get("values")).size());
     }
 
     @Test

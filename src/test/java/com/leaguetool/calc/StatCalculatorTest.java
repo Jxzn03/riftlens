@@ -30,12 +30,12 @@ class StatCalculatorTest {
     }
 
     @Test
-    void levelIsClampedToOneToEighteen() {
+    void skillLevelEndsAtEighteenGrowthAtTwenty() {
         assertEquals(1, StatCalculator.clampLevel(0));
         assertEquals(1, StatCalculator.clampLevel(-5));
         assertEquals(7, StatCalculator.clampLevel(7));
         assertEquals(18, StatCalculator.clampLevel(19));
-        assertEquals(StatCalculator.statAtLevel(590, 104, 18), StatCalculator.statAtLevel(590, 104, 30), EPS);
+        assertEquals(StatCalculator.statAtLevel(590, 104, 20), StatCalculator.statAtLevel(590, 104, 30), EPS);
         assertEquals(590, StatCalculator.statAtLevel(590, 104, 0), EPS);
     }
 
@@ -62,7 +62,7 @@ class StatCalculatorTest {
 
     @Test
     void atLevelClampsLevel() {
-        assertEquals(StatCalculator.atLevel(AHRI, 18), StatCalculator.atLevel(AHRI, 25));
+        assertEquals(StatCalculator.atLevel(AHRI, 20), StatCalculator.atLevel(AHRI, 25));
         assertEquals(1, StatCalculator.atLevel(AHRI, 0).level());
     }
 }

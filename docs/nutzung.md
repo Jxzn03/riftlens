@@ -1,6 +1,6 @@
 # RiftLens – Bedienung im Detail
 
-Ergänzt die [README](../README.md). Items-Tab und Build-Rechner: [`nutzung-items.md`](nutzung-items.md), Draft-Tab: [`nutzung-draft.md`](nutzung-draft.md), Lane-Verlauf: [`nutzung-lane.md`](nutzung-lane.md), Archiv: [`nutzung-archiv.md`](nutzung-archiv.md), Fearless: [`nutzung-fearless.md`](nutzung-fearless.md), Speicherorte und Grenzen: [`konfiguration.md`](konfiguration.md).
+Ergänzt die [README](../README.md). Simulator: [`nutzung-simulator.md`](nutzung-simulator.md), Items-Tab: [`nutzung-items.md`](nutzung-items.md), Draft-Tab: [`nutzung-draft.md`](nutzung-draft.md), Lane-Verlauf: [`nutzung-lane.md`](nutzung-lane.md), Archiv: [`nutzung-archiv.md`](nutzung-archiv.md), Fearless: [`nutzung-fearless.md`](nutzung-fearless.md), Speicherorte und Grenzen: [`konfiguration.md`](konfiguration.md).
 
 ## Startparameter
 
@@ -17,17 +17,14 @@ Smoke-Test empfiehlt sich ein eigenes Home-Verzeichnis (siehe [`konfiguration.md
 
 ### Oberfläche
 
-Die Tabs sind **Draft**, **Champions**, **Items**, **Runen**, **Abilities** und **Summoner**. Champions, Items, Runen und
-Abilities zeigen die Daten aus Data Dragon und Wiki, dazu den Build-Rechner mit Stats, Cooldowns und Schadensvorschau.
-Items-Tab und Build-Rechner (Item-Liste, Hinzufügen per „+“ oder Ziehen, Schalter, Champion und Rolle):
-[`nutzung-items.md`](nutzung-items.md).
+Die Tabs sind **Draft**, **Champions**, **Items**, **Simulator** und **Summoner**. Champions und Items zeigen die Daten aus
+Data Dragon und Wiki, der Simulator rechnet Builds und Kämpfe gegen einen Dummy oder einen anderen Champion:
+[`nutzung-simulator.md`](nutzung-simulator.md). Items-Tab: [`nutzung-items.md`](nutzung-items.md). Runen und Fähigkeiten
+öffnen sich beim Anklicken (auch aus der Schnellsuche) als Fenster zum Nachschlagen; das Setup im Simulator bleibt dabei, wie es ist.
 
-In der Übersicht eines Champions zeigen „Basiswerte“ und „Werte mit Build“ zuerst die Kernwerte; der Pfeil unter der
-Tabelle („Alle Werte“) erweitert sie um alle übrigen. Die Basiswerte nehmen die Werte aus dem LoL-Wiki, ohne Wiki aus Data Dragon (Data Dragon ist z. B. beim
-Angriffsschaden pro Level oft ungenau). Abweichende Werte sind unterstrichen, der Tooltip nennt den Data-Dragon-Wert.
-Dazu kommen Angriffstempo-Ratio, Windup, Positionen, adaptiver Typ und Nah-/Fernkampf aus dem Wiki. „Werte mit Build“
-enthält dieselben Werte (dazu Fähigkeitsstärke, Haste, Krit usw.) und führt über
-„Items bearbeiten“ zum Build-Rechner, über „Runen bearbeiten“ zur Runenseite.
+Die Basiswerte eines Champions (auf jedem Level) stehen im [Simulator](nutzung-simulator.md) unter „Basiswerte“.
+Im Champions-Tab öffnet „Im Detail“ seine Fähigkeiten; aus diesem Fenster kommt er per „In den Simulator“ oder „Als
+Gegner in den Simulator“ dorthin, eine Runenseite aus der Match-Statistik per „In den Simulator“.
 
 - Patch-Notes: Oben rechts steht der Spiel-Patch (z. B. „Patch 26.23“). Ein Klick darauf zeigt die Änderungen des
   aktuellen Patches für Summoner's Rift laut League-Wiki: Hotfixes zuerst, am Ende die gesammelten Bugfixes. Über die
@@ -59,7 +56,8 @@ Server (Standard **Global**; BR, EUNE, EUW, JP, KR, LAN, LAS, NA, OCE, RU, TR) u
 Challenger (Standard **Emerald+**). Die Wahl bleibt gespeichert. Einzelne Server haben weniger Spiele als Global.
 
 **Datenquellen:** Eine Tierlisten-Seite liefert alle Champions (ohne Rollenfilter je Champion die Hauptlane), eine
-Champion-Seite Builds, Runen, Spells und Skill-Reihenfolgen. Der Core-Build enthält auch Boots.
+Champion-Seite Builds, Runen, Spells und Skill-Reihenfolgen. Der Core-Build enthält auch Boots. Die Champion-Seite lädt
+auch der [Simulator](nutzung-simulator.md): Skill-Reihenfolge für beide Seiten, Runen und Items für den Gegner.
 
 **Balken an den Werten:** In der Champions-Tabelle zeigt der Balken neben der Winrate den Abstand zum Durchschnitt des
 Rang-Bereichs (voll ab 3 Punkten; der Durchschnitt steht im Spaltenkopf), in den Draft-Matchups den Ausschlag von „Δ Team-WR“.

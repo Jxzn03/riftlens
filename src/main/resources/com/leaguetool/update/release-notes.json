@@ -1,5 +1,29 @@
 [
   {
+    "version": "3.3.0",
+    "date": "2026-12-27",
+    "title": "Simulator: Builds gegeneinander testen",
+    "sections": [
+      {
+        "kind": "new",
+        "items": [
+          "Simulator: Eigener Tab, in dem ein Champion mit Items, Runen, Rängen und Beschwörerzaubern gegen einen Champion oder Dummy kämpft, als Combo, über eine Dauer oder als Duell",
+          "Simulator: Bis zu drei Varianten vergleichen, dazu Basiswerte, Werte und Fähigkeiten beider Seiten und der Schaden je Level",
+          "Simulator: Stapel, Baron, Elder Drake, Drachen und Testwerte, jeweils mit ihrem Beitrag in Werten, Gold oder Schaden",
+          "Simulator: Skill-Reihenfolge aus der Statistik, der Gegner bekommt seine üblichen Runen und Items"
+        ]
+      },
+      {
+        "kind": "improved",
+        "items": [
+          "Items: Größere Item-Auswahl mit Filtern, der Build-Rechner teilt sich den Build mit dem Simulator",
+          "Champions: Die Basiswerte je Level stehen jetzt im Simulator, die Patch-Box ist so groß wie das Scaling",
+          "Simulator: Er ersetzt die Tabs für Fähigkeiten und Runen, deren Details öffnen sich beim Anklicken"
+        ]
+      }
+    ]
+  },
+  {
     "version": "3.2.3",
     "date": "2026-12-27",
     "title": "Build-Rechner und Draft: Passiven und klarere Analyse",

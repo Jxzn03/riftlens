@@ -1,19 +1,18 @@
 // Ansicht "Champions": sortierbare Liste und Detail mit Werten, Wiki-Vergleich, Build und Match-Statistik.
 import { html, useMemo, useEffect, useState, useCallback } from '/vendor/htm-preact.js';
 import {
-  store, useStore, useViewState, useFetch, useStatsUrl, useSourceLabel, useDeferredUrl, useRenewed, useWinRateClass, select, go, normalize, matchesChampion, number,
-  sortRows, activeSort, percent, setPref, useChampionRole, 
-  gamePatch,
+  useStore, useViewState, useFetch, useStatsUrl, useSourceLabel, useDeferredUrl, useRenewed, useWinRateClass, select, go, normalize, matchesChampion, number,
+  sortRows, activeSort, percent, useChampionRole,
   useAdvancedTips, openChampion, ROLES,
 } from './core.js';
 import {
-  Icon, Img, Card, Button, SearchInput, Segmented, Slider, Tag, Meter, DataGrid, RateCell, DeltaBar, VirtualTable, MasterDetail, HelpTip,
+  Icon, Img, Card, Button, SearchInput, Segmented, Tag, Meter, DataGrid, RateCell, DeltaBar, VirtualTable, MasterDetail, HelpTip,
   Empty, Loading, Skeleton, ErrorNote, ItemIcons, RuneIcons, ShardIcons, SpellIcons, FavoriteToggle,
-  SortButton, TargetControl, BuffControl, PassiveControl, usePassiveQuery, Switch,
+  SortButton,
 } from './ui.js';
 import { ChampionPatchChanges } from './patch.js';
 import { PoolPanel } from './pool.js';
-import { useBuildQuery, useBuildItems, useBuildTotals, runePageRunes, importRunePage, setRunePage } from './build.js';
+import { sendToSimulator } from './sim-setup.js';
 import { useFavorites } from './favorites.js';
 import { JungleClears } from './jungle-clears.js';
 import { ChampionScalingBox } from './scaling.js';
@@ -206,15 +205,8 @@ function ChampionDetail({ champion, tab, onTab }) {
   // Liegt über den Tabs, damit der Wechsel sofort und ohne neue Anfrage geht.
   const roleState = useChampionRole(champion.key);
   const report = useChampionReport(champion, roleState.role);
-  const level = useStore((s) => s.prefs.level);
   const advancedTips = useAdvancedTips();
-  const build = useBuildItems();
-  const buildQuery = useBuildQuery();
-  const passiveQuery = usePassiveQuery(champion.id);
   const details = useFetch(`/api/champions/${champion.id}/detail`);
-  const skillPath = (report.data && report.data.skillPath) || [];
-  const skillQuery = useSkillQuery(champion.id, skillPath);
-  const levels = useFetch(`/api/champions/${champion.id}/levels?${buildQuery}${passiveQuery}${skillQuery}`, { keep: true });
   const i = champion.info;
 
   const overview = () => html`
@@ -248,29 +240,10 @@ function ChampionDetail({ champion, tab, onTab }) {
     <//>
 
     <div class="overview-split">
-      <${ChampionPatchChanges} champion=${champion} />
-      <div class="overview-side">
-        <${ChampionScalingBox} champion=${champion} role=${roleState.role} report=${report} />
-        <${JungleClears} champion=${champion} role=${roleState.role} report=${report} />
-      </div>
-    </div>
-
-    <${Card} title="Basiswerte" aside=${html`<span class="muted">${levels.data && levels.data.wiki ? 'LoL-Wiki, sonst Data Dragon' : 'Data Dragon'}</span>`}>
-      <div class="level-row">
-        <span class="level-pill">Level <strong>${level}</strong></span>
-        <${Slider} label="Level" value=${level} min=${1} max=${18} onInput=${(value) => setPref({ level: value })} />
-      </div>
-      ${levels.data
-        ? html`<${StatTable} head=${['Wert', 'Basis', 'pro Level', `Level ${level}`]} rows=${levels.data.base}
-            cells=${(r) => [r.label,
-              r.dd ? html`<span class="wiki-diff" data-tip=${`Data Dragon: ${r.dd}`}>${r.base}</span>` : r.base,
-              r.perLevel, html`<strong>${r.values[level - 1]}</strong>`]} />
-          ${levels.data.wikiInfo ? html`<p class="muted small">${levels.data.wikiInfo}</p>` : null}
-          ${levels.data.base.some((r) => r.dd) ? html`<p class="muted small">Unterstrichene Werte weichen von Data Dragon ab (Wiki gilt); der Tooltip nennt den Data-Dragon-Wert.</p>` : null}`
-        : levels.error ? html`<${ErrorNote} prefix="Werte nicht verfügbar" error=${levels.error} />` : html`<${Skeleton} lines=${5} />`}
-    <//>
-
-    <${BuildValues} champion=${champion} skillPath=${skillPath} levels=${levels.data} level=${level} build=${build} data=${data} />`;
+      <div class="overview-patch"><${ChampionPatchChanges} champion=${champion} /></div>
+      <${ChampionScalingBox} champion=${champion} role=${roleState.role} report=${report} />
+      <${JungleClears} champion=${champion} role=${roleState.role} report=${report} />
+    </div>`;
 
   return html`<div class="detail">
     <div class="detail-tabs">
@@ -282,147 +255,6 @@ function ChampionDetail({ champion, tab, onTab }) {
       : tab === 'pairings' ? html`<${PairingsTab} champion=${champion} role=${roleState.role} data=${data} />`
       : tab === 'stats' ? html`<${StatsTab} champion=${champion} role=${roleState.role} report=${report} data=${data} />` : overview()}
   </div>`;
-}
-
-/** Stats-Tabelle mit den Kernwerten; der Pfeil darunter zeigt auch die Zusatzwerte (`extra` vom Server). */
-function StatTable({ head, rows, cells }) {
-  const [all, setAll] = useState(false);
-  const core = rows.filter((r) => !r.extra);
-  const shown = all || core.length === rows.length ? rows : core;
-  return html`<${DataGrid} head=${head} rows=${shown.map(cells)} />
-    ${core.length < rows.length ? html`<button type="button" class="stat-more" aria-expanded=${all} onClick=${() => setAll(!all)}>
-      ${all ? 'Weniger Werte' : `Alle Werte (${rows.length - core.length} weitere)`}<${Icon} name="chevron" size=${14} /></button>` : null}`;
-}
-
-/** Reihenfolge der Blöcke unter den Champion-Werten; die Namen setzt der Server je Zeile. */
-const VALUE_BLOCKS = ['Kampf', 'Schaden je Treffer', 'Heilung und Schilde', 'Weitere Effekte'];
-
-function ValueBlocks({ rows }) {
-  const cells = (r) => [r.label, html`<strong>${r.total}</strong>`, r.bonus];
-  return html`<div class="value-block"><${StatTable} head=${['Wert', 'Gesamt', 'davon Bonus']} rows=${rows.filter((r) => !r.block)} cells=${cells} /></div>
-    ${VALUE_BLOCKS.map((name) => {
-      const part = rows.filter((r) => r.block === name);
-      return part.length ? html`<div class="value-block" key=${name}><h4>${name}</h4>
-        <${StatTable} head=${['Effekt', 'Wert', 'Hinweis']} rows=${part} cells=${cells} /></div>` : null;
-    })}`;
-}
-
-const SKILLS = ['Q', 'W', 'E', 'R'];
-/** R ab Level 1 geschenkt, weitere Ränge kosten auf 6, 11 und 16 einen Punkt. */
-const FREE_FIRST_ULT = ['Elise', 'Karma', 'Nidalee'];
-
-/** Höchster Rang je Fähigkeit auf diesem Level. */
-function rankLimits(championId, level) {
-  const six = championId === 'Jayce' || championId === 'Udyr';
-  const basic = Math.min(six ? 6 : 5, Math.ceil(level / 2));
-  const ult = level >= 16 ? 3 : level >= 11 ? 2 : level >= 6 ? 1 : 0;
-  const free = FREE_FIRST_ULT.includes(championId) ? 1 : 0;
-  const R = championId === 'Jayce' ? 1 : championId === 'Udyr' ? basic : ult + free;
-  return { Q: basic, W: basic, E: basic, R };
-}
-
-/** Skillpunkte, die ein R-Rang kostet. */
-const ultCost = (championId, rank) => (championId === 'Jayce' ? 0 : rank - (FREE_FIRST_ULT.includes(championId) ? 1 : 0));
-
-/** Gewünschte Ränge auf das Mögliche gekürzt, Punkte zuerst an R, dann Q, W, E; wie `SkillRanks.limit` im Server. */
-function clampRanks(championId, level, wanted) {
-  const max = rankLimits(championId, level);
-  const min = championId === 'Jayce' || FREE_FIRST_ULT.includes(championId) ? 1 : 0;
-  const ranks = { R: championId === 'Jayce' ? 1 : Math.max(min, Math.min(max.R, wanted.R || 0)) };
-  let points = level - ultCost(championId, ranks.R);
-  for (const slot of ['Q', 'W', 'E']) {
-    ranks[slot] = Math.max(0, Math.min(wanted[slot] || 0, max[slot], points));
-    points -= ranks[slot];
-  }
-  return { ...ranks, spent: level - points };
-}
-
-/** Ränge für die Kampf-Rechnung: von Hand (je Champion gemerkt) oder die Reihenfolge laut Statistik. */
-function useSkillQuery(championId, skillPath) {
-  const fight = useStore((s) => s.prefs.fightSeconds) || 0;
-  const own = useStore((s) => (s.prefs.skillRanks || {})[championId]);
-  if (!fight) return '';
-  if (own && own.on) return `&ranks=${SKILLS.map((slot) => own[slot] || 0).join(',')}`;
-  return skillPath.length ? `&skills=${skillPath.join('')}` : '';
-}
-
-function SkillControl({ championId, skillPath, level }) {
-  const fight = useStore((s) => s.prefs.fightSeconds) || 0;
-  const all = useStore((s) => s.prefs.skillRanks) || {};
-  if (!fight) return null;
-  // Aphelios steckt keine Punkte in Fähigkeiten, sein R kommt mit dem Level.
-  if (championId === 'Aphelios') return null;
-  const own = all[championId] || {};
-  const set = (patch) => setPref({ skillRanks: { ...all, [championId]: { ...own, ...patch } } });
-  const path = skillPath.slice(0, level);
-  const counted = Object.fromEntries(SKILLS.map((slot) => [slot, path.filter((s) => s === slot).length]));
-  const fromPath = clampRanks(championId, level,
-    { ...counted, R: counted.R + (FREE_FIRST_ULT.includes(championId) ? 1 : 0) });
-  const shown = clampRanks(championId, level, own);
-  const max = rankLimits(championId, level);
-  // Ein Regler geht nur so weit, wie noch Punkte frei sind; die anderen bleiben stehen.
-  const change = (slot, value) => {
-    const free = level - shown.spent + (slot === 'R' ? ultCost(championId, shown.R) : shown[slot]);
-    const extra = slot === 'R' ? shown.R - ultCost(championId, shown.R) : 0;
-    set({ ...shown, spent: undefined, [slot]: Math.min(value, free + extra) });
-  };
-  return html`<div class="rune-effect">
-    <${Switch} checked=${Boolean(own.on)} onChange=${(on) => set(on && own.Q === undefined ? { on, ...fromPath, spent: undefined } : { on })}>Ränge selbst wählen<//>
-    ${own.on
-      ? html`${SKILLS.filter((slot) => !(slot === 'R' && championId === 'Jayce')).map((slot) => html`<div class="rune-effect-control" key=${slot}>
-          <span class="control-label">Rang ${slot}: <strong>${shown[slot]}</strong> / ${max[slot]}</span>
-          <${Slider} label=${`Rang ${slot}`} value=${shown[slot]} min=${0} max=${Math.max(1, max[slot])} step=${1}
-            onInput=${(v) => change(slot, v)} />
-        </div>`)}<p class="muted small">Skillpunkte: ${shown.spent} von ${level}</p>`
-      : html`<p class="muted small">${path.length
-        ? `Skillung laut Statistik bis Level ${level}: ${SKILLS.map((slot) => `${slot} ${fromPath[slot]}`).join(', ')}`
-        : 'Keine Statistik geladen: Q vor W vor E, R auf 6, 11 und 16.'}</p>`}
-  </div>`;
-}
-
-function BuildValues({ champion, skillPath, levels, level, build, data }) {
-  const runePage = useStore((s) => s.runePage);
-  const totals = useBuildTotals(build);
-  if (!levels) {
-    return null;
-  }
-  const itemStacks = (totals && build.length && totals.itemStacks) || [];
-  const runes = runePageRunes(runePage);
-  const runeText = levels.runeCount ? `Runenseite mit ${runes.length} Runen${runePage.shards.every((s) => s !== null) ? ' und Shards' : ''}` : 'ohne Runen';
-  return html`<${Card} title="Werte mit Build" aside=${html`<${Button} kind="ghost" onClick=${() => go('items')}>Items bearbeiten<//>
-      <${Button} kind="ghost" onClick=${() => go('runes', 'page')}>Runen bearbeiten<//>`}>
-    ${build.length === 0 && !levels.runeCount
-      ? html`<p class="muted">Kein Build – in der Ansicht Items Gegenstände zum Build-Rechner hinzufügen und unter Runen eine Runenseite wählen.</p>`
-      : html`<div class="build-strip"><${ItemIcons} data=${data} ids=${build} size=${32} /><${RuneIcons} data=${data} ids=${runes} size=${28} /><${ShardIcons} data=${data} ids=${runePage.shards} />
-          <span class="muted">${levels.itemCount} Items (${number(levels.gold)} Gold), ${runeText}, Level ${level}. Bedingte Effekte und Stapel zählen so, wie die Regler darunter stehen.</span></div>
-        ${itemStacks.map((s) => {
-          const count = Math.min(s.max, Number(runePage.stacks[s.key]) || 0);
-          return html`<div class="rune-effect" key=${s.key}>
-            <${ItemIcons} data=${data} ids=${[s.itemId]} size=${32} />
-            <div class="rune-effect-text"><strong>${s.name}</strong></div>
-            <div class="rune-effect-control">
-              <span class="control-label">${s.label}: <strong>${count}</strong> / ${s.max}</span>
-              <${Slider} label=${`${s.name}: ${s.label}`} value=${count} min=${0} max=${s.max}
-                onInput=${(v) => setRunePage({ stacks: { ...store.get().runePage.stacks, [s.key]: v } })} />
-            </div>
-          </div>`;
-        })}
-        <${PassiveControl} championId=${champion.id} passives=${levels.passives} />
-        <${TargetControl} />
-        <${SkillControl} championId=${champion.id} skillPath=${skillPath} level=${level} />
-        <${BuffControl} />
-        <${ValueBlocks} rows=${levels.finals[level - 1]} />
-        ${data.itemPassives ? html`<${PassiveStatus} info=${data.itemPassives} />` : null}`}
-  <//>`;
-}
-
-/** Stand der automatisch je Patch geprüften Item-Effekte; Details stehen im Tooltip. */
-function PassiveStatus({ info }) {
-  const advancedTips = useAdvancedTips();
-  const tip = [...info.changes, ...info.review.map((r) => `Nicht auswertbar: ${r}`), ...info.notes].join('\n');
-  return html`<p class="muted small" data-tip=${advancedTips && tip ? tip : undefined}>
-    Item-Effekte für Patch ${info.patch ? gamePatch(info.patch) : '–'} geprüft: ${info.count} aktiv${info.changes.length ? ` · ${info.changes.length} automatisch aktualisiert` : ''}${info.review.length ? ` · ${info.review.length} nicht auswertbar` : ''}${(info.unconfirmed || []).length ? ` · Wiki-Zahlen nicht bestätigt: ${info.unconfirmed.join(', ')}` : ''}
-  </p>`;
 }
 
 /** So viele Einträge zeigt eine Rangliste mit {@code withMostPlayed}, der meistgespielte eingeschlossen. */
@@ -620,13 +452,13 @@ function runeDetails(page) {
  * Runenseite mit Icons, Shards und Übernahme. Hervorgehoben (Empfehlung): {@code marked} ausgetauschte Runen-IDs,
  * {@code markedShards} Stellen ausgetauschter Shards (nach Stelle, weil derselbe Shard in zwei Reihen stehen kann).
  */
-function RunePageView({ page, data, champion, marked = null, markedShards = null }) {
+function RunePageView({ page, data, send, marked = null, markedShards = null }) {
   const details = runeDetails(page);
   // Shards stehen in Reihenfolge am Ende; fehlt einer, ist die Zuordnung zur Stelle unsicher.
   const shardStats = (page.runeStats || []).filter((s) => data.shardById.has(s.id));
   const shardDetails = shardStats.length === page.shardIds.length ? shardStats.map(statText) : null;
   return html`<span class="rune-page"><${RuneIcons} data=${data} ids=${page.primary} size=${26} details=${details} marked=${marked} /><${RuneIcons} data=${data} ids=${page.sub} size=${26} details=${details} marked=${marked} /><${ShardIcons} data=${data} ids=${page.shardIds} details=${shardDetails} marked=${markedShards} />
-    <button type="button" class="chip-link import" onClick=${() => importRunePage(page, champion)}>In Build-Rechner</button></span>`;
+    <button type="button" class="chip-link import" onClick=${() => send(page)}>In den Simulator</button></span>`;
 }
 
 /** Name einer Rune oder eines Shards für Hinweise. */
@@ -639,7 +471,7 @@ function runeName(data, id) {
  * Dritte Zeile der Box „Runenseite“: Variante der meistgespielten Seite, immer unten und nicht mitsortiert. Zeigt die
  * geschätzte Winrate und in Klammern den Unterschied zur meistgespielten Seite in Prozentpunkten (Nutzerwunsch).
  */
-function RecommendedRunePage({ page, data, champion }) {
+function RecommendedRunePage({ page, data, send }) {
   const advancedTips = useAdvancedTips();
   const winRateClass = useWinRateClass();
   const marked = new Set(page.replaced.filter((s) => s.shardSlot === null).map((s) => s.id));
@@ -651,7 +483,7 @@ function RecommendedRunePage({ page, data, champion }) {
   const points = page.delta * 100;
   const delta = `${points > 0 ? '+' : ''}${points.toFixed(WR_DECIMALS)} %`;
   return html`<div class="rank-lines"><div class="rank-line recommended">
-    <div class="rank-key"><${RunePageView} page=${page} data=${data} champion=${champion} marked=${marked} markedShards=${markedShards} /></div>
+    <div class="rank-key"><${RunePageView} page=${page} data=${data} send=${send} marked=${marked} markedShards=${markedShards} /></div>
     <div class="rank-stats" data-tip=${tip}>
       <span class=${winRateClass(page.winRate)}>${percent(page.winRate, WR_DECIMALS)} (${delta})</span>
       <small>ggü. Meistgespielt</small>
@@ -726,6 +558,7 @@ function MatchReport({ champion, role, report, data }) {
   let body = reportPlaceholder(report);
   if (!body && report.data) {
     const r = report.data;
+    const send = (page) => sendToSimulator('me', { champion, role, runes: page, skillPath: r.skillPath });
     const items = (ids) => html`<${ItemIcons} data=${data} ids=${ids} />`;
     // Icons fast so groß wie bei „Items nach dem Core-Build“; die vier Zeilen verteilen sich auf dessen Höhe.
     const coreItems = (ids) => html`<${ItemIcons} data=${data} ids=${ids} size=${28} />`;
@@ -764,8 +597,8 @@ function MatchReport({ champion, role, report, data }) {
           ? html`<${Ranking} key="boots" title=${`Boots mit ${firstName}`} ranking=${combo.boots} render=${items} columns ...${comboProps} />`
           : html`<${Ranking} key="boots" title="Boots" ranking=${r.boots} render=${items} columns />`}
         <${Ranking} title="Startitems" ranking=${r.starters} render=${starterItems} columns />
-        <${Ranking} title="Runenseite" tip=${RUNE_PAGE_TIP} ranking=${r.runePages} render=${(page) => html`<${RunePageView} page=${page} data=${data} champion=${champion} />`}>
-          ${r.runePages && r.runePages.recommended && r.runePages.lines.length > 0 ? html`<${RecommendedRunePage} page=${r.runePages.recommended} data=${data} champion=${champion} />` : null}
+        <${Ranking} title="Runenseite" tip=${RUNE_PAGE_TIP} ranking=${r.runePages} render=${(page) => html`<${RunePageView} page=${page} data=${data} send=${send} />`}>
+          ${r.runePages && r.runePages.recommended && r.runePages.lines.length > 0 ? html`<${RecommendedRunePage} page=${r.runePages.recommended} data=${data} send=${send} />` : null}
         <//>
         <${Ranking} title="Skill-Reihenfolge (Max)" ranking=${r.skillOrders} rareBelow=${RARE_SKILL_ORDER} render=${(order) => html`<${SkillOrder} order=${order} separator="›" />`}>
           ${r.skillPath.length > 0 ? html`<${SkillPathGrid} champion=${champion} path=${r.skillPath} measured=${r.skillPathMeasured} />` : null}

@@ -1,8 +1,5 @@
 package com.leaguetool.web;
 
-import com.leaguetool.calc.Aphelios;
-import com.leaguetool.calc.AttackHits;
-import com.leaguetool.calc.AttackStyle;
 import com.leaguetool.calc.ChampionHits;
 import com.leaguetool.calc.ChampionPassives;
 import com.leaguetool.calc.ChampionSupport;
@@ -10,27 +7,18 @@ import com.leaguetool.calc.Companions;
 import com.leaguetool.calc.ChampionStacks;
 import com.leaguetool.calc.InnatePassives;
 import com.leaguetool.calc.AdaptiveType;
-import com.leaguetool.calc.BaseStat;
 import com.leaguetool.calc.BuildCalculator;
 import com.leaguetool.calc.BuildTotals;
-import com.leaguetool.calc.ChampionBuildCalculator;
-import com.leaguetool.calc.Fight;
 import com.leaguetool.calc.FinalStats;
 import com.leaguetool.calc.ItemEffects;
-import com.leaguetool.calc.ItemNotes;
 import com.leaguetool.calc.Objectives;
-import com.leaguetool.calc.Kayn;
 import com.leaguetool.calc.ItemStacks;
 import com.leaguetool.calc.JackStacks;
-import com.leaguetool.calc.RuneNotes;
-import com.leaguetool.calc.RunePage;
-import com.leaguetool.calc.RuneProcs;
 import com.leaguetool.calc.Target;
 import com.leaguetool.calc.StatBlock;
+import com.leaguetool.calc.StatType;
 import com.leaguetool.calc.SkillRanks;
 import com.leaguetool.calc.StatCalculator;
-import com.leaguetool.calc.SupportEffects;
-import com.leaguetool.calc.SummonerEffects;
 import com.leaguetool.data.GameData;
 import com.leaguetool.data.http.Failures;
 import com.leaguetool.data.wiki.WikiAbility;
@@ -38,9 +26,8 @@ import com.leaguetool.calc.WikiAbilityMath;
 import com.leaguetool.data.wiki.WikiChampionData;
 import com.leaguetool.data.wiki.WikiClient;
 import com.leaguetool.data.wiki.WikiItems;
-import com.leaguetool.model.AbilitySlot;
-import com.leaguetool.model.BaseStats;
 import com.leaguetool.model.Champion;
+import com.leaguetool.model.Role;
 import com.leaguetool.model.Item;
 import com.leaguetool.util.Json;
 
@@ -49,6 +36,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -57,10 +45,8 @@ import java.util.stream.Stream;
 final class ChampionEndpoint {
 
     private static final System.Logger LOG = System.getLogger(ChampionEndpoint.class.getName());
-    /** Eintrag der Mega-Form in den Champion-Daten des Wikis und die Regler für Gnar und Smolder. */
+    /** Eintrag der Mega-Form in den Champion-Daten des Wikis. */
     private static final String MEGA_GNAR = "GnarBig";
-    private static final String MEGA = "MEGA";
-    private static final String DRAGON_STACKS = "DP";
 
     private final WebContext ctx;
     private final PatchNotesEndpoint patchNotes;
@@ -86,7 +72,29 @@ final class ChampionEndpoint {
             case "levels" -> levels(champion, params);
             case "insights" -> insights(champion, params);
             case "scaling" -> ScalingDto.champion(champion.key());
+            case "role" -> Json.obj("role", standardRole(champion).name());
             default -> throw new ApiException(404, "Unbekannter Endpunkt");
+        };
+    }
+
+    /** Übliche Position: die erste im League-Client laut Wiki, ohne Wiki nach den Data-Dragon-Tags geschätzt. */
+    private Role standardRole(Champion champion) {
+        WikiChampionData wiki = wikiChampion(champion);
+        for (String position : wiki == null ? List.<String>of() : wiki.positions()) {
+            switch (position.trim().toLowerCase(Locale.ROOT)) {
+                case "top": return Role.TOP;
+                case "jungle": return Role.JUNGLE;
+                case "middle": return Role.MIDDLE;
+                case "bottom": return Role.BOTTOM;
+                case "support": return Role.UTILITY;
+                default: // unbekannte Schreibweise: nächste Position
+            }
+        }
+        return switch (champion.tags().isEmpty() ? "" : champion.tags().get(0)) {
+            case "Marksman" -> Role.BOTTOM;
+            case "Support" -> Role.UTILITY;
+            case "Mage", "Assassin" -> Role.MIDDLE;
+            default -> Role.TOP;
         };
     }
 
@@ -119,7 +127,7 @@ final class ChampionEndpoint {
     }
 
     /** Regler der Items im Build: Stapel, danach bedingte Effekte. */
-    private static List<ItemEffects.Control> itemControls(List<Item> build) {
+    static List<ItemEffects.Control> itemControls(List<Item> build) {
         List<ItemEffects.Control> controls = new ArrayList<>();
         ItemStacks.of(build).forEach(s -> controls.add(new ItemEffects.Control(s.itemId(), s.itemId(), s.name(),
                 s.label(), s.max())));
@@ -128,112 +136,68 @@ final class ChampionEndpoint {
     }
 
     private Object levels(Champion champion, Map<String, String> params) {
-        List<Item> build = items(params);
-        BuildTotals totals = BuildCalculator.totals(build);
-        RunePage runes = runePage(params, build);
-        List<WikiAbility> passiveAbilities = passiveAbilities(champion, fightSeconds(params) > 0);
-        Objectives objectives = objectives(params);
-        List<String> spells = spells(params);
-        StatBlock items = totals.stats().plus(ItemStacks.stats(build, stacks(params))).plus(objectives.stats());
-        Map<String, Integer> passives = passives(params);
-        items = items.plus(ChampionPassives.stats(champion.id(), passiveAbilities, passives.getOrDefault("R", 0)));
-        BuildDto.Against against = new BuildDto.Against(target(params), build, 1, 0);
-        WikiChampionData wikiChampion = wikiChampion(champion);
-        double asRatio = asRatio(champion, wikiChampion);
-        AdaptiveType adaptiveType = adaptiveType(champion, wikiChampion);
-        boolean mega = mega(champion, passives);
-        BaseStats base = BaseStat.merged(champion.stats(), mega ? wikiChampion(MEGA_GNAR) : wikiChampion);
-        Map<String, String> pages = pages(Companions.pages(champion.id(), build));
-        List<Double> passiveLevels = passiveAbilities.stream().filter(a -> a.slot() == AbilitySlot.P)
-                .flatMap(a -> a.levelTables().stream()).findFirst().orElse(List.of());
         double fight = fightSeconds(params);
+        BuildSide side = side(champion, params, passiveAbilities(champion, fight > 0));
+        Target target = target(params);
+        WikiChampionData wikiChampion = wikiChampion(champion);
         List<List<Map<String, Object>>> finals = new ArrayList<>();
-        ChampionHits.Result championHits = ChampionHits.Result.NONE;
+        List<String> unread = List.of();
         for (int level = StatCalculator.MIN_LEVEL; level <= StatCalculator.MAX_LEVEL; level++) {
-            FinalStats f = ChampionBuildCalculator.compute(base, level, items.plus(runes.at(level))
-                            .plus(InnatePassives.of(champion.id(), passiveAbilities, passives, level).stats())
-                            .plus(ItemEffects.stats(build, stacks(params), level,
-                                    base.attackRange())),
-                    asRatio, adaptiveType, ChampionBuildCalculator.usesMana(base));
-            List<Map<String, Object>> rows = new ArrayList<>(BuildDto.finalRows(f, champion.resource(),
-                    ChampionBuildCalculator.usesMana(base)));
-            championHits = ChampionHits.of(champion.id(), passiveAbilities, f, against.target());
-            List<RuneProcs.Proc> procs = RuneProcs.of(runes, f, level);
-            AttackStyle style = AttackStyle.of(champion.id(), passiveAbilities, f, against.target());
-            if (champion.id().equals("Aphelios")) {
-                style = Aphelios.style(Aphelios.weapon(passives.getOrDefault(Aphelios.KEY, 1)),
-                        passives.getOrDefault(Aphelios.CHAKRAMS, 0), passiveAbilities, f, against.target(), style);
-            }
-            List<AttackHits.Hit> championRows = new ArrayList<>(style.rows());
-            List<SupportEffects.Support> support = new ArrayList<>(SupportEffects.of(build, runes, f));
-            if (champion.id().equals("Aphelios")) {
-                support.addAll(Aphelios.healing(Aphelios.weapon(passives.getOrDefault(Aphelios.KEY, 1)),
-                        passiveAbilities, f, build, style, against.target()));
-            }
-            // Rhaast ändert Q und R; ohne Kampf-Rechnung zählen nur die Zeilen.
-            Kayn.Result rhaast = champion.id().equals("Kayn") && passives.getOrDefault(Kayn.KEY, 0) == Kayn.RHAAST
-                    ? Kayn.rhaast(passiveAbilities, f, build, against.target(), List.of()) : null;
-            if (rhaast != null) {
-                championRows.addAll(rhaast.rows());
-                support.addAll(rhaast.healing());
-            }
-            ChampionSupport.Result own = ChampionSupport.of(champion.id(), passiveAbilities, f, against.target());
-            support.addAll(own.support());
-            int[] ranks = ranks(params, champion.id(), level);
-            Companions.Result companions = Companions.of(champion.id(), pages, f, ranks, passiveLevels,
-                    passives.getOrDefault(DRAGON_STACKS, 0), against.target());
-            support.addAll(companions.support());
-            support.addAll(SummonerEffects.support(spells, f));
-            support.addAll(objectives.support(f));
-            List<AttackHits.Hit> extraHits = new ArrayList<>(SummonerEffects.hits(spells, level));
-            extraHits.addAll(objectives.hits(f, adaptiveType));
-            championRows.addAll(extraHits);
-            championRows.addAll(championHits.hits());
-            championRows.addAll(companions.hits());
-            rows.addAll(BuildDto.hitRows(procs, f, adaptiveType, against, championRows,
-                    support));
-            RuneNotes.of(runes, f, level, build, ChampionBuildCalculator.usesMana(base))
-                    .forEach(note -> rows.add(BuildDto.noteRow(note)));
-            objectives.notes().forEach(note -> rows.add(BuildDto.noteRow(note)));
-            ItemNotes.of(build, f).forEach(note -> rows.add(BuildDto.noteRow(note)));
-            own.notes().forEach(note -> rows.add(BuildDto.noteRow(note)));
-            companions.notes().forEach(note -> rows.add(BuildDto.noteRow(note)));
-            if (fight > 0) {
-                List<AttackHits.Hit> hits = new ArrayList<>(AttackHits.of(build, f, procs, adaptiveType,
-                        against.target()));
-                hits.addAll(championHits.hits());
-                hits.addAll(extraHits);
-                List<Fight.Cast> casts;
-                if (champion.id().equals("Aphelios")) {
-                    int weapon = Aphelios.weapon(passives.getOrDefault(Aphelios.KEY, 1));
-                    casts = Aphelios.casts(weapon, passiveAbilities, f, against.target(), build, ranks[3]);
-                } else {
-                    casts = BuildDto.casts(formAbilities(champion, mega, passiveAbilities), f,
-                            new BuildDto.Against(against.target(), build, level, InnatePassives.hasStacks(champion.id())
-                                    ? passives.getOrDefault(InnatePassives.STACKS, 0) : 0), ranks);
-                    casts = withBonus(casts, companions.bonus(), f, build, against.target());
-                }
-                if (rhaast != null) {
-                    casts = Kayn.rhaast(passiveAbilities, f, build, against.target(), casts).casts();
-                }
-                rows.addAll(BuildDto.fightRows(Fight.of(fight, f, build, hits, casts, style, against.target()),
-                        against.target() != null));
-            }
-            finals.add(rows);
+            BuildSide.State state = side.at(level, side.setup.stacks(), ranks(params, champion.id(), level), target, fight > 0);
+            unread = state.unreadHits();
+            finals.add(side.rows(state, fight));
         }
         // Wie in den Basiswerten: Zusatzdaten aus dem Wiki (vom Build unabhängig) auch unter „Werte mit Build“.
         finals.forEach(rows -> rows.addAll(BuildDto.wikiExtraRows(wikiChampion)));
+        BuildTotals totals = BuildCalculator.totals(side.setup.items());
         return Json.obj("base", BuildDto.baseRows(champion, wikiChampion), "wiki", wikiChampion != null,
                 "wikiInfo", BuildDto.wikiInfo(wikiChampion), "finals", finals, "gold", totals.totalGold(),
-                "itemCount", totals.itemCount(), "runeCount", runes.size(),
-                "passives", passiveInfo(champion, passiveAbilities, passives, championHits.unread()));
+                "itemCount", totals.itemCount(), "runeCount", side.runes(side.setup.stacks()).size(),
+                "passives", passiveInfo(champion, side.abilities, side.setup.passives(), unread));
+    }
+
+    /** Das Setup aus den Parametern mit den Daten des Champions. */
+    BuildSide side(Champion champion, Map<String, String> params, List<WikiAbility> abilities) {
+        List<Item> build = items(params);
+        Map<String, Integer> passives = passives(params);
+        WikiChampionData wikiChampion = wikiChampion(champion);
+        BuildSide.Source source = new BuildSide.Source(champion, abilities, wikiChampion,
+                BuildSide.isMega(champion, passives) ? wikiChampion(MEGA_GNAR) : null,
+                pages(Companions.pages(champion.id(), build)));
+        BuildSide.Setup setup = new BuildSide.Setup(build, ints(params.get("runes"), "Runen-ID"),
+                ints(params.get("shards"), "Shard-ID"), stacks(params), passives,
+                (int) Math.max(0, Math.min(5000, Input.doubleParam(params, "champStacks", 0))), spells(params),
+                objectives(params), extraStats(params));
+        return new BuildSide(source, setup, adaptiveType(champion, wikiChampion), asRatio(champion, wikiChampion));
+    }
+
+    /** Werte, die der Simulator frei dazugibt ({@code extra=haste:20,ap:50}). */
+    private static final Map<String, StatType> EXTRA_STATS = Map.of("ad", StatType.ATTACK_DAMAGE,
+            "ap", StatType.ABILITY_POWER, "haste", StatType.ABILITY_HASTE, "hp", StatType.RUNE_HEALTH,
+            "armor", StatType.ARMOR, "mr", StatType.MAGIC_RESIST, "as", StatType.ATTACK_SPEED,
+            "crit", StatType.CRIT_CHANCE, "ms", StatType.MOVE_SPEED);
+
+    private static StatBlock extraStats(Map<String, String> params) {
+        StatBlock block = StatBlock.EMPTY;
+        String raw = params.getOrDefault("extra", "");
+        for (String part : raw.isBlank() ? new String[0] : raw.split(",")) {
+            String[] kv = part.split(":");
+            StatType type = kv.length == 2 ? EXTRA_STATS.get(kv[0]) : null;
+            if (type == null) {
+                throw new ApiException(400, "Ungültiger Testwert: " + part);
+            }
+            int value = Input.intValue(kv[1], 400, "Ungültiger Testwert: " + part);
+            block = block.plus(StatBlock.of(type, Math.max(0, Math.min(10_000, value))));
+        }
+        return block;
     }
 
     /**
      * Ränge Q, W, E, R: von Hand aus {@code ranks=5,3,1,2}, sonst aus der Reihenfolge je Level in
      * {@code skills=QEWQ…} (Statistik), sonst Q vor W vor E; immer auf das am Level Mögliche gekürzt.
      */
-    private static int[] ranks(Map<String, String> params, String champion, int level) {
+    static int[] ranks(Map<String, String> params, String champion, int championLevel) {
+        int level = StatCalculator.clampLevel(championLevel); // Level 19 und 20 bringen keinen Skillpunkt
         List<Integer> manual = ints(params.get("ranks"), "Ränge");
         if (manual.size() == 4) {
             return SkillRanks.limit(champion, level, manual.stream().mapToInt(Integer::intValue).toArray());
@@ -274,30 +238,6 @@ final class ChampionEndpoint {
         return pages;
     }
 
-    private static boolean mega(Champion champion, Map<String, Integer> passives) {
-        return champion.id().equals("Gnar") && passives.getOrDefault(MEGA, 0) > 0;
-    }
-
-    /** Gnar kann nur die Fähigkeiten seiner aktuellen Form wirken. */
-    private static List<WikiAbility> formAbilities(Champion champion, boolean mega, List<WikiAbility> abilities) {
-        if (!champion.id().equals("Gnar")) {
-            return abilities;
-        }
-        List<String> names = mega ? List.of("Boulder Toss", "Wallop", "Crunch", "GNAR!")
-                : List.of("Boomerang Throw", "Hyper", "Hop");
-        return abilities.stream().filter(a -> names.contains(a.name())).toList();
-    }
-
-    private static List<Fight.Cast> withBonus(List<Fight.Cast> casts, List<Companions.Bonus> bonus, FinalStats f,
-                                              List<Item> build, Target target) {
-        return casts.stream().map(cast -> {
-            double extra = bonus.stream().filter(b -> b.ability().equals(cast.name()))
-                    .mapToDouble(b -> target == null ? b.raw() : target.dealt(b.raw(), b.type(), f, build)).sum();
-            return extra == 0 ? cast
-                    : new Fight.Cast(cast.name(), cast.damage() + extra, cast.cooldown(), cast.basic());
-        }).toList();
-    }
-
     /** Reglerstände aus {@code passives=R:3,P0:1}. */
     private static Map<String, Integer> passives(Map<String, String> params) {
         Map<String, Integer> values = new HashMap<>();
@@ -320,10 +260,10 @@ final class ChampionEndpoint {
         ChampionPassives.info(champion.id(), abilities).ifPresent(controls::add);
         controls.addAll(innate.controls());
         if (champion.id().equals("Gnar")) {
-            controls.add(new ChampionPassives.Info(MEGA, "Mega Gnar", 1));
+            controls.add(new ChampionPassives.Info(BuildSide.MEGA, "Mega Gnar", 1));
         }
         if (champion.id().equals("Smolder")) {
-            controls.add(new ChampionPassives.Info(DRAGON_STACKS, "Dragon-Practice-Stacks", 1000));
+            controls.add(new ChampionPassives.Info(BuildSide.DRAGON_STACKS, "Dragon-Practice-Stacks", 1000));
         }
         return Json.obj("controls", controls, "applied", innate.applied(), "unread",
                 Stream.concat(innate.unread().stream(), unreadHits.stream()).distinct().toList());
@@ -331,14 +271,15 @@ final class ChampionEndpoint {
 
     /** Fähigkeiten nur für Champions mit erfasster Passive; ohne Wiki oder Netz und Cache leer. */
     private List<WikiAbility> passiveAbilities(Champion champion, boolean all) {
-        Optional<WikiClient> wiki = ctx.wiki();
-        if (wiki.isEmpty() || !(all || ChampionPassives.has(champion.id()) || InnatePassives.has(champion.id())
+        return all || ChampionPassives.has(champion.id()) || InnatePassives.has(champion.id())
                 || ChampionHits.has(champion.id()) || ChampionSupport.has(champion.id())
-                || List.of("Graves", "Yone", "Yunara", "Naafiri").contains(champion.id()))) {
-            return List.of();
-        }
+                || List.of("Graves", "Yone", "Yunara", "Naafiri").contains(champion.id()) ? abilitiesOrNone(champion) : List.of();
+    }
+
+    /** Alle Fähigkeiten laut Wiki; ohne Wiki oder Netz und Cache leer. */
+    List<WikiAbility> abilitiesOrNone(Champion champion) {
         try {
-            return wiki.get().abilities(champion.id());
+            return abilities(champion);
         } catch (IOException e) {
             if (!Failures.isExpected(e)) {
                 LOG.log(System.Logger.Level.INFO, "Fähigkeiten des Wikis nicht verfügbar", e);
@@ -368,39 +309,35 @@ final class ChampionEndpoint {
     }
 
     private Object insights(Champion champion, Map<String, String> params) throws IOException {
-        Optional<WikiClient> wiki = ctx.wiki();
-        List<Item> build = items(params);
-        RunePage runes = runePage(params, build);
         int level = StatCalculator.clampLevel((int) Input.doubleParam(params, "level", 11));
-        // Stapel, die auch Champion-Werte ändern, kommen mit den Passiven.
-        int championStacks = (int) Math.max(0, Math.min(5000, InnatePassives.hasStacks(champion.id())
-                ? passives(params).getOrDefault(InnatePassives.STACKS, 0)
-                : Input.doubleParam(params, "champStacks", 0)));
-        List<WikiAbility> abilities = wiki.isEmpty() ? List.of() : wiki.get().abilities(champion.id());
-        StatBlock bonus = BuildCalculator.totals(build).stats().plus(ItemStacks.stats(build, stacks(params)))
-                .plus(runes.at(level))
-                .plus(objectives(params).stats())
-                .plus(ChampionPassives.stats(champion.id(), abilities, passives(params).getOrDefault("R", 0)))
-                .plus(InnatePassives.of(champion.id(), abilities, passives(params), level).stats());
-        WikiChampionData wikiChampion = wiki.isEmpty() ? null : wiki.get().champion(champion.id()).orElse(null);
-        BaseStats base = BaseStat.merged(champion.stats(),
-                mega(champion, passives(params)) ? wikiChampion(MEGA_GNAR) : wikiChampion);
-        bonus = bonus.plus(ItemEffects.stats(build, stacks(params), level,
-                base.attackRange()));
-        FinalStats stats = ChampionBuildCalculator.compute(base, level, bonus, asRatio(champion, wikiChampion),
-                adaptiveType(champion, wikiChampion), ChampionBuildCalculator.usesMana(base));
-        if (wiki.isEmpty()) {
+        // Der Aufruf bricht ohne Wiki-Antwort ab, die Karte nennt dann den Grund.
+        return insights(side(champion, params, abilities(champion)), level, target(params));
+    }
+
+    /** Alle Fähigkeiten laut Wiki; leer, wenn das Wiki aus ist. */
+    List<WikiAbility> abilities(Champion champion) throws IOException {
+        Optional<WikiClient> wiki = ctx.wiki();
+        return wiki.isEmpty() ? List.of() : wiki.get().abilities(champion.id());
+    }
+
+    /** Fähigkeiten mit dem Setup auf einem Level, gegen das Ziel ({@code null} = ohne). */
+    Map<String, Object> insights(BuildSide side, int level, Target target) {
+        List<WikiAbility> abilities = side.abilities;
+        FinalStats stats = side.stats(level);
+        int runeCount = side.runes(side.setup.stacks()).size();
+        if (ctx.wiki().isEmpty()) {
             // Haste hängt nicht vom Wiki ab; ohne Wiki fehlen nur Immobilisierungen und statische Abklingzeiten.
-            return Json.obj("disabled", true, "itemCount", build.size(), "runeCount", runes.size(),
+            return Json.obj("disabled", true, "itemCount", side.setup.items().size(), "runeCount", runeCount,
                     "haste", WikiAbilityMath.hasteBySlot(abilities, stats),
                     "summonerSpellHaste", stats.summonerSpellHaste(), "staticCooldowns", List.of());
         }
-        return Json.obj("itemCount", build.size(), "runeCount", runes.size(), "abilities", BuildDto.wikiAbilities(abilities, stats,
-                        new BuildDto.Against(target(params), build, level, championStacks)),
-                "championStacks", InnatePassives.hasStacks(champion.id()) ? null
-                        : ChampionStacks.of(abilities).orElse(null),
-                "passives", passiveInfo(champion, abilities, passives(params),
-                        ChampionHits.of(champion.id(), abilities, stats, null).unread()),
+        String id = side.champion.id();
+        return Json.obj("itemCount", side.setup.items().size(), "runeCount", runeCount,
+                "abilities", BuildDto.wikiAbilities(abilities, stats,
+                        new BuildDto.Against(target, side.setup.items(), stats.level(), side.championStacks())),
+                "championStacks", InnatePassives.hasStacks(id) ? null : ChampionStacks.of(abilities).orElse(null),
+                "passives", passiveInfo(side.champion, abilities, side.setup.passives(),
+                        ChampionHits.of(id, abilities, stats, null).unread()),
                 "haste", WikiAbilityMath.hasteBySlot(abilities, stats), "summonerSpellHaste", stats.summonerSpellHaste(),
                 "staticCooldowns", WikiAbilityMath.staticCooldownSlots(abilities));
     }
@@ -420,13 +357,6 @@ final class ChampionEndpoint {
     private static List<String> spells(Map<String, String> params) {
         String raw = params.getOrDefault("spells", "");
         return Arrays.stream(raw.split(",")).map(String::strip).filter(s -> !s.isEmpty()).distinct().limit(2).toList();
-    }
-
-    /** Runenseite aus {@code runes=8010,9111}, {@code shards=5008,5008,5001} und {@code stacks=9105:10}. */
-    private static RunePage runePage(Map<String, String> params, List<Item> build) {
-        List<Integer> runes = ints(params.get("runes"), "Runen-ID");
-        List<Integer> shards = ints(params.get("shards"), "Shard-ID");
-        return RunePage.of(runes, shards, stacks(params), build);
     }
 
     /** Ziel aus {@code target=Bonus-Leben,Rüstung,Magieresistenz,Leben,aktuelles Leben in %}; ohne Angabe {@code null}. */

@@ -23,6 +23,7 @@ final class ApiRoutes {
 
     private final WebContext ctx;
     private final ChampionEndpoint champions;
+    private final BattleEndpoint battle;
     private final PatchNotesEndpoint patchNotes;
     private final StatsEndpoint stats;
     private final DraftEndpoint draft;
@@ -40,6 +41,7 @@ final class ApiRoutes {
         this.ctx = ctx;
         this.patchNotes = new PatchNotesEndpoint(ctx);
         this.champions = new ChampionEndpoint(ctx, patchNotes);
+        this.battle = new BattleEndpoint(ctx, champions);
         this.stats = new StatsEndpoint(ctx);
         this.draft = new DraftEndpoint(ctx);
         this.lane = new LaneEndpoint(ctx);
@@ -74,6 +76,7 @@ final class ApiRoutes {
             case "GET summoner", "POST summoner" -> summoner.handle(method, path, params, body);
             case "GET stats" -> stats.handle(path, params);
             case "GET champions" -> champions.champion(path, params);
+            case "POST battle" -> battle.handle(path, Input.jsonObject(body));
             case "GET items" -> champions.itemWiki(path);
             case "GET jungle-clears" -> jungleClears(path);
             case "GET patch-notes" -> patchNotes.notes(params);

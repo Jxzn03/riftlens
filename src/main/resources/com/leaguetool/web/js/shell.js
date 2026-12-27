@@ -4,35 +4,35 @@ import { store, useStore, useFetch, useStatsUrl, api, go, normalize, percent, to
   clearResponseCache, cancelSummonerLoad, flashStatus, useRiotWait, waitText,
   useAdvancedTips,
 } from './core.js';
-import { Icon, Img, Button, Select, Segmented, Switch, Spinner, Loading, ErrorNote, ConfirmHost, confirmDialog, Dialog, ErrorBoundary } from './ui.js';
+import { Icon, Img, Button, Select, Segmented, Switch, Spinner, Loading, ErrorNote, ConfirmHost, confirmDialog, Modal, ErrorBoundary } from './ui.js';
 import { ChampionsView } from './champions.js';
 import { ItemsView } from './items.js';
-import { RunesView } from './runes.js';
-import { AbilitiesView } from './abilities.js';
+import { RuneReference } from './runes.js';
+import { AbilityReference } from './abilities.js';
+import { SimulatorView } from './simulator.js';
+import { sendToSimulator } from './sim-setup.js';
 import { SummonerView, summonerProgressText, rateLimited, RATE_LIMIT_TIP } from './summoner.js';
 import { DraftView } from './draft.js';
 import { PatchNotesView } from './patch.js';
 import { clearFavorites } from './favorites.js';
 import { loadData } from './startup.js';
 import { checkUpdate, installUpdate, updateLabel, showReleaseHistory, closeReleaseNotes } from './update.js';
-import { BuildRoleSync } from './build.js';
 
 const NAV = [
   { view: 'draft', label: 'Draft', icon: 'target' },
   { view: 'champions', label: 'Champions', icon: 'swords' },
   { view: 'items', label: 'Items', icon: 'box' },
-  { view: 'runes', label: 'Runen', icon: 'gem' },
-  { view: 'abilities', label: 'Abilities', icon: 'wand' },
+  { view: 'simulator', label: 'Simulator', icon: 'sliders' },
   { view: 'summoner', label: 'Summoner', icon: 'user' },
 ];
 
 /** Nur diese Ansichten zeigen Lolalytics-Statistiken und brauchen die Filter der Kopfleiste. */
-const STAT_VIEWS = ['champions', 'abilities', 'draft'];
+const STAT_VIEWS = ['champions', 'draft'];
 /** Der Draft wählt Rollen pro Champion, der Rollenfilter der Kopfleiste gilt dort nicht. */
-const ROLE_FILTER_VIEWS = ['champions', 'abilities'];
+const ROLE_FILTER_VIEWS = ['champions'];
 
 const VIEW_COMPONENTS = {
-  champions: ChampionsView, items: ItemsView, runes: RunesView, abilities: AbilitiesView, summoner: SummonerView, draft: DraftView,
+  champions: ChampionsView, items: ItemsView, simulator: SimulatorView, summoner: SummonerView, draft: DraftView,
   patch: PatchNotesView, // Unterseite ohne Eintrag in der Navigation, geöffnet über den Patch in der Kopfleiste
 };
 
@@ -46,6 +46,7 @@ export function App() {
   // Nur für die Fehlergrenzen: Mit dem Schließen verschwindet auch ein gemerkter Fehler.
   const notes = useStore((s) => Boolean(s.releaseNotes));
   const confirm = useStore((s) => Boolean(s.confirm));
+  const reference = useStore((s) => s.reference);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -78,7 +79,7 @@ export function App() {
     ${notes ? html`<${ErrorBoundary} key="notes" fallback=${dialogFailed('Versionshinweise', closeReleaseNotes)}><${ReleaseNotesDialog} /><//>` : null}
     <${ErrorBoundary} key="toast" fallback=${nothing}><${Toast} /><//>
     ${confirm ? html`<${ErrorBoundary} key="confirm" fallback=${dialogFailed('Rückfrage', cancelConfirm)}><${ConfirmHost} /><//>` : null}
-    <${ErrorBoundary} key="build-role" fallback=${nothing}><${BuildRoleSync} /><//>
+    ${reference ? html`<${ErrorBoundary} key="reference" fallback=${dialogFailed('Details', closeReference)}><${ReferenceDialog} data=${data} reference=${reference} /><//>` : null}
   </div>`;
 }
 
@@ -105,6 +106,25 @@ const statusBarFailed = (retry) => html`<footer class="statusbar" role="alert">
 const dialogFailed = (title, close) => (retry) => html`<${Modal} title=${title} onClose=${close}>
   ${areaNote('Dieser Dialog konnte nicht angezeigt werden.', retry)}
 <//>`;
+
+const closeReference = () => store.set({ reference: null });
+
+/** Fenster zum Nachschlagen: Fähigkeiten eines Champions (`abilities`) oder Runen (`runes`), aus jeder Ansicht. */
+function ReferenceDialog({ data, reference: { view, id } }) {
+  const champion = view === 'abilities' ? data.championById.get(id) : null;
+  if (view === 'abilities' && !champion) {
+    return null;
+  }
+  const send = (side) => {
+    closeReference();
+    sendToSimulator(side, { champion });
+  };
+  const footer = champion ? html`<${Button} onClick=${() => send('enemy')}>Als Gegner in den Simulator<//>
+    <${Button} kind="primary" onClick=${() => send('me')}>In den Simulator<//>` : null;
+  return html`<${Modal} key=${`${view}/${id}`} title=${champion ? `Fähigkeiten: ${champion.name}` : 'Runen'} cls="wide" onClose=${closeReference} footer=${footer}>
+    ${champion ? html`<${AbilityReference} championId=${champion.id} />` : html`<${RuneReference} data=${data} id=${id} />`}
+  <//>`;
+}
 
 function cancelConfirm() {
   const request = store.get().confirm;
@@ -403,22 +423,6 @@ function Palette({ data }) {
 }
 
 // ------------------------------------------------------------------ Dialoge
-
-function Modal({ title, children, onClose, footer, cls = '' }) {
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-  return html`<${Dialog} title=${title} cls=${cls} onClose=${onClose}>
-    <div class="modal-body">${children}</div>
-    ${footer ? html`<footer class="modal-foot">${footer}</footer>` : null}
-  <//>`;
-}
 
 const closeDialog = () => store.set({ dialog: null });
 

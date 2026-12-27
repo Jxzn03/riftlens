@@ -29,8 +29,8 @@ public final class Fight {
     /** Spellblade wirkt laut Wiki höchstens alle 1,5 s und braucht je eine Fähigkeit und einen Angriff. */
     private static final double SPELLBLADE_COOLDOWN = 1.5;
     private static final int NAVORI = 6675;
-    private static final Pattern NTH = Pattern.compile("jeder (\\d+)\\. Angriff");
-    private static final Pattern OVER = Pattern.compile("Brennen über (\\d+) s");
+    static final Pattern NTH = Pattern.compile("jeder (\\d+)\\. Angriff");
+    static final Pattern OVER = Pattern.compile("Brennen über (\\d+) s");
 
     public record Result(int attacks, double autos, double hits, double abilities, double seconds) {
         public double total() {
@@ -68,10 +68,8 @@ public final class Fight {
         double extra = 0;
         for (AttackHits.Hit hit : hits) {
             // Stecken schon im Schaden je Angriff.
-            if (hit.label().startsWith("Autoangriff") || hit.label().contains("Krit-Magieschaden")
-                    || hit.label().startsWith("Rhaast: ")
-                    // Trifft nur andere Gegner, nicht das Ziel des Kampfs.
-                    || hit.label().contains("Nebenziele")) {
+            // Cleave auf Nebenziele trifft nicht das Ziel des Kampfs.
+            if (inAutos(hit.label()) || hit.label().contains("Nebenziele")) {
                 continue;
             }
             // Mit eigener Abklingzeit (Runen, Drachen) wirkt ein Treffer zu Beginn und dann nach jeder Abklingzeit.
@@ -89,6 +87,11 @@ public final class Fight {
         double shadow = f.bonus().get(StatType.SHADOW_AMP) / 100 * Math.min(1, 3 / seconds);
         extra += dealt(shadow * (auto * attacks + extra + abilities), Target.Damage.MAGIC, f, build, target);
         return new Result(attacks, auto * attacks, extra, abilities, seconds);
+    }
+
+    /** Zeilen, deren Schaden schon im Angriff bzw. in der Fähigkeit steckt. */
+    static boolean inAutos(String label) {
+        return label.startsWith("Autoangriff") || label.contains("Krit-Magieschaden") || label.startsWith("Rhaast: ");
     }
 
     /** Navori Flickerblade: jeder Angriff nimmt 15 % der restlichen Abklingzeit der Grundfähigkeiten. */

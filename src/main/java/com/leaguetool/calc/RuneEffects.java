@@ -73,6 +73,7 @@ public final class RuneEffects {
 
     /** Magical Footwear: wirkt nur mit Stiefeln im Build. */
     public static final int FOOTWEAR_ID = 8304;
+    public static final int BONE_PLATING = 8473;
 
     private static final List<Definition> DEFINITIONS = List.of(
             // ---- Shards (Wiki "Rune")
@@ -377,6 +378,12 @@ public final class RuneEffects {
     /** Aktuell gültige Zahlen einer Rune. */
     static double[] params(int id) {
         return state.params().get(id);
+    }
+
+    /** Bone Plating auf diesem Level: weniger Schaden je Treffer und Zahl der Treffer. */
+    public static double[] bonePlating(int level) {
+        double[] p = params(BONE_PLATING);
+        return new double[] {byLevel(p[1], p[2], level), p[0]};
     }
 
     /** Alle Runen und Shards mit den aktuell gültigen Zahlen. */

@@ -36,7 +36,7 @@ für die Draft-Synergien behalten ihre 12 Stunden Cache.
 | `cache/_global/riot/ids.json` | Riot-IDs früherer Abfragen mit PUUID |
 | `cache/_global/riot/match/…` | Früherer Match-Cache; wird nur noch gelesen und in die Historie übernommen |
 | `cache/_global/item-passives/` | Stand und Verlauf der automatischen Item-Passiv-Updates |
-| `modern-ui/` | UI-Zustand (`ui-state.json`, u. a. Favoriten und Marvins-Liste des Draft-Tabs) und Browserprofil |
+| `modern-ui/` | UI-Zustand (`ui-state.json`, u. a. Favoriten, Marvins-Liste des Draft-Tabs und Simulator-Setups) und Browserprofil |
 | `logs/riftlens.log`, `logs/riftlens.1.log` | Protokoll für die Fehlersuche: Fehler von Programm und Oberfläche, zu öffnen über Optionen → „Protokollordner öffnen“ (zwei Dateien je höchstens 1 MB, ohne Riot-Key, Namen, Kennungen und Champion-Auswahl) |
 | `draft-archive.json` | Draft-Archiv (nur Champions, Rollen, Bans; Anzahl in den Einstellungen) |
 | `update/` | Automatisches Update: `update.log`, Updater-Skript mit Auftrag (`update-params.json`), Sperrdatei; Download und entpackte Version nur während eines Updates |
@@ -93,19 +93,17 @@ Pakete unter `com.leaguetool`:
 
 ### Rechner und Schadensvorschau
 
-- **Werte mit Build / Schadensvorschau** rechnen immer aktive Item-Effekte ein (z. B. Rabadons +30 % AP, Riftmaker,
+- **Simulator** (Werte und Kampf): rechnet immer aktive Item-Effekte ein (z. B. Rabadons +30 % AP, Riftmaker,
   Awe, adaptive Kraft von Swiftmarch, Haste nur für bestimmte Fähigkeiten).
-- **Runenseite:** Im Tab Runen unter „Runenseite (Build-Rechner)“ Primär- und Sekundärbaum, Runen und Shards wählen; eine
-  Seite aus der Champion-Statistik lässt sich mit „In Build-Rechner“ übernehmen. Verrechnet werden Shards und Runen mit
+- **Runenseite:** Im Simulator unter „Runen“ Primär- und Sekundärbaum, Runen und Shards wählen; eine
+  Seite aus der Champion-Statistik lässt sich mit „In den Simulator“ übernehmen. Verrechnet werden Shards und Runen mit
   Werten (z. B. Transcendence, Cosmic Insight, Celerity, Magical Footwear mit Stiefeln im Build); Stapel (Legend,
   Ultimate Hunter, Gathering Storm, Conqueror, Lethal Tempo, Biscuit Delivery) und
-  Bedingungen (Conditioning nach 12 Minuten, Absolute Focus) stellt man ein. Bei vollen Stacks zeigt „Werte mit Build“ zusätzlich die Heilung von Conqueror und den Bolzen von Lethal Tempo (vor
+  Bedingungen (Conditioning nach 12 Minuten, Absolute Focus) stellt man ein. Bei vollen Stacks zeigt „Werte“ zusätzlich die Heilung von Conqueror und den Bolzen von Lethal Tempo (vor
   Resistenzen). Weitere Runen-Effekte: `nutzung-effekte.md`.
 - **Item-Effekte, Passiven und Ziel:** siehe `nutzung-effekte.md`.
-- **Nicht berücksichtigt:** Wirkzeiten, Mana und Laufwege (auch in der Kampf-Rechnung); gegnerische
-  Resistenzen zählen nur mit „Gegen Ziel rechnen“.
-  Ratios auf Zielwerte (z. B. „% des maximalen Lebens des Ziels“) fehlen in „mit Build“; mit Ziel stehen erkannte
-  Anteile am Leben in der Zeile „am Ziel“.
+- **Nicht berücksichtigt:** Laufwege, Kontrolleffekte und Ausweichen; für Mana gibt es nur einen Hinweis.
+  Annahmen: `nutzung-simulator.md`.
 - Ob eine Fähigkeit immobilisiert (Imperial Mandate), wird aus ihrer Wiki-Beschreibung gelesen.
 - Angriffstempo-Obergrenze im Rechner: 3.003 (seit Patch V25.S1.3, laut Wiki).
 
@@ -116,7 +114,7 @@ Bei jedem Laden prüft `ItemPassiveUpdater` die Passiv-Texte aus Data Dragon und
 
 - Neue Items mit bekanntem Satzbau kommen von selbst dazu.
 - Völlig neue Effektarten kann das Programm nicht selbst berechnen: Sie erscheinen als „nicht auswertbar“ unter
-  „Werte mit Build“.
+  „Werte“ im Simulator.
 
 ### Datenquellen
 

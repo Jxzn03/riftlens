@@ -109,6 +109,17 @@ public final class ItemNotes {
         return notes;
     }
 
+    /** Zahl {@code group} aus dem Text eines Items im Build; 0 ohne das Item oder ohne lesbaren Text. */
+    public static double number(List<Item> build, int itemId, int group) {
+        for (Def d : DEFS) {
+            if (d.itemId() == itemId && build.stream().anyMatch(i -> i.id() == itemId)) {
+                Matcher m = d.pattern().matcher(WikiValues.itemText(d.item()));
+                return m.find() ? n(m, group) : 0;
+            }
+        }
+        return 0;
+    }
+
     private static RuneNotes.Note note(String label, String value, String condition) {
         return new RuneNotes.Note(label, value, condition);
     }
