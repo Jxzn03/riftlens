@@ -8,6 +8,8 @@ import com.leaguetool.data.lolalytics.LolalyticsPages;
 import com.leaguetool.data.lolalytics.LolalyticsPeriod;
 import com.leaguetool.data.lolalytics.LolalyticsSegment;
 import com.leaguetool.data.lolalytics.LolalyticsUrls;
+import com.leaguetool.draft.DraftDataset.Pick;
+import com.leaguetool.draft.PairTable;
 import com.leaguetool.model.Role;
 import com.leaguetool.testutil.FakeHttpFetcher;
 import com.leaguetool.testutil.Fixtures;
@@ -59,17 +61,21 @@ class DraftEndpointTest {
         lolalytics = new FakeHttpFetcher();
         client = new LolalyticsClient(lolalytics, new FileCache(home.resolve("lolalytics-test")), Duration.ZERO);
         client.setRefreshExecutor(Runnable::run);
+        respondTier(TIER);
+        endpoint = new DraftEndpoint(ctx);
+    }
+
+    private void respondTier(String tier) {
         double[][] champions = {{AHRI, 53, 80_000}, {AATROX, 51, 60_000}, {WUKONG, 52, 70_000}, {4, 50, 50_000}, {5, 54, 300}};
         for (Role role : Role.values()) {
             String lane = LolalyticsClient.lane(role);
-            lolalytics.respond(LolalyticsUrls.tierList(TIER, lane),
+            lolalytics.respond(LolalyticsUrls.tierList(tier, lane),
                     LolalyticsPages.laneTierList(lane, 52, champions));
         }
-        lolalytics.respond(buildUrl(AHRI, "middle"), LolalyticsPages.build());
-        lolalytics.respond(buildUrl(AATROX, "top"), LolalyticsPages.build());
-        lolalytics.respond(teamUrl(AHRI, "middle"), LolalyticsPages.team(WUKONG, 55, 9000));
-        lolalytics.respond(teamUrl(AATROX, "top"), LolalyticsPages.team(WUKONG, 50, 8000));
-        endpoint = new DraftEndpoint(ctx);
+        lolalytics.respond(LolalyticsUrls.build("c" + AHRI, tier, "middle"), LolalyticsPages.build());
+        lolalytics.respond(LolalyticsUrls.build("c" + AATROX, tier, "top"), LolalyticsPages.build());
+        lolalytics.respond(LolalyticsUrls.team("c" + AHRI, tier, "middle"), LolalyticsPages.team(WUKONG, 55, 9000));
+        lolalytics.respond(LolalyticsUrls.team("c" + AATROX, tier, "top"), LolalyticsPages.team(WUKONG, 50, 8000));
     }
 
     @AfterEach
@@ -87,8 +93,12 @@ class DraftEndpointTest {
     }
 
     JsonNode draft(String fields) throws IOException {
+        return draft(TIER, fields);
+    }
+
+    private JsonNode draft(String tier, String fields) throws IOException {
         return Json.MAPPER.valueToTree(endpoint.handle(client, Json.MAPPER.readTree("{" + fields + "}"),
-                LolalyticsSegment.global(TIER), LolalyticsPeriod.LAST_30_DAYS));
+                LolalyticsSegment.global(tier), LolalyticsPeriod.LAST_30_DAYS));
     }
 
     List<String> requests() {
@@ -113,6 +123,7 @@ class DraftEndpointTest {
         assertEquals(0.2, slot.path("shares").path("TOP").asDouble(), 1e-9, "Gleich viele Spiele auf allen Rollen");
         assertEquals(1, response.path("analysis").path("matchups").size());
         assertEquals(1, response.path("profiles").path("ally").path("champions").asInt());
+        assertEquals(1, response.path("profiles").path("ally").path("members").size(), "Schaden je Champion für den Tooltip");
         assertEquals(4, response.path("openRoles").size());
         assertEquals(41, response.path("scaling").size(), "Teamvorteil je Minute 0 bis 40");
         assertFalse(response.path("openRoles").toString().contains("MIDDLE"));
@@ -167,6 +178,24 @@ class DraftEndpointTest {
         assertEquals(0, rare.path("minLaneShare").asDouble());
         assertFalse(suggestions(rare, 5).isEmpty());
         assertEquals(0, draft(BOARD + ",\"rarePicks\":true,\"minGames\":-3").path("minGames").asInt());
+    }
+
+    /** Das Vorwissen aus ähnlichen Champions gilt ohne Angabe, aber nur im Rang-Bereich seiner Zahlen und abschaltbar. */
+    @Test
+    void similarChampionsCountOnlyInTheirRankRangeAndCanBeSwitchedOff() throws IOException {
+        double correction = PairTable.instance().correction(new Pick(AHRI, Role.MIDDLE));
+        assertTrue(Math.abs(correction) > 0.1, "Ahri braucht eine sichtbare Korrektur: " + correction);
+        respondTier(PairTable.TIER);
+
+        double with = ahriRating(PairTable.TIER, "");
+        double without = ahriRating(PairTable.TIER, ",\"similarChampions\":false");
+
+        assertEquals(without - correction, with, 1e-9);
+        assertEquals(ahriRating(TIER, ",\"similarChampions\":false"), ahriRating(TIER, ""), 0, "Anderer Rang-Bereich: ohne Tabelle");
+    }
+
+    private double ahriRating(String tier, String fields) throws IOException {
+        return draft(tier, BOARD + fields).path("analysis").path("allyChampions").get(0).path("rating").asDouble();
     }
 
     @Test

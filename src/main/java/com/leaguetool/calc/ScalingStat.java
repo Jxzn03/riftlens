@@ -15,6 +15,8 @@ public enum ScalingStat {
     BONUS_AD(FinalStats::bonusAd),
     MAX_HEALTH(FinalStats::maxHealth),
     BONUS_HEALTH(FinalStats::bonusHealth),
+    MAX_MANA(FinalStats::maxMana),
+    BONUS_MANA(FinalStats::bonusMana),
     ARMOR(FinalStats::armor),
     BONUS_ARMOR(FinalStats::bonusArmor),
     MAGIC_RESIST(FinalStats::magicResist),
@@ -43,11 +45,22 @@ public enum ScalingStat {
      * werden nicht erkannt, da sie sich nicht mit den Werten des Angreifers ausdrücken lassen.
      */
     public static Optional<ScalingStat> parse(String text) {
+        return parse(text, "");
+    }
+
+    /** Wie {@link #parse(String)}; „sona's AP“ nennt bei Sona den eigenen Wert. */
+    public static Optional<ScalingStat> parse(String text, String champion) {
         if (text == null) {
             return Optional.empty();
         }
         String s = Text.normalizeName(text);
+        String own = Text.normalizeName(champion);
+        if (!own.isEmpty()) {
+            s = s.replace(own + "'s ", "");
+        }
         s = LEADING_RATIO.matcher(s).replaceFirst("");
+        // „his bonus health“ (Skarner, Sejuani) meint den eigenen Wert.
+        s = s.replaceFirst("\\b(his|her) ", "");
         s = Text.normalizeName(s.replace("(", " ").replace(")", " ").replace("+", " "));
         if (s.startsWith("of ")) {
             s = s.substring(3).strip();
@@ -62,6 +75,8 @@ public enum ScalingStat {
         put(m, BONUS_AD, "bonus ad", "bonus attack damage");
         put(m, MAX_HEALTH, "maximum health", "max health", "total health", "health", "maximum hp", "max hp");
         put(m, BONUS_HEALTH, "bonus health", "bonus hp");
+        put(m, MAX_MANA, "maximum mana", "max mana", "total mana");
+        put(m, BONUS_MANA, "bonus mana");
         put(m, ARMOR, "armor", "total armor", "armour", "total armour");
         put(m, BONUS_ARMOR, "bonus armor", "bonus armour");
         put(m, MAGIC_RESIST, "magic resistance", "magic resist", "mr", "total magic resistance",

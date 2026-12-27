@@ -71,7 +71,12 @@ public final class RuneEffectUpdater {
     public UpdateReport update(GameData data, WikiClient wiki, boolean newPatch) {
         Optional<JsonNode> state = store.readState();
         Map<Integer, double[]> previous = RuneEffects.defaults();
-        state.ifPresent(s -> previous.putAll(params(s.path("params"))));
+        // Ein gespeicherter Stand mit anderer Zahlenanzahl stammt von einer älteren Programmversion: Standardwerte.
+        state.ifPresent(s -> params(s.path("params")).forEach((id, p) -> {
+            if (!previous.containsKey(id) || previous.get(id).length == p.length) {
+                previous.put(id, p);
+            }
+        }));
         List<List<Integer>> previousRows = state.map(s -> rows(s.path("shardRows"))).orElse(RuneEffects.DEFAULT_SHARD_ROWS);
         if (!newPatch && state.isPresent() && state.get().path("patch").asText("").equals(data.patch())) {
             RuneEffects.install(previous, previousRows);
@@ -142,7 +147,7 @@ public final class RuneEffectUpdater {
         int recognized = 0;
         Map<Integer, double[]> found = new HashMap<>();
         for (RuneEffects.Definition d : RuneEffects.definitions()) {
-            if (d.shard()) {
+            if (d.shard() || d.source() == null) {
                 continue;
             }
             runes++;

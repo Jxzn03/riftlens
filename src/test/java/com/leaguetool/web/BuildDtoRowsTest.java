@@ -5,6 +5,7 @@ import com.leaguetool.calc.StatBlock;
 import com.leaguetool.calc.StatType;
 import com.leaguetool.calc.TestBuilds;
 import com.leaguetool.data.wiki.WikiChampionData;
+import com.leaguetool.data.wiki.WikiLeveling;
 import com.leaguetool.model.BaseStats;
 import com.leaguetool.model.Champion;
 import com.leaguetool.model.ChampionInfo;
@@ -63,7 +64,7 @@ class BuildDtoRowsTest {
 
     @Test
     void buildTotalsNameJackAdaptiveForceAlsoAsAd() {
-        Map<String, Object> totals = BuildDto.buildTotals(BuildCalculator.totals(List.of()), 10, 20);
+        Map<String, Object> totals = BuildDto.buildTotals(BuildCalculator.totals(List.of()), 10, 20, List.of());
         assertEquals(20.0, totals.get("jackAdaptive"));
         assertEquals(12.0, totals.get("jackAdaptiveAd"));
     }
@@ -91,5 +92,19 @@ class BuildDtoRowsTest {
         assertEquals(4.0, percent.get("amount"));
         assertEquals(true, percent.get("percent"));
         assertEquals(false, rows.get(1).get("percent"));
+    }
+
+    private static String ratioColumn(String text, String ratios) {
+        return BuildDto.ratioText(new WikiLeveling("", List.of(), List.of(), text), ratios);
+    }
+
+    @Test
+    void theRatioColumnKeepsUnitsAndNestedRatios() {
+        assertEquals("% maximum health", ratioColumn("2 – 3.2% maximum health", ""));
+        assertEquals("% AP", ratioColumn("10 / 11.5 / 16% AP", ""));
+        assertEquals("", ratioColumn("1.25 – 2.25", ""));
+        assertEquals("+ 50 % AP", ratioColumn("35 – 135 (+ 50% AP)", "+ 50 % AP"));
+        assertEquals("(+ 4% (+ 3% per 100 AP) of target's current health)", ratioColumn(
+                "40 – 160 (+ 4% (+ 3% per 100 AP) of target's current health)", "+ 3 % per 100 AP"));
     }
 }

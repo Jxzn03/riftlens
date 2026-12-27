@@ -21,6 +21,19 @@ class WikiAbilityParserTest {
     }
 
     @Test
+    void onlyOwnCrowdControlCountsAsImmobilizing() {
+        assertTrue(describing("Enemies hit are knocked 200 units in the target direction.").immobilizes());
+        assertFalse(describing("An ally cannot select the lantern while immobilized.").immobilizes());
+        assertFalse(describing("Rakan will be knocked down by any immobilizing effect.").immobilizes());
+        assertFalse(describing("Kayn becomes immobilized during the dash.").immobilizes());
+    }
+
+    private static WikiAbility describing(String description) {
+        return WikiAbilityParser.parse("{{X|champion = Thresh|skill = W|description = " + description + "}}",
+                "Thresh", null, "Test");
+    }
+
+    @Test
     void ahriQ() {
         WikiAbility q = ahri("Orb of Deception");
         assertEquals("Ahri", q.champion());

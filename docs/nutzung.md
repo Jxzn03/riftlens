@@ -38,6 +38,8 @@ enthält dieselben Werte (dazu Fähigkeitsstärke, Haste, Krit usw.) und führt 
   passende Ansicht. In der Übersicht eines Champions zeigt der Block „Patch-Änderungen“ unter den Fähigkeiten die letzte
   Änderung; „Alle Änderungen“ klappt die ganze Liste auf. Die Patch-Notes werden höchstens einmal täglich neu geladen,
   damit Hotfixes erscheinen, die Änderungen eines Champions einmal je Patch.
+- **Optionen** (unten in der Navigation) öffnet die Einstellungen in den Abschnitten Daten, Oberfläche, Updates,
+  Riot-API und League-Client.
 - Statusleiste unten rechts: installierte Version und Update-Stand, ein gefundenes Update startet per Klick:
   [`nutzung-update.md`](nutzung-update.md)
 - Schnellsuche über alles (`Strg`+`K`)
@@ -59,9 +61,12 @@ Challenger (Standard **Emerald+**). Die Wahl bleibt gespeichert. Einzelne Server
 **Datenquellen:** Eine Tierlisten-Seite liefert alle Champions (ohne Rollenfilter je Champion die Hauptlane), eine
 Champion-Seite Builds, Runen, Spells und Skill-Reihenfolgen. Der Core-Build enthält auch Boots.
 
+**Balken an den Werten:** In der Champions-Tabelle zeigt der Balken neben der Winrate den Abstand zum Durchschnitt des
+Rang-Bereichs (voll ab 3 Punkten; der Durchschnitt steht im Spaltenkopf), in den Draft-Matchups den Ausschlag von „Δ Team-WR“.
+
 **Rolle je Champion:** Über den Reitern der Vorschau wählst du die Rolle des Champions. **Auto** nimmt den
 Rollenfilter und ohne Filter die häufigste Rolle. Eine andere Rolle lädt ihre Daten erst bei Auswahl und gilt für
-Match-Statistik, Counters und Pairing. Die Wahl bleibt je Champion gespeichert. Klick auf Champions in Counters/Pairing/Blind-Pick öffnet sie. [Jungle-Clears](nutzung-jungle.md).
+Match-Statistik, Counters und Pairing. Die Wahl bleibt je Champion gespeichert. Klick auf Champions in Counters/Pairing öffnet sie. [Jungle-Clears](nutzung-jungle.md).
 
 **Abrufregeln:** höchstens ein Abruf alle 2 Sekunden, 12 Stunden Cache, nur für privaten Eigengebrauch. Ältere
 30-Tage-Statistik erscheint sofort und wird im Hintergrund einmal erneuert (wie im Draft), die

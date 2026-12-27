@@ -37,6 +37,15 @@ class WikiTemplateParserTest {
     }
 
     @Test
+    void leadingParserFunctionsAreNotThePageCall() {
+        Map<String, String> p = params("{{#invoke:Gold value|wikivaluedefine}}\n<!-- Werte -->"
+                + "{{#vardefine:EApS|60}}{{{{{1<noinclude>|Ability data</noinclude>}}}|Ground Slam|champion = Malphite"
+                + "|skill = E|leveling = {{st|Magic Damage|{{ap|60 to 200}} {{as|(+ {{#var:EApS}}% AP)}}}}}}");
+        assertEquals("E", p.get("skill"));
+        assertTrue(p.get("leveling").contains("(+ 60% AP)"), p.toString());
+    }
+
+    @Test
     void pipesInsideNestedTemplatesDoNotSplit() {
         Map<String, String> p = params(
                 WikiTestPages.page(WikiTestPages.AHRI, "Template:Data Ahri/Orb of Deception"));

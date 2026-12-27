@@ -1,10 +1,10 @@
 // Draft-Analyse, Abschnitt „Lane-Verlauf“: Vorsprung je Level, Kampfstärke, Spielgewinn, Hinweise und Empfehlungen je Matchup.
 import { html, useMemo, useState } from '/vendor/htm-preact.js';
-import { percent, queryString, roleLabel, useAdvancedTips, useCached, useFetch, useViewState } from './core.js';
-import { Icon, Img, Tag } from './ui.js';
+import { store, percent, queryString, roleLabel, useAdvancedTips, useCached, useFetch, useViewState } from './core.js';
+import { DeltaBar, Icon, Img, Tag } from './ui.js';
 import { count, impact, impactText, signed, toneOf } from './draft-base.js';
 import { Advice } from './lane-advice.js';
-import { LateChart, LevelChart } from './lane-charts.js';
+import { FULL_CHANCE, LateChart, LevelChart } from './lane-charts.js';
 import { BOT_ROLES, aheadChance, entriesOf, last, laneEnd, lateOf, levelPoints, roundGold, totals, verdict } from './lane-math.js';
 import { LaneScaling } from './scaling.js';
 import { ChampionIcon, Clears, DuoOpgg, OpggNote, clearInsight, guideUrl, opggConflict } from './lane-sources.js';
@@ -23,7 +23,7 @@ function LaneLayout({ insights, plan, planTitle = 'Für dein Spiel', notes, char
       <div class="lane-column"><div class="lane-block"><h4>Das Wichtigste</h4>${insights.length ? html`<${Insights} list=${insights} />`
         : html`<p class="muted">Kein klarer Vorteil: Hier entscheidet das Spiel, nicht der Pick.</p>`}</div>
         ${plan ? html`<div class="lane-block"><h4>${planTitle}: ${plan.title}</h4><p>${plan.text}</p></div>` : null}${notes}</div>
-      <div class="lane-column">${charts}</div>
+      <div class="lane-column lane-graphs">${charts}</div>
     </div>
     <div class="lane-stats">${stats}</div>
     ${advice}`;
@@ -55,7 +55,7 @@ function LaneBody({ lane, result, data, ready }) {
   return html`<${LaneLayout} insights=${insights} plan=${conflict ? lane.openPlan : lane.plan}
     charts=${html`<${LevelChart} points=${points} /><${LateChart} late=${lateOf(lane.curve)} starts=${result.lanes.lengthStartMinutes} /><${LaneScaling} lane=${lane} data=${data} />`}
     stats=${html`${goldStat(end, 'Minute 14')}
-      <${Stat} label="1 vs 1" value=${duelText(lane.duel, result.lanes.duelLevels)} tip="Anteil der Solo-Kills, die du in diesem Duell holst, bis Minute 15. Wie es danach weitergeht, zeigt „Nach der Lane“." />
+      <${Stat} label="1 vs 1" value=${duelText(lane.duel, result.lanes.duelLevels)} tip="Anteil der Solo-Kills, die du in diesem Duell holst, bis Minute 15. Wie es danach weitergeht, zeigt „Spieldauer“." />
       ${matchup ? html`<${Stat} label="Spielgewinn" value=${percent(matchup.winRate)} tone=${toneOf((matchup.winRate - 0.5) * 100)}
         tip=${`Winrate dieses Matchups aus ${count(matchup.games)} Spielen, ${impactText(matchup.rating)} Punkte über die übliche Stärke beider hinaus`} />` : null}`}
     advice=${html`<${Advice} key=${`${lane.role}-${lane.ally}-${lane.enemy}`} lane=${lane} analysis=${result.analysis} data=${data} ready=${ready} />`}
@@ -159,10 +159,23 @@ const matchupKey = (entry) => entry.lanes.map((l) => `${l.ally}-${l.enemy}`).joi
 
 const titleOf = (entry) => (entry.key === 'BOTLANE' ? 'Botlane' : entry.key === 'JUNGLE' ? 'Duell im Jungle' : roleLabel(entry.key));
 
+/** Klappt die Karte dieser Lane auf (ein Eintrag aus `lanes`, die Botlane mit beiden). */
+export function openLane(lanes) {
+  const key = lanes.length > 1 ? 'BOTLANE' : lanes[0].role;
+  const views = store.get().views;
+  store.set({ views: { ...views, lanes: { ...views.lanes, open: { ...views.lanes?.open, [`${key}:${matchupKey({ lanes })}`]: true } } } });
+  return `.lane-card-${key}`;
+}
+
+/** Beide Seiten der Kopfzeile, dein Team links, dazwischen der Balken zum Team, das bis Minute 14 öfter vorne liegt (dein Team = links, deshalb −lead). */
 function Versus({ entry, data }) {
-  const side = (name) => entry.lanes.map((l) => ({ c: data.championByKey.get(l[name]), role: l.role })).filter(({ c }) => c);
-  const team = (champions) => html`${champions.map(({ c, role }) => html`<${ChampionIcon} key=${c.key} champion=${c} role=${role} size=${26} />`)}<span>${champions.map(({ c }) => c.name).join(' + ')}</span>`;
-  return html`<span class="lane-versus">${team(side('ally'))}<span class="muted">gegen</span>${team(side('enemy'))}</span>`;
+  const side = (name) => {
+    const champions = entry.lanes.map((l) => ({ c: data.championByKey.get(l[name]), role: l.role })).filter(({ c }) => c);
+    return html`<span class=${`lane-side ${name}`}><span class="lane-side-icons">${champions.map(({ c, role }) => html`<${ChampionIcon} key=${c.key} champion=${c} role=${role} size=${26} />`)}</span>
+      <span class="lane-side-name">${champions.map(({ c }) => c.name).join(' + ')}</span></span>`;
+  };
+  const lead = aheadChance(last(totals(entry.curve))) - 0.5;
+  return html`${side('ally')}<${DeltaBar} value=${-lead} full=${FULL_CHANCE} tone=${lead >= 0 ? 'ally' : 'enemy'} />${side('enemy')}`;
 }
 
 /** Urteil in der Zeile. Widerspricht OP.GG, ist die Lane offen; zugeklappt gilt das nur, wenn die Einschätzung schon geladen ist. */
@@ -197,9 +210,9 @@ export function LaneView({ result, data, ownRole, ready }) {
     ${(own ? [own, ...entries.filter((e) => e !== own)] : entries).map((entry) => {
       const key = `${entry.key}:${matchupKey(entry)}`;
       const shown = open[key] ?? entry === own;
-      return html`<section key=${entry.key} class="card">
+      return html`<section key=${entry.key} class=${`card lane-card-${entry.key}`}>
         <div class="lane-row-head" onClick=${() => setView({ open: { ...open, [key]: !shown } })}>
-          <button type="button" class="lane-row-toggle" aria-expanded=${shown}><${Icon} name="chevron" size=${16} /><strong>${titleOf(entry)}</strong></button>${entry === own ? html`<${Tag} kind="soft">Deine Lane<//>` : null}
+          <span class="lane-row-title"><button type="button" class="lane-row-toggle" aria-expanded=${shown}><${Icon} name="chevron" size=${16} /><strong>${titleOf(entry)}</strong></button>${entry === own ? html`<${Tag} kind="soft">Deine Lane<//>` : null}</span>
           <${Versus} entry=${entry} data=${data} />
           <${RowVerdict} entry=${entry} scale=${result.lanes.scale} data=${data} />
         </div>

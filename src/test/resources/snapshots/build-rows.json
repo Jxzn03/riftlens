@@ -130,7 +130,7 @@
     "bonus" : "+529"
   }, {
     "label" : "Lebensreg. (5 s)",
-    "total" : "35.2",
+    "total" : "42.3",
     "bonus" : "+20 % Grund, +20.0",
     "extra" : true
   }, {
@@ -152,16 +152,16 @@
     "bonus" : "+161"
   }, {
     "label" : "Rüstung",
-    "total" : "134.9",
-    "bonus" : "+42.5"
+    "total" : "161.9",
+    "bonus" : "+69.5"
   }, {
     "label" : "Magieresistenz",
     "total" : "86.5",
     "bonus" : "+34.4"
   }, {
     "label" : "Angriffstempo",
-    "total" : "1.051",
-    "bonus" : "+57.4 %",
+    "total" : "1.185",
+    "bonus" : "+77.4 %",
     "extra" : true
   }, {
     "label" : "Reichweite",
@@ -207,7 +207,7 @@
     "extra" : true
   }, {
     "label" : "Lebensraub",
-    "total" : "20 %",
+    "total" : "24 %",
     "bonus" : "",
     "extra" : true
   }, {
@@ -222,7 +222,7 @@
     "extra" : true
   }, {
     "label" : "Eff. Leben (physisch)",
-    "total" : "6781",
+    "total" : "7560",
     "bonus" : "",
     "extra" : true
   }, {

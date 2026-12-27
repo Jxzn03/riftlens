@@ -21,7 +21,8 @@ import java.util.stream.IntStream;
  *
  * <p>Einheit ist die Änderung der Siegchance in Prozentpunkten je Minute gegenüber einem durchschnittlichen Champion
  * derselben Rolle (0 = Durchschnitt). Summen über die Rollen eines Teams sind deshalb erlaubt, der Vergleich zweier
- * Champions auf verschiedenen Rollen nicht. Die Kurven stammen von Machine LoLing (Patch 16.18 bis 16.23);
+ * Champions auf verschiedenen Rollen nicht. Die Kurven stammen von Machine LoLing (Patch 16.18 bis 16.23), ab Level 13 zur Hälfte
+ * mit Kurven aus eigenen Ranked-Spielen gemischt (gemessen an 39.481 ungesehenen Spielen, nirgends schlechter);
  * wo es dort keine gibt, aus eigenen Ranked-Spielen mit Vorwissen aus Spielverhalten, anderen Rollen des Champions und Lolalytics-Winraten.
  * Sie liegen fertig in {@code champion-scaling.json}, hier wird nichts abgerufen.
  */

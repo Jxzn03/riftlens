@@ -80,6 +80,10 @@ class DtoSnapshotTest {
     private static StatBlock bonus() {
         StatBlock block = StatBlock.EMPTY;
         for (StatType type : StatType.values()) {
+            // Die Umrechnungen der Champion-Passiven prüft TargetTest; hier würden sie sich gegenseitig verdecken.
+            if (type.ordinal() > StatType.ARMOR_PERCENT.ordinal()) {
+                continue;
+            }
             block = block.with(type, 20);
         }
         return block;

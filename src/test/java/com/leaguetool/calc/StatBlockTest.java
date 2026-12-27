@@ -16,6 +16,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class StatBlockTest {
 
     @Test
+    void tenacityAndSlowResistStackMultiplicatively() {
+        for (StatType type : List.of(StatType.TENACITY, StatType.SLOW_RESIST)) {
+            assertEquals(40.5, StatBlock.of(type, 30).plus(StatBlock.of(type, 15)).get(type), 1e-9);
+        }
+    }
+
+    @Test
     void missingValuesDefaultToZero() {
         assertTrue(StatBlock.EMPTY.isEmpty());
         assertEquals(0, StatBlock.EMPTY.get(StatType.ABILITY_POWER));

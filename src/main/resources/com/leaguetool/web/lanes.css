@@ -2,9 +2,11 @@
 .lane-list { display: grid; gap: 12px; }
 .lane-body { display: grid; gap: 14px; }
 .lane-body > *, .lane-main > *, .lane-column > * { min-width: 0; }
-.lane-main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 28px; align-items: start; }
+.lane-main { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px 28px; align-items: start; }
 .lane-column { display: grid; gap: 14px; }
-.lane-versus { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--text); }
+/* „Vorne je Level“ über die ganze Breite, die übrigen Diagramme nebeneinander, solange der Platz reicht. */
+.lane-graphs { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); align-items: start; }
+.lane-graphs > :first-child { grid-column: 1 / -1; }
 .lane-stats { display: flex; flex-wrap: wrap; gap: 6px 28px; padding: 9px 12px; background: var(--surface-2); border-radius: var(--radius-s); font-variant-numeric: tabular-nums; }
 .lane-stat { display: inline-flex; flex-wrap: wrap; gap: 2px 8px; }
 .lane-chart { margin: 0; }
@@ -14,11 +16,13 @@
 .lane-legend i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; }
 .lane-chart i.ally { background: var(--team-ally); }
 .lane-chart i.enemy { background: var(--team-enemy); }
+.lane-chart i.even { background: var(--text-3); }
+.lane-chart-note { margin: -2px 0 8px; }
 .lane-bars { display: grid; row-gap: 2px; text-align: center; font-variant-numeric: tabular-nums; }
 .lane-bar { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 1px; min-height: 20px; }
 .lane-bar.down { flex-direction: column-reverse; margin-top: -2px; }
 .lane-bar:hover { background: var(--row-hover); }
-.lane-bar i { width: min(44px, 78%); min-height: 5px; border-radius: 4px 4px 0 0; }
+.lane-bar i { width: min(20px, 60%); min-height: 5px; border-radius: 4px 4px 0 0; }
 .lane-bar.down i { border-radius: 0 0 4px 4px; }
 .lane-bar em { font-style: normal; font-size: 12px; font-weight: 600; color: var(--text); }
 .lane-zero { grid-column: 2 / -1; height: 1px; margin: -2px 0; background: var(--line-2); }
@@ -56,10 +60,24 @@
 .lane-pick.enemy { box-shadow: inset 3px 0 0 var(--team-enemy); }
 .lane-pick.off { box-shadow: none; color: var(--text-3); text-decoration: line-through; }
 .lane-pick.off img { filter: grayscale(1); opacity: .5; }
-.lane-row-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; color: var(--text); cursor: pointer; }
+/* Feste Spalten: Die Balken aller Lanes stehen genau untereinander. */
+.lane-row-head { display: grid; grid-template-columns: 240px minmax(0, 1fr) 200px minmax(0, 1fr) 190px; align-items: center; gap: 6px 14px; color: var(--text); cursor: pointer; }
+.lane-row-title { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.lane-side { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.lane-side.ally { flex-direction: row-reverse; text-align: right; }
+.lane-side-icons { display: flex; flex: none; gap: 6px; }
+.lane-side-name { min-width: 0; }
+.lane-row-head .delta-bar { width: 100%; height: 8px; }
+.delta-bar.ally i { background: var(--team-ally); }
+.delta-bar.enemy i { background: var(--team-enemy); }
 .lane-row-toggle { display: inline-flex; align-items: center; gap: 14px; padding: 0; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
 .lane-row-toggle .icon { transition: transform var(--ease); }
 .lane-row-toggle[aria-expanded="false"] .icon { transform: rotate(-90deg); }
 .lane-row-head:not(:last-child) { margin-bottom: 14px; }
-.lane-row-verdict { display: inline-flex; align-items: baseline; gap: 8px; margin-left: auto; }
-@media (max-width: 1000px) { .lane-main { grid-template-columns: minmax(0, 1fr); } }
+.lane-row-verdict { display: inline-flex; align-items: baseline; justify-content: flex-end; flex-wrap: wrap; gap: 4px 8px; }
+@media (max-width: 1000px) {
+  .lane-main { grid-template-columns: minmax(0, 1fr); }
+  .lane-row-head { grid-template-columns: minmax(0, 1fr) 90px minmax(0, 1fr); }
+  .lane-row-title, .lane-row-verdict { grid-column: 1 / -1; }
+  .lane-row-verdict { justify-content: center; }
+}

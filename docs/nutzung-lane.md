@@ -9,8 +9,8 @@ auf ihre Zeile auf- und zuklappen. Ein Klick auf ein Champion-Icon in der Zeile 
 wieder offen, auch in geladenen.
 Deine Rolle kommt aus dem Client-Abgleich, dem geladenen Draft oder der Rolle unter „Beste Picks“.
 
-**Aufbau:** In der Zeile steht, wer vorne liegt. Aufgeklappt steht links „Das Wichtigste“ mit OP.GG und im Jungle den Clear-Zeiten,
-rechts der Verlauf je Level (mit Minute und Gold) und darunter der Vorteil nach Spieldauer. Unten folgen Werte und Empfehlungen.
+**Aufbau:** In der Zeile steht, wer vorne liegt; der Balken zwischen den Champions schlägt zu dem Team aus, das bis Minute 14 öfter vorne ist (voll ab 65 %). Aufgeklappt steht links „Das Wichtigste“ mit OP.GG und im Jungle den Clear-Zeiten,
+rechts die Diagramme „Level-Vergleich“ (je Level, wie oft du vorne liegst, darunter Minute und durchschnittlicher Goldabstand), „Spieldauer“ und „Scaling“ (nicht im 2 gegen 2). Unten folgen Werte und Empfehlungen.
 
 **Für dein Spiel:** Empfohlene Spielweise aus Verlauf, 1 gegen 1 und Spieldauer zusammen. Das ist eine Regel aus diesen Werten, keine
 eigens gemessene Vorhersage.
@@ -21,19 +21,19 @@ eigens gemessene Vorhersage.
   Auch die schon feststehenden Champions auf den anderen Lanes zählen etwas mit, beim ADC vor allem die beiden Supports. Der Wert
   kann sich deshalb im Lauf des Drafts noch leicht verschieben. Im 2 gegen 2 zählen nur die vier Champions der Botlane.
 - **Kampfstärke 1 gegen 1:** Anteil der Solo-Kills, die du in diesem Duell holst (Level 1–5, 6–8, 9–11); grün über, rot unter 50 %.
-  Gezählt sind nur Kills bis Minute 15; wer im Lategame stärker ist, zeigt „Nach der Lane“.
+  Gezählt sind nur Kills bis Minute 15; wer im Lategame stärker ist, zeigt „Spieldauer“.
 - **Spielgewinn:** Winrate des Matchups laut Lolalytics.
 
-**Scaling je Level** zeigt beide Champions über das ganze Spiel: wie viele Punkte Siegchance sie je Minute mehr oder weniger bringen als ein
+**Scaling** zeigt beide Champions je Level über das ganze Spiel: wie viele Punkte Siegchance sie je Minute mehr oder weniger bringen als ein
 durchschnittlicher Champion ihrer Rolle, wenn es ausgeglichen steht. Das gilt allgemein, nicht nur für dieses Matchup. Werte:
-[Machine LoLing](https://machineloling.com/2026/12/04/the-math-behind-scaling-2026-edition/), Patch 16.18 bis 16.23; seltene Picks aus eigenen Ranked-Spielen, gestützt auf Lolalytics-Winraten. Im 2 gegen 2 steht es bei „Nur ADC“ und
+[Machine LoLing](https://machineloling.com/2026/12/04/the-math-behind-scaling-2026-edition/), Patch 16.18 bis 16.23, ab Level 13 zur Hälfte mit eigenen Ranked-Spielen gemischt; seltene Picks nur aus eigenen Ranked-Spielen, gestützt auf Lolalytics-Winraten. Im 2 gegen 2 steht es bei „Nur ADC“ und
 „Nur Support“. Siegchance und Vorschläge des Drafts ändert es nicht.
 
-**Scaling der Teams** (Draft-Analyse, „Profil der Teams“) zeigt aus denselben Werten je 5 Spielminuten, wessen Picks bei
-ausgeglichenem Stand im Vorteil sind, sobald auf beiden Seiten Champions stehen. Die Zeile **Scaling** der Gesamteinschätzung fasst
-das zusammen: welches Team besser skaliert und wer in welchen Minuten stärker ist.
+**Scaling der Teams** (Draft-Analyse, „Profil der Teams“) zeigt aus denselben Werten in den Zeitabschnitten des Spieldauer-Diagramms, wessen Picks bei
+ausgeglichenem Stand im Vorteil sind, sobald auf beiden Seiten Champions stehen; graue Säulen gelten als ausgeglichen. Die Zeile **Scaling** der Gesamteinschätzung fasst
+das zusammen: wer in welchen Minuten stärker ist.
 
-**Nach der Lane** zeigt ab Minute 15, welchem der beiden Champions kurze oder lange Spiele mehr liegen. Im 2 gegen 2 ist es das Mittel der beiden Duelle.
+**Spieldauer** zeigt ab Minute 15, welchem der beiden Champions kurze oder lange Spiele mehr liegen. Im 2 gegen 2 ist es das Mittel der beiden Duelle.
 
 **Botlane:** Stehen alle vier Champions fest, rechnet die Karte 2 gegen 2; daneben wählst du „Nur ADC“ oder „Nur Support“. Ist das deine Rolle, öffnet sich gleich dein eigenes Duell. Ein Klick auf einen Champion lässt ihn weg (er zählt dann
 als durchschnittlicher Champion), so siehst du etwa deinen Support allein gegen beide Gegner.
@@ -58,7 +58,7 @@ meistgespielten Runen je Reihe; der Zweitbaum ist dann eine Näherung (Hinweis i
 **Items:** der übliche Build (Boots und fünf Items), angepasst an deinen Lane-Gegner und die übrigen Champions beider Teams. Getauscht wird nur, wenn dort eindeutig etwas anderes gekauft wird als sonst. „Gegen X öfter“ zeigt Items, die nicht schon im Build stehen, mit mindestens 5 Prozentpunkten höherer Kaufrate als gegen alle Gegner, etwa „83 % statt 64 %“. Für Runen steht dasselbe direkt neben der Runenseite.
 
 Passt ein anderes Item besser zu allen bisher gewählten Gegnern, steht es umrandet im Build und hinter „statt“, was es ersetzt. Der Tooltip nennt
-die Gegner als Grund, etwa Mortal Reminder wegen Soraka oder Mercurial Scimitar wegen Malzahar. Das ändert sich mit jedem Pick. Die Werte dafür sind aus rund 135.000 Ranked-Spielen
+die Gegner als Grund, etwa Mortal Reminder wegen Soraka oder Mercurial Scimitar wegen Malzahar. Das ändert sich mit jedem Pick. Die Werte dafür sind aus rund 180.000 Ranked-Spielen
 ab Emerald geschätzt und lösen keinen zusätzlichen Abruf aus.
 
 **Situativ:** höchstens zwei sonst seltene Items, die dein Champion gegen solche Gegner mindestens doppelt so oft kauft, etwa Randuin's Omen auf Yone Mid
@@ -75,6 +75,6 @@ die App die Tipps aller Lanes im Voraus (nicht bei geladenen Drafts); sie bleibe
 bleiben gleich. Bei zugeklappten Lanes gilt das erst, wenn die Einschätzung geladen ist. Das 2 gegen 2 der Botlane bleibt davon unberührt. Nennt die Gesamteinschätzung eine solche Lane als stärkste oder schwächste,
 steht auch dort „Offen“ davor.
 
-**Genauigkeit:** Das Modell ist an 115.329 Matches (davon 113.494 fremde Ranked-Matches ab Emerald aus EUW, NA, Korea und Vietnam) geeicht und an europäischen geprüft. Wo es jemanden klar vorne sieht, lag dieser in 65 bis 72 % der geprüften
+**Genauigkeit:** Das Modell ist an rund 151.000 Matches (fast alle fremde Ranked-Matches ab Emerald aus EUW, NA, Korea und Vietnam) geeicht und an europäischen geprüft. Wo es jemanden klar vorne sieht, lag dieser in 64 bis 72 % der geprüften
 Spiele wirklich vorne. Ein einzelnes Spiel schwankt aber um rund 1.500 Gold, deshalb sind die meisten Lanes nur leicht verschoben. Auf der
 Mid-Lane ist die Vorhersage am schwächsten, und 1 gegen 1 trifft sie in 58 % der Fälle den Sieger.

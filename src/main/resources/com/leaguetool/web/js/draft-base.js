@@ -60,6 +60,9 @@ export const DEFAULTS = {
   ally: Array(TEAM_SIZE).fill(null), enemy: Array(TEAM_SIZE).fill(null), bans: [],
   side: 'ally', role: '', minGames: AUTO_MIN_GAMES, minPickRate: AUTO_MIN_GAMES, ignoreChampionWinRates: false, rarePicks: false,
   tab: 'picks', picker: null, avoidPicker: false, favoritePicker: false, favoritesOnly: false,
+  // Paare mit wenigen Spielen nach ähnlichen Champions schätzen (Draft-Option, Standard an, wirkt nur bei Emerald+).
+  // Ältere gespeicherte Ansichten kennen das Feld nicht: immer mit „!== false“ prüfen.
+  similarChampions: true,
   // Eigene Bilanz an jedem Gegner und jeder Rolle statt nur auf der eigenen Rolle (Draft-Option, Standard aus).
   ownAnyRole: false,
   // Deine Mastery Points in Siegchance und Vorschläge einrechnen (Draft-Option, Standard aus).

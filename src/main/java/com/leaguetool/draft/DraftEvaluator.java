@@ -20,7 +20,6 @@ import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
@@ -44,11 +43,14 @@ public final class DraftEvaluator {
     }
 
     /**
-     * @param rarePicks   auch seltene Picks vorschlagen: statt Mindest-Pickrate und Rollen-Anteil gelten nur Mindestspiele
-     * @param minGames    nur mit {@code rarePicks}; {@code null} = automatisch
-     * @param minPickRate nur ohne {@code rarePicks}; {@code null} = Standard
+     * @param rarePicks        auch seltene Picks vorschlagen: statt Mindest-Pickrate und Rollen-Anteil gelten nur Mindestspiele
+     * @param minGames         nur mit {@code rarePicks}; {@code null} = automatisch
+     * @param minPickRate      nur ohne {@code rarePicks}; {@code null} = Standard
+     * @param similarChampions Paare mit wenigen Spielen nach ähnlichen Champions schätzen ({@link PairTable}); wirkt nur in
+     *                         dem Rang-Bereich, aus dem die Tabelle stammt
      */
-    public record Filter(boolean ignoreChampionWinRates, boolean rarePicks, Integer minGames, Double minPickRate) {
+    public record Filter(boolean ignoreChampionWinRates, boolean rarePicks, Integer minGames, Double minPickRate,
+                         boolean similarChampions) {
     }
 
     /**
@@ -127,7 +129,7 @@ public final class DraftEvaluator {
         Set<Integer> excluded = new HashSet<>(query.bans());
         excluded.addAll(query.locked());
 
-        DraftAnalyzer analyzer = new DraftAnalyzer(dataset, config);
+        DraftAnalyzer analyzer = new DraftAnalyzer(dataset, config, pairTable(query));
         List<Suggestion> suggestions = analyzer.suggestions(suggesting, opposing, excluded).stream()
                 .map(s -> suggestion(s, dataset)).toList();
         return new Evaluation(loaded.patch(), loaded.deferred() == 0, config.minGames(), config.minPickRate(), config.minLaneShare(),
@@ -137,6 +139,12 @@ public final class DraftEvaluator {
                 ally.isEmpty() || enemy.isEmpty() ? List.of() : ChampionScaling.instance().edge(ally, enemy),
                 Arrays.stream(Role.values()).filter(role -> !suggesting.containsKey(role)).toList(),
                 suggestions, warnings(loaded.warnings(), query, champions));
+    }
+
+    /** Vorwissen aus ähnlichen Champions oder {@code null}: abgeschaltet oder anderer Rang-Bereich als {@link PairTable#TIER}. */
+    private static PairTable pairTable(Query query) {
+        return query.filter().similarChampions() && PairTable.TIER.equals(query.segment().tier())
+                ? PairTable.instance() : null;
     }
 
     private DraftDataLoader.Loaded load(LolalyticsClient client, Query query, Champions champions,
@@ -184,10 +192,16 @@ public final class DraftEvaluator {
     }
 
     private static TeamProfile profile(Map<Role, Integer> team, Map<Pick, LolalyticsBuild> builds) {
-        return TeamProfile.of(team.entrySet().stream()
-                .map(e -> builds.get(new Pick(e.getValue(), e.getKey())))
-                .filter(Objects::nonNull)
-                .toList(), TeamProfile.PRIOR_GAMES);
+        List<LolalyticsBuild> loaded = new ArrayList<>();
+        List<TeamProfile.Member> members = new ArrayList<>();
+        team.forEach((role, champion) -> {
+            LolalyticsBuild build = builds.get(new Pick(champion, role));
+            if (build != null) {
+                loaded.add(build);
+                members.add(new TeamProfile.Member(champion, build.damage()));
+            }
+        });
+        return TeamProfile.of(loaded, TeamProfile.PRIOR_GAMES).withMembers(members);
     }
 
     private static Suggestion suggestion(DraftAnalyzer.Suggestion suggestion, DraftDataset dataset) {

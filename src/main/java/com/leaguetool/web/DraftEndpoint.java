@@ -76,7 +76,8 @@ final class DraftEndpoint {
         JsonNode minPickRate = body.path("minPickRate");
         return new DraftEvaluator.Filter(body.path("ignoreChampionWinRates").asBoolean(), body.path("rarePicks").asBoolean(),
                 minGames.isNumber() ? Integer.valueOf(Math.max(0, Math.min(MAX_MIN_GAMES, minGames.asInt()))) : null,
-                minPickRate.isNumber() ? Double.valueOf(Math.max(0, Math.min(MAX_MIN_PICK_RATE, minPickRate.asDouble()))) : null);
+                minPickRate.isNumber() ? Double.valueOf(Math.max(0, Math.min(MAX_MIN_PICK_RATE, minPickRate.asDouble()))) : null,
+                body.path("similarChampions").asBoolean(true));
     }
 
     private static DraftEvaluator.Champions champions(GameData data) {
@@ -157,6 +158,8 @@ final class DraftEndpoint {
 
     private static Map<String, Object> profile(TeamProfile profile) {
         return Json.obj("champions", profile.champions(), "physical", profile.physical(), "magic", profile.magic(), "true", profile.trueDamage(),
+                "members", profile.members().stream().map(member -> Json.obj("champion", member.champion(), "physical", member.damage().physical(),
+                        "magic", member.damage().magic(), "true", member.damage().trueDamage())).toList(),
                 "ratingByLength", profile.ratingByLength(),
                 "lengthStartMinutes", LolalyticsBuild.LengthBucket.startMinutes(profile.ratingByLength().size()));
     }

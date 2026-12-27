@@ -52,7 +52,12 @@ public final class ItemPassiveTextParser {
             single("abilities with immobilizing effects have their cooldown reduced equivalent to " + N + " ability haste",
                     StatType.IMMOBILIZE_ABILITY_HASTE),
             single("gain " + N + " ability haste for abilities with immobilizing effects", StatType.IMMOBILIZE_ABILITY_HASTE),
-            single("gain " + N + " summoner spell haste", StatType.SUMMONER_SPELL_HASTE));
+            single("gain " + N + " summoner spell haste", StatType.SUMMONER_SPELL_HASTE),
+            // Wiki bzw. Data Dragon ("Reduce the effectiveness of Slows by 25%.")
+            single("gain " + N + "% slow resist", StatType.SLOW_RESIST),
+            single("reduce effectiveness slows by " + N + "%", StatType.SLOW_RESIST),
+            single("heals and shields on you are increased by " + N + "%", StatType.HEAL_RECEIVED_AMP),
+            single("restore " + N + " health every 5 seconds", StatType.HEALTH_REGEN_FLAT));
 
     private static final Pattern HAS_DIGIT = Pattern.compile("\\d");
     private static final Pattern STARTS_LIKE_STAT = Pattern.compile("^(gain|increases?)\\b.*");

@@ -11,11 +11,22 @@ import java.util.List;
  * @param champions      Champions, aus denen das Profil besteht
  * @param ratingByLength mittlere Rating-Punkte je Champion und Spieldauer-Abschnitt von kurz nach lang, relativ zur üblichen
  *                       Stärke der Champions; als Mittelwert auch bei unterschiedlich großen Teams vergleichbar
+ * @param members        Schaden je Champion, aus dem die Summen bestehen (leer ohne {@link #withMembers})
  */
-public record TeamProfile(int champions, double physical, double magic, double trueDamage, List<Double> ratingByLength) {
+public record TeamProfile(int champions, double physical, double magic, double trueDamage, List<Double> ratingByLength,
+                          List<Member> members) {
+
+    /** Anteil eines Champions am Schaden seines Teams. */
+    public record Member(int champion, LolalyticsBuild.Damage damage) {
+    }
 
     public TeamProfile {
         ratingByLength = List.copyOf(ratingByLength);
+        members = List.copyOf(members);
+    }
+
+    public TeamProfile withMembers(List<Member> list) {
+        return new TeamProfile(champions, physical, magic, trueDamage, ratingByLength, list);
     }
 
     /** Glättung der Spieldauer-Abschnitte (DraftGaps 1000 Spiele). */
@@ -48,6 +59,6 @@ public record TeamProfile(int champions, double physical, double magic, double t
         for (int i = 0; i < buckets; i++) {
             ratings.add(totals[i] / contributors[i]);
         }
-        return new TeamProfile(champions.size(), physical, magic, trueDamage, ratings);
+        return new TeamProfile(champions.size(), physical, magic, trueDamage, ratings, List.of());
     }
 }

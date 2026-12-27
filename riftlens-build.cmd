@@ -21,16 +21,18 @@ if exist "%JAR%" goto run
 
 :build
 echo Baue die moderne Oberflaeche ...
-call "%~dp0mvnw.cmd" -q -Pmodern -DskipTests package
+call "%~dp0mvnw.cmd" -q -Pmodern -Dmaven.test.skip=true package
 if errorlevel 1 (
     echo Build fehlgeschlagen.
     exit /b 1
 )
+rem Das Klassen-Archiv passt nicht mehr zum neuen Jar und wird von Java nicht selbst erneuert (schreibgeschuetzt, daher /f).
+if exist "%USERPROFILE%\.leaguetool\modern-ui\app.jsa" del /f /q "%USERPROFILE%\.leaguetool\modern-ui\app.jsa"
 
 :run
 if defined NOLAUNCH goto done
 
-rem Startzeit: gemeinsames Klassen-Archiv wird beim ersten Lauf automatisch angelegt.
+rem Startzeit: gemeinsames Klassen-Archiv wird beim Beenden angelegt, wenn es fehlt.
 start "" javaw -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xms16m -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30 -XX:+AutoCreateSharedArchive "-XX:SharedArchiveFile=%USERPROFILE%\.leaguetool\modern-ui\app.jsa" -jar "%JAR%"
 
 :done

@@ -2,7 +2,7 @@
 // Ereignisliste und Karte liegen in summoner-events.js.
 import { html, useEffect, useRef, useState } from '/vendor/htm-preact.js';
 import { useFetch, useAdvancedTips, number } from './core.js';
-import { Segmented, Spinner, Switch } from './ui.js';
+import { DeltaBar, Segmented, Spinner, Switch } from './ui.js';
 import {
   ChampionIcon, ChampionTiles, championName, playersOf, teamTitle, sideColor, seriesColor, selfSlot, duration, shortNumber, decimal, percent,
 } from './summoner-match-base.js';
@@ -201,6 +201,9 @@ function goldDiff(match, timeline) {
 
 const signedGold = (v) => `${v > 0 ? '+' : ''}${number(Math.round(v))}`;
 
+/** Mindestens so viel Vorsprung füllt den Balken, damit kleine Abstände am Anfang nicht groß aussehen. */
+const FULL_LANE_LEAD = { gold: 1000, xp: 1000, cs: 20 };
+
 /** Unterreiter „Lane-Vergleich“ der Team-Analyse: Gold-, XP- und CS-Differenz je Lane, wählbar in 5-Minuten-Schritten. */
 export function LaneCompare({ id, match, data, view, setView, onJump }) {
   const { data: timeline, error } = useFetch(timelineUrl(id));
@@ -212,6 +215,8 @@ export function LaneCompare({ id, match, data, view, setView, onJump }) {
     return html`<${TimelineStatus} error=${error} />`;
   }
   const [blue, red] = match.teams;
+  // Dein Team steht links, Vorzeichen und Balken gelten aus seiner Sicht.
+  const [own, other] = red.players.some((p) => p.self) ? [red, blue] : [blue, red];
   const bySlot = new Map(timeline.players.map((p) => [p.slot, p]));
   // Messpunkt bei Minute m (Riots Zeiten liegen wenige Sekunden darüber): wählbar in 5-Minuten-Schritten und „Ende“; am Anfang Minute 15,
   // in kürzeren Spielen der letzte Schritt.
@@ -223,32 +228,41 @@ export function LaneCompare({ id, match, data, view, setView, onJump }) {
   const minute = chosen === 'end' || steps.length === 0 ? 'end' : steps.includes(chosen) ? chosen : steps[steps.length - 1];
   const at = minute === 'end' ? last : timeline.times.reduce((found, t, i) => (t <= minute * 60 + 30 ? i : found), 0);
   const lanes = LANES.map(([position, label]) => ({
-    label, left: blue.players.find((p) => p.position === position), right: red.players.find((p) => p.position === position),
+    label, left: own.players.find((p) => p.position === position), right: other.players.find((p) => p.position === position),
   })).filter((lane) => lane.left && lane.right);
   if (lanes.length === 0) {
     return html`<p class="muted match-unavailable">Keine Lane-Gegner in diesem Spiel.</p>`;
   }
-  const diff = (lane, field) => {
+  const lead = (lane, field) => {
     const a = bySlot.get(lane.left.slot)?.[field][at];
     const b = bySlot.get(lane.right.slot)?.[field][at];
-    if (a === undefined || b === undefined) {
+    return a === undefined || b === undefined ? null : a - b;
+  };
+  // Je Spalte ein Maßstab: der größte Abstand zu diesem Zeitpunkt füllt den Balken.
+  const full = Object.fromEntries(Object.entries(FULL_LANE_LEAD)
+    .map(([field, floor]) => [field, Math.max(floor, ...lanes.map((lane) => Math.abs(lead(lane, field) ?? 0)))]));
+  const diff = (lane, field) => {
+    const d = lead(lane, field);
+    if (d === null) {
       return '–';
     }
+    const color = d === 0 ? 'var(--text-2)' : sideColor(d > 0 ? own.side : other.side);
     // Klick springt in die Kurve (GOLD, XP oder CS) mit beiden Lane-Gegnern und der Minute als Markierung.
     return html`<button type="button" class="lane-jump" data-tip=${advancedTips ? `Zur Kurve springen (${field.toUpperCase()})` : undefined} onClick=${() => onJump(field, [lane.left.slot, lane.right.slot], timeline.times[at])}>
-      <strong style=${{ color: a === b ? 'var(--text-2)' : sideColor(a > b ? 'blue' : 'red') }}>${signedGold(a - b)}</strong></button>`;
+      <strong style=${{ color }}>${signedGold(d)}</strong><${DeltaBar} value=${-d} full=${full[field]} color=${color} /></button>`;
   };
   return html`<div class="match-subtabs"><${Segmented} label="Zeitpunkt des Lane-Vergleichs" value=${minute}
       options=${[...steps.map((m) => ({ value: m, label: `${m} min` })), { value: 'end', label: `${Math.round(timeline.times[last] / 60)} min (Ende)` }]} onChange=${setChosen} /></div>
     <table class="data match-lanes">
-      <thead><tr><th>Lane</th><th>${teamTitle(match, blue)}</th><th>Gold</th><th>XP</th><th>CS</th><th>${teamTitle(match, red)}</th></tr></thead>
+      <thead><tr><th>Lane</th><th>${teamTitle(match, own)}</th><th>Gold</th><th>XP</th><th>CS</th><th>${teamTitle(match, other)}</th></tr></thead>
       <tbody>${lanes.map((lane) => html`<tr key=${lane.label}>
         <td>${lane.label}</td>
         <td><span class="match-lane-champ"><${ChampionIcon} data=${data} player=${lane.left} size=${22} tip=${null} /><span>${championName(data, lane.left)}</span></span></td>
         <td>${diff(lane, 'gold')}</td><td>${diff(lane, 'xp')}</td><td>${diff(lane, 'cs')}</td>
         <td><span class="match-lane-champ"><${ChampionIcon} data=${data} player=${lane.right} size=${22} tip=${null} /><span>${championName(data, lane.right)}</span></span></td>
       </tr>`)}</tbody>
-    </table>`;
+    </table>
+    <p class="muted small">Aus Sicht deines Teams: Plus und ein Balken nach links heißen, dein Team liegt vorn.</p>`;
 }
 
 const FLAG_INK = { D: 'var(--flag-dragon)', B: 'var(--flag-baron)', I: 'var(--flag-inhibitor)', A: 'var(--flag-ace)' };

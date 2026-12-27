@@ -11,8 +11,9 @@ import java.util.Map;
 /**
  * Geschätzte Siegchance im Verlauf eines Spiels 5 gegen 5 auf Summoner's Rift, nur für die Anzeige der Timeline (kein
  * Einfluss auf die {@link MatchRating Wertung}). Logistisches Modell aus Gold, Erfahrung, Objectives und der Zeit, die
- * tote Spieler noch fehlen, gemessen an 100.237 Ranked-Spielen (Emerald bis Challenger, EUW, NA, KR, VN), dazu das Gold von Top
- * und Support, der reichste Spieler und das {@link ChampionScaling Scaling} beider Teams: Steht es gleich, hat das Team mit den später stärkeren Champions die besseren Chancen. Die Drachenseele steckt im Wert des vierten
+ * tote Spieler noch fehlen, gemessen an 148.519 Ranked-Spielen (Emerald bis Challenger, EUW, NA, KR, VN), dazu das Gold von Top
+ * und Support, der reichste Spieler und das {@link ChampionScaling Scaling} beider Teams: Steht es gleich, hat das Team mit den
+ * später stärkeren Champions die besseren Chancen. Die Drachenseele steckt im Wert des vierten
  * Drachen: Ein Zuschlag dafür änderte in der Messung nichts. Ohne die toten Spieler käme ein später Kill
  * viel zu billig weg: Er bringt kaum Gold, öffnet aber den Weg zu Baron, Türmen und Inhibitoren.
  *
@@ -36,18 +37,23 @@ final class MatchChances {
     private static final int OBJECTIVE_RADIUS = 4000;
 
     /**
-     * Gewichte der Merkmale, jeweils Wert und Zuwachs bis Minute 30 ({@code z}). Gemessen am 21.12.2026 an 100.237 Ranked-Spielen,
-     * geprüft an 17.767 unberührten: Log-Verlust −0,0043 gegenüber der vorigen Formel (95 %: −0,0054 bis −0,0032), Steilheit 1,12 → 0,99,
-     * Treffer ab Minute 20 unverändert 82 %. Gold von Top und Support zählt weniger als das der übrigen, der reichste Spieler mehr.
+     * Gewichte der Merkmale, jeweils Wert und Zuwachs bis Minute 30 ({@code Z}, ab Minute 45 gleich) und ab Minute 25 ({@code Late}).
+     * Gemessen am 24.12.2026 an 148.519 Ranked-Spielen, geprüft an 13.032 ungesehenen (Log-Verlust 0,4679 → 0,4666).
+     * Gold von Top und Support zählt weniger als das der übrigen, der reichste Spieler mehr; ein Vorsprung an Gold zählt nach
+     * Minute 25 immer weniger, Inhibitoren und Baron dafür mehr.
      * {@code scaling}: Gewicht der Prozentpunkte, die die Picks in den nächsten 25 Minuten noch beitragen.
+     * {@code bend}: Mehrere Vorteile zusammen zählen etwas mehr als ihre Summe.
      */
-    private record Weights(double gold, double goldZ, double xp, double xpZ, double towers, double towersZ, double inhibitors, double dragons,
-                           double baron, double elder, double missing, double scaling, double top, double support, double richest) {
+    private record Weights(double gold, double goldZ, double goldLate, double xp, double xpZ, double towers, double towersZ,
+                           double inhibitors, double inhibitorsLate, double dragons, double baron, double baronLate, double elder,
+                           double missing, double scaling, double scalingZ, double top, double support, double richest, double bend) {
     }
 
-    private static final Weights WITH_ROLES = new Weights(0.38, 0.87, 0.42, -0.13, 0.02, 0.05, 0.33, 0.29, 0.21, 0.42, 0.46, 0.0162, -0.15, -0.43, 0.26);
-    /** Ohne vollständige Rollen (dann auch ohne Scaling): dieselbe Messung ohne Rollen-Gold und reichsten Spieler, geprüft −0,0028. */
-    private static final Weights WITHOUT_ROLES = new Weights(0.35, 0.98, 0.40, -0.13, 0, 0.06, 0.34, 0.29, 0.22, 0.41, 0.46, 0.0165, 0, 0, 0);
+    private static final Weights WITH_ROLES = new Weights(0.36, 0.87, -1.93, 0.33, -0.05, -0.026, 0.087, 0.22, 0.36, 0.25,
+            0.11, 0.54, 0.44, 0.42, 0.0215, -0.0101, -0.13, -0.40, 0.22, 0.062);
+    /** Ohne vollständige Rollen (dann auch ohne Scaling): dieselbe Messung ohne Rollen-Gold und reichsten Spieler. */
+    private static final Weights WITHOUT_ROLES = new Weights(0.33, 0.72, -1.83, 0.29, 0.08, -0.054, 0.089, 0.28, 0.30, 0.23,
+            0.11, 0.49, 0.41, 0.44, 0, 0, 0, 0, 0, 0.060);
 
     private static final int INHIBITOR_DOWN = 300;
     private static final int BARON_ACTIVE = 180;
@@ -360,16 +366,19 @@ final class MatchChances {
         for (int slot = 0; slot < back.length; slot++) {
             missing += (isBlue(slot) ? -1 : 1) * Math.max(0, back[slot] - seconds) / 30;
         }
-        double z = seconds / 1800.0;
+        double z = Math.min(seconds, 2700) / 1800.0;
+        double late = Math.max(0, z - 25 / 30.0);
         // Derselbe Vorsprung zählt früh mehr: Maßstab ist das Gold aller Spieler.
         double wealth = Math.max(1, total / 20_000);
         // Ohne Konstante: Bei Gleichstand entscheidet nur, welche Picks noch mehr beitragen.
         Weights w = roles.isEmpty() ? WITHOUT_ROLES : WITH_ROLES;
-        double logit = (w.gold + w.goldZ * z) * gold / wealth + (w.xp + w.xpZ * z) * xp / wealth + (w.towers + w.towersZ * z) * towers
-                + w.inhibitors * inhibitors + w.dragons * dragons + w.baron * lead(baron) + w.elder * lead(elder)
+        double linear = (w.gold + w.goldZ * z + w.goldLate * late) * gold / wealth + (w.xp + w.xpZ * z) * xp / wealth
+                + (w.towers + w.towersZ * z) * towers + (w.inhibitors + w.inhibitorsLate * late) * inhibitors + w.dragons * dragons
+                + (w.baron + w.baronLate * late) * lead(baron) + w.elder * lead(elder)
                 + w.missing * Math.max(0, z - 0.4) * missing
                 + (w.top * top + w.support * support + w.richest * (richest[0] - richest[1])) / wealth
-                + w.scaling * ChampionScaling.instance().outlook(bluePicks, redPicks, seconds / 60.0);
+                + (w.scaling + w.scalingZ * z) * ChampionScaling.instance().outlook(bluePicks, redPicks, seconds / 60.0);
+        double logit = linear * (1 + w.bend * Math.abs(linear));
         return (int) Math.round(1000 / (1 + Math.exp(-logit)));
     }
 

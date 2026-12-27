@@ -62,7 +62,7 @@ class DraftEvaluatorTest {
 
     private static Query query(List<Slot> ally, String window, int requestId) {
         return new Query(ally, List.of(), Set.of(), Set.of(), false, LolalyticsSegment.global(TIER), LolalyticsPeriod.LAST_30_DAYS,
-                new Filter(false, false, null, null), false, window, requestId);
+                new Filter(false, false, null, null, true), false, window, requestId);
     }
 
     /** Während Anfrage 1 lädt, kommt Anfrage 2. */

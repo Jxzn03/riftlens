@@ -42,6 +42,20 @@ class ItemPassiveTextParserTest {
     }
 
     @Test
+    void recognisesFlatHealthRegeneration() {
+        assertEquals(List.of(new ItemPassiveTextParser.Effect(StatType.HEALTH_REGEN_FLAT, 4)),
+                ItemPassiveTextParser.parse("Restore 4 Health every 5 seconds."));
+    }
+
+    @Test
+    void slowResistInBothSources() {
+        List<ItemPassiveTextParser.Effect> expected =
+                List.of(new ItemPassiveTextParser.Effect(StatType.SLOW_RESIST, 25));
+        assertEquals(expected, ItemPassiveTextParser.parse("Gain 25% slow resist."));
+        assertEquals(expected, ItemPassiveTextParser.parse("Reduce the effectiveness of Slows by 25%."));
+    }
+
+    @Test
     void recognizesDawncoreInBothWordings() {
         List<ItemPassiveTextParser.Effect> expected = List.of(
                 new ItemPassiveTextParser.Effect(StatType.HSP_PER_100_BASE_MANA_REGEN, 2),

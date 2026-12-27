@@ -29,14 +29,18 @@ class MatchChancesTest {
 
     /** Wie {@link #game(int, MatchTimeline.Event...)}, der Vorsprung je blauem Platz einzeln. */
     private static MatchTimeline.View game(int[] lead, MatchTimeline.Event... events) {
-        List<Integer> times = IntStream.rangeClosed(0, MINUTES).map(m -> m * 60).boxed().toList();
+        return game(MINUTES, lead, events);
+    }
+
+    private static MatchTimeline.View game(int minutes, int[] lead, MatchTimeline.Event... events) {
+        List<Integer> times = IntStream.rangeClosed(0, minutes).map(m -> m * 60).boxed().toList();
         List<Integer> zero = Collections.nCopies(times.size(), 0);
         List<MatchTimeline.Player> players = new ArrayList<>();
         for (int slot = 0; slot < 10; slot++) {
             int more = slot < 5 ? lead[slot] : 0;
-            List<Integer> gold = IntStream.rangeClosed(0, MINUTES).map(m -> 500 + 380 * m + more).boxed().toList();
-            List<Integer> xp = IntStream.rangeClosed(0, MINUTES).map(m -> 450 * m).boxed().toList();
-            List<Integer> level = IntStream.rangeClosed(0, MINUTES).map(m -> Math.min(18, 1 + m / 2)).boxed().toList();
+            List<Integer> gold = IntStream.rangeClosed(0, minutes).map(m -> 500 + 380 * m + more).boxed().toList();
+            List<Integer> xp = IntStream.rangeClosed(0, minutes).map(m -> 450 * m).boxed().toList();
+            List<Integer> level = IntStream.rangeClosed(0, minutes).map(m -> Math.min(18, 1 + m / 2)).boxed().toList();
             players.add(new MatchTimeline.Player(slot, gold, xp, zero, level, zero, zero, zero, zero, zero, zero, zero, List.of(), List.of()));
         }
         return new MatchTimeline.View("EUW1_1", times, players, List.of(events));
@@ -108,6 +112,29 @@ class MatchChancesTest {
         void withoutRolesTheTeamGoldAloneCounts() {
             int[] lead = {0, 0, 0, 0, 2000};
             assertEquals(MatchChances.of(game(new int[] {2000, 0, 0, 0, 0})).blue(), MatchChances.of(game(lead)).blue());
+        }
+
+        /** Ab Minute 25 zählen Gold, Inhibitoren und Baron anders, ab Minute 45 bleibt alles gleich: Die Kurve darf dort nicht springen.
+         * Bei gleichem Vorsprung sinkt sie nach Minute 25 um bis zu 1,7 Punkte je Minute, das ist gemessen: Spät im Spiel zählt Gold allein weniger. */
+        @Test
+        void curveHasNoJumpWhereTheWeightsChange() {
+            for (int lead : new int[] {300, 900, 1500}) {
+                List<Integer> blue = MatchChances.of(game(55, new int[] {lead, lead, lead, lead, lead}), allRoles(), Map.of(3, 222, 8, 119)).blue();
+                IntStream.rangeClosed(15, 54).forEach(m -> assertTrue(Math.abs(blue.get(m + 1) - blue.get(m)) <= 20,
+                        "Minute " + m + " bei " + lead + " Gold: " + blue.get(m) + " → " + blue.get(m + 1)));
+            }
+        }
+
+        /** Auch spät im Spiel darf mehr Gold nie schaden, für beide Teams gleich. */
+        @Test
+        void moreGoldHelpsBothTeamsAtEveryMinute() {
+            List<List<Integer>> rising = IntStream.of(-2000, -1000, 0, 1000, 2000)
+                    .mapToObj(lead -> MatchChances.of(game(60, new int[] {lead, lead, lead, lead, lead}), allRoles(), Map.of()).blue()).toList();
+            for (int m = 10; m <= 60; m++) {
+                for (int i = 1; i < rising.size(); i++) {
+                    assertTrue(rising.get(i).get(m) > rising.get(i - 1).get(m), "Minute " + m + ", Stufe " + i);
+                }
+            }
         }
 
         @Test

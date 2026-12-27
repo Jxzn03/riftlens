@@ -97,10 +97,15 @@ Pakete unter `com.leaguetool`:
   Awe, adaptive Kraft von Swiftmarch, Haste nur für bestimmte Fähigkeiten).
 - **Runenseite:** Im Tab Runen unter „Runenseite (Build-Rechner)“ Primär- und Sekundärbaum, Runen und Shards wählen; eine
   Seite aus der Champion-Statistik lässt sich mit „In Build-Rechner“ übernehmen. Verrechnet werden Shards und Runen mit
-  Werten (z. B. Transcendence, Cosmic Insight, Celerity); Stapel (Legend, Ultimate Hunter, Gathering Storm) und
-  Bedingungen (Conditioning nach 12 Minuten, Absolute Focus) stellt man ein. Schaden von Keystones und Item Haste nicht.
-- **Nicht berücksichtigt:** bedingte Item-Passiven und Stacks, Champion-Passiven und gegnerische Resistenzen.
-  Ratios auf Zielwerte (z. B. „% des maximalen Lebens des Ziels“) werden nicht eingerechnet.
+  Werten (z. B. Transcendence, Cosmic Insight, Celerity, Magical Footwear mit Stiefeln im Build); Stapel (Legend,
+  Ultimate Hunter, Gathering Storm, Conqueror, Lethal Tempo, Biscuit Delivery) und
+  Bedingungen (Conditioning nach 12 Minuten, Absolute Focus) stellt man ein. Bei vollen Stacks zeigt „Werte mit Build“ zusätzlich die Heilung von Conqueror und den Bolzen von Lethal Tempo (vor
+  Resistenzen). Weitere Runen-Effekte: `nutzung-effekte.md`.
+- **Item-Effekte, Passiven und Ziel:** siehe `nutzung-effekte.md`.
+- **Nicht berücksichtigt:** Wirkzeiten, Mana und Laufwege (auch in der Kampf-Rechnung); gegnerische
+  Resistenzen zählen nur mit „Gegen Ziel rechnen“.
+  Ratios auf Zielwerte (z. B. „% des maximalen Lebens des Ziels“) fehlen in „mit Build“; mit Ziel stehen erkannte
+  Anteile am Leben in der Zeile „am Ziel“.
 - Ob eine Fähigkeit immobilisiert (Imperial Mandate), wird aus ihrer Wiki-Beschreibung gelesen.
 - Angriffstempo-Obergrenze im Rechner: 3.003 (seit Patch V25.S1.3, laut Wiki).
 

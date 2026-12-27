@@ -360,6 +360,15 @@ public final class WikiMarkup {
                 int idx = equal ? 2 : 3;
                 return idx < pos.size() ? pos.get(idx) : "";
             }
+            case "#invoke" -> {
+                return itemValue(pos);
+            }
+            case "ccd" -> {
+                return championValue(pos);
+            }
+            case "critical damage" -> {
+                return criticalDamage(pos, named);
+            }
             case "#var" -> {
                 return pos.size() > 1 ? pos.get(1) : "";
             }
@@ -372,9 +381,44 @@ public final class WikiMarkup {
         }
     }
 
+    /**
+     * {@code {{#invoke:ItemData|get|item=…|datatype=…}}} in Fähigkeitsvorlagen. Sie fragen bisher nur den Krit-Schaden
+     * von Infinity Edge ab (Garen E, Zeri Q und W); andere Abfragen und Module ergeben nichts.
+     */
+    private static String itemValue(List<String> pos) {
+        return pos.equals(List.of("ItemData", "get", "item=Infinity Edge", "datatype=critdamage"))
+                ? WikiExpr.format(WikiValues.get(WikiValues.Value.IE_CRIT_DAMAGE)) : "";
+    }
+
+    /**
+     * {@code {{ccd|Champion|Wert}}} aus den Champion-Daten des Wikis. In Schadenswerten kommen nur der Krit-Schaden in
+     * Prozent und sein Faktor vor (Zeri, Yasuo, Yone); andere Abfragen bleiben beim letzten Argument.
+     */
+    private static String championValue(List<String> pos) {
+        String type = pos.isEmpty() ? "" : pos.get(pos.size() - 1);
+        if (type.equals("crit_base")) {
+            return "200";
+        }
+        return type.equals("crit_mod") ? WikiExpr.format(WikiValues.critMod(pos.get(0))) : type;
+    }
+
+    /**
+     * {@code {{critical damage|Wert|…|mod=Faktor}}} (AD-Anteil der Krits von Yasuo und Yone): Wert × Faktor in Prozent,
+     * ohne den Zusatz durch Infinity Edge. Ohne {@code mod} bleibt es beim letzten Argument.
+     */
+    private static String criticalDamage(List<String> pos, Map<String, String> named) {
+        if (pos.isEmpty()) {
+            return "";
+        }
+        OptionalDouble value = WikiExpr.tryEval(pos.get(0));
+        OptionalDouble mod = WikiExpr.tryEval(named.getOrDefault("mod", ""));
+        return value.isPresent() && mod.isPresent()
+                ? WikiExpr.format(value.getAsDouble() * mod.getAsDouble()) + "%" : pos.get(pos.size() - 1);
+    }
+
     /** Klartext eines {@code {{ap|...}}}: "35 – 135", "a / b / c" oder ein ausgewerteter Ausdruck. */
     static String formatAp(List<String> pos, String key) {
-        List<String> parts = pos.stream().filter(s -> !s.isBlank()).toList();
+        List<String> parts = pos.stream().filter(s -> !s.isBlank()).map(WikiExpr::flattenRange).toList();
         if (parts.isEmpty()) {
             return "";
         }

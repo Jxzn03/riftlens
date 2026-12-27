@@ -1,6 +1,7 @@
 // Build-Rechner: Items, Rollen-Modus, Runenseite und die Abfragen dazu.
 import { useState, useEffect } from '/vendor/htm-preact.js';
-import { EMPTY_RUNE_PAGE, store, toast, useFetch, useStore, ROLES, api, useChampionRole, useStatsUrl } from './core.js';
+import { DRAKES } from './ui.js';
+import { EMPTY_RUNE_PAGE, store, toast, useFetch, useStore, ROLES, api, useChampionRole, useStatsUrl, DEFAULT_TARGET } from './core.js';
 
 export const MAX_BUILD = 6;
 
@@ -328,6 +329,8 @@ export function importRunePage(lines, champion) {
 
 /** Rune, deren Stapel das Backend aus den Items zählt (calc.JackStacks). */
 export const JACK_RUNE = 8316;
+/** Rune, die nur mit Stiefeln im Build wirkt. */
+export const FOOTWEAR_RUNE = 8304;
 /** „5 Stacks (+5 AD | 8 AP)“ aus der Antwort von {@code /api/build}, AD ganzzahlig; ohne Bonus nur die Stacks. */
 export const jackText = (totals) => (totals ? `${totals.jackStacks} Stacks${totals.jackAdaptive > 0 ? ` (+${Math.round(totals.jackAdaptiveAd)} AD | ${totals.jackAdaptive} AP)` : ''}` : '0 Stacks');
 
@@ -335,7 +338,11 @@ export const jackText = (totals) => (totals ? `${totals.jackStacks} Stacks${tota
 export function buildQuery(build, page) {
   const runes = runePageRunes(page);
   const shards = page.shards.filter((id) => id !== null);
-  const stacks = runes.filter((id) => page.stacks[id] > 0).map((id) => `${id}:${page.stacks[id]}`);
+  // Stapel gelten für Runen und für stapelnde Items (Dark Seal, Mejai's) im Build.
+  // Weitere Regler eines Items liegen bei Item-ID + 1 000 000 je Regler.
+  const active = new Set([...runes, ...build].map(Number));
+  const stacks = Object.keys(page.stacks).map(Number).filter((key) => active.has(key % 1000000) && page.stacks[key] > 0)
+    .map((key) => `${key}:${page.stacks[key]}`);
   const parts = [`items=${build.join(',')}`];
   if (runes.length) {
     parts.push(`runes=${runes.join(',')}`);
@@ -350,10 +357,28 @@ export function buildQuery(build, page) {
   return parts.join('&');
 }
 
+/** Beschwörerzauber, Drachen und Baron aus `prefs.buffs`; nur was eingeschaltet ist. */
+function buffQuery(buffs) {
+  const drakes = buffs.drakes || {};
+  const parts = [];
+  if (buffs.spells && buffs.spells.length) parts.push(`spells=${buffs.spells.join(',')}`);
+  if (DRAKES.some((d) => drakes[d])) parts.push(`drakes=${DRAKES.map((d) => drakes[d] || 0).join(',')}`);
+  if (buffs.baron) parts.push(`baron=${buffs.baronMinute || 25}`);
+  if (buffs.elder) parts.push(`elder=${buffs.elderMinute || 35}`);
+  return parts.map((p) => `&${p}`).join('');
+}
+
 /** {@link buildQuery} mit dem aktuellen Build und der Runenseite aus dem Store. */
 export function useBuildQuery() {
   const page = useStore((s) => s.runePage);
-  return buildQuery(useBuildItems(), page);
+  const saved = useStore((s) => s.prefs.target);
+  const target = { ...DEFAULT_TARGET, ...saved };
+  const query = buildQuery(useBuildItems(), page);
+  const fight = useStore((s) => s.prefs.fightSeconds) || 0;
+  const buffs = buffQuery(useStore((s) => s.prefs.buffs) || {});
+  const withTarget = (target.on
+    ? `${query}&target=${target.bonusHp},${target.armor},${target.mr},${target.maxHp},${target.hpPct}` : query) + buffs;
+  return fight ? `${withTarget}&fight=${fight}` : withTarget;
 }
 
 /** Summen des Backends zu den Items eines Builds; `null`, solange nichts da ist. */

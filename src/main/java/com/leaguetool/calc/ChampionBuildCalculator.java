@@ -49,6 +49,23 @@ public final class ChampionBuildCalculator {
      */
     public static FinalStats compute(BaseStats base, int level, StatBlock bonus, double attackSpeedRatio,
                                      AdaptiveType adaptiveType) {
+        return compute(base, level, bonus, attackSpeedRatio, adaptiveType, true);
+    }
+
+    /**
+     * {@code true}, wenn der Champion Mana nutzt. In Data Dragon und Wiki wächst allein Mana je Level; Energie, Wut und
+     * die übrigen Ressourcen bleiben gleich.
+     */
+    public static boolean usesMana(BaseStats base) {
+        return base.mpPerLevel() > 0;
+    }
+
+    /**
+     * Wie oben. Champions ohne Mana ({@code usesMana == false}) haben laut Wiki „Manaless“ nichts von Mana und
+     * Manaregeneration aus Items, ihre Ressource behält den Grundwert.
+     */
+    public static FinalStats compute(BaseStats base, int level, StatBlock bonus, double attackSpeedRatio,
+                                     AdaptiveType adaptiveType, boolean usesMana) {
         Objects.requireNonNull(base, "base");
         Objects.requireNonNull(adaptiveType, "adaptiveType");
         StatBlock b = Objects.requireNonNull(bonus, "bonus");
@@ -56,26 +73,49 @@ public final class ChampionBuildCalculator {
         double ratio = attackSpeedRatio > 0 && Double.isFinite(attackSpeedRatio)
                 ? attackSpeedRatio : base.attackSpeed();
 
-        double bonusMana = b.get(StatType.MANA);
+        double bonusMana = usesMana ? b.get(StatType.MANA) : 0;
         double maxMana = lvl.mp() + bonusMana;
-        double manaRegen = lvl.mpRegen() * (1 + b.get(StatType.MANA_REGEN) / 100.0)
-                + b.get(StatType.MANA_REGEN_FLAT);
+        double manaPool = usesMana ? maxMana : 0;
+        double manaRegen = usesMana ? lvl.mpRegen() * (1 + b.get(StatType.MANA_REGEN) / 100.0)
+                + b.get(StatType.MANA_REGEN_FLAT) : lvl.mpRegen();
         // Warmog's verstärkt nur Leben aus Items; Runen-Leben kommt danach dazu, Overgrowth wirkt aufs gesamte Leben.
         double maxHealth = (lvl.hp() + b.get(StatType.HEALTH) * (1 + b.get(StatType.ITEM_HEALTH_AMP) / 100.0)
-                + b.get(StatType.RUNE_HEALTH) + bonusMana * b.get(StatType.HEALTH_PER_BONUS_MANA) / 100.0)
+                + b.get(StatType.RUNE_HEALTH)
+                + b.get(isMelee(lvl.attackRange()) ? StatType.RUNE_HEALTH_MELEE : StatType.RUNE_HEALTH_RANGED)
+                + bonusMana * b.get(StatType.HEALTH_PER_BONUS_MANA) / 100.0)
                 * (1 + b.get(StatType.MAX_HEALTH_PERCENT) / 100.0);
+        maxHealth = lvl.hp() + (maxHealth - lvl.hp()) * (1 + b.get(StatType.BONUS_HEALTH_AMP) / 100.0);
+        // Pyke: Leben aus Items wird zu Angriffsschaden, das maximale Leben wächst nur mit dem Level.
+        double adFromLostHealth = 0;
+        if (b.get(StatType.HEALTH_TO_AD) > 0) {
+            adFromLostHealth = (maxHealth - lvl.hp()) * b.get(StatType.HEALTH_TO_AD) / 100.0;
+            maxHealth = lvl.hp();
+        }
         double bonusHealth = maxHealth - lvl.hp();
-        double healthRegen = lvl.hpRegen() * (1 + b.get(StatType.HEALTH_REGEN) / 100.0)
-                + b.get(StatType.HEALTH_REGEN_FLAT);
+        double healFactor = 1 + (b.get(StatType.HEAL_RECEIVED_AMP)
+                + bonusHealth * b.get(StatType.HEAL_AMP_PER_BONUS_HEALTH) / 100.0) / 100.0;
+        // Briar hat keine Grundregeneration, auch keine Prozente darauf.
+        double baseHealthRegen = b.get(StatType.NO_BASE_HEALTH_REGEN) > 0 ? 0 : lvl.hpRegen();
+        double healthRegen = (baseHealthRegen * (1 + b.get(StatType.HEALTH_REGEN) / 100.0)
+                + b.get(StatType.HEALTH_REGEN_FLAT)) * healFactor;
 
         double moveBonusFactor = 1 + b.get(StatType.MOVE_BONUS_AMP) / 100.0;
-        double moveSpeedRaw = rawMoveSpeed(base.moveSpeed(), b.get(StatType.MOVE_SPEED) * moveBonusFactor,
-                b.get(StatType.MOVE_SPEED_PERCENT) * moveBonusFactor);
+        double baseRange = b.get(StatType.BASE_ATTACK_RANGE) > 0 ? b.get(StatType.BASE_ATTACK_RANGE) : lvl.attackRange();
+        // Bonus-Angriffstempo ohne den Anteil aus Fähigkeitsstärke, die erst nach dem Lauftempo feststeht.
+        double bonusAsBeforeAp = StatCalculator.bonusAttackSpeedPercent(base.attackSpeedPerLevel(), lvl.level())
+                + b.get(StatType.ATTACK_SPEED)
+                + b.get(isMelee(baseRange) ? StatType.ATTACK_SPEED_MELEE : StatType.ATTACK_SPEED_RANGED);
+        double moveFlat = b.get(StatType.MOVE_SPEED)
+                + b.get(StatType.MOVE_SPEED_PER_BONUS_AS) * bonusAsBeforeAp / 100.0;
+        double moveSpeedRaw = rawMoveSpeed(base.moveSpeed(), moveFlat * moveBonusFactor,
+                (b.get(StatType.MOVE_SPEED_PERCENT) + b.get(isMelee(baseRange) ? StatType.MOVE_SPEED_PERCENT_MELEE
+                        : StatType.MOVE_SPEED_PERCENT_RANGED)) * moveBonusFactor);
         double moveSpeed = applyMoveSpeedCaps(moveSpeedRaw);
         double adaptiveForce = b.get(StatType.ADAPTIVE_FORCE)
                 + moveSpeed * b.get(StatType.ADAPTIVE_PER_MOVE_SPEED) / 100.0;
 
-        double baseManaRegenFactor = b.get(StatType.MANA_REGEN) / 100.0;
+        // Ohne Mana zählt Manaregeneration auch für Dawncore nicht (Practice Tool: Akali).
+        double baseManaRegenFactor = usesMana ? b.get(StatType.MANA_REGEN) / 100.0 : 0;
         double apFromRegen = baseManaRegenFactor * b.get(StatType.AP_PER_100_BASE_MANA_REGEN);
         double apBeforeAmp = b.get(StatType.ABILITY_POWER) + apFromRegen
                 + bonusHealth * b.get(StatType.AP_PER_BONUS_HEALTH) / 100.0
@@ -90,26 +130,67 @@ public final class ChampionBuildCalculator {
         boolean adaptiveToAp = apForChoice > adForChoice
                 || (apForChoice == adForChoice && adaptiveType == AdaptiveType.MAGIC);
 
-        double bonusAd = adForChoice + maxMana * b.get(StatType.AD_PER_MAX_MANA) / 100.0
-                + (adaptiveToAp ? 0 : adaptiveForce * AdaptiveType.AD_PER_POINT);
+        double critRaw = lvl.critChance() + b.get(StatType.CRIT_CHANCE);
+        double critExcessAd = 0;
+        if (b.get(StatType.CRIT_DOUBLE) > 0) {
+            critRaw *= 2;
+            // Laut Wiki je 1 % über 100 % ein halber Angriffsschaden.
+            critExcessAd = Math.max(0, critRaw - CRIT_CHANCE_CAP) * 0.5;
+        }
+        double crit = clamp(critRaw, 0, CRIT_CHANCE_CAP);
+        double bonusAd = adForChoice + manaPool * b.get(StatType.AD_PER_MAX_MANA) / 100.0
+                + (adaptiveToAp ? 0 : adaptiveForce * AdaptiveType.AD_PER_POINT) + adFromLostHealth + critExcessAd;
+        bonusAd += (lvl.attackDamage() + bonusAd) * b.get(StatType.ATTACK_DAMAGE_AMP) / 100.0;
         double abilityPower = (apBeforeAmp + (adaptiveToAp ? adaptiveForce : 0)) * (1 + ampFactor);
         double healShieldPower = b.get(StatType.HEAL_SHIELD_POWER)
                 + bonusMana * b.get(StatType.HSP_PER_BONUS_MANA) / 100.0
                 + baseManaRegenFactor * b.get(StatType.HSP_PER_100_BASE_MANA_REGEN);
         double resistFactor = 1 + b.get(StatType.RESIST_PERCENT) / 100.0;
-        double armor = (lvl.armor() + b.get(StatType.ARMOR)) * resistFactor;
-        double bonusArmor = armor - lvl.armor();
-        double magicResist = (lvl.magicResist() + b.get(StatType.MAGIC_RESIST)) * resistFactor;
-        double bonusMr = magicResist - lvl.magicResist();
+        double bonusResistFactor = 1 + b.get(StatType.BONUS_RESIST_AMP) / 100.0;
+        double bonusArmor = ((lvl.armor() + b.get(StatType.ARMOR)) * resistFactor
+                * (1 + b.get(StatType.ARMOR_PERCENT) / 100.0) - lvl.armor()) * bonusResistFactor
+                + b.get(StatType.RESIST_FLAT);
+        double armor = lvl.armor() + bonusArmor;
+        double bonusMr = ((lvl.magicResist() + b.get(StatType.MAGIC_RESIST)) * resistFactor - lvl.magicResist())
+                * bonusResistFactor + b.get(StatType.RESIST_FLAT);
+        if (b.get(StatType.SHOCK_RESIST_FLAT) > 0) {
+            double share = b.get(StatType.SHOCK_RESIST_PERCENT) / 100.0;
+            double cap = b.get(StatType.SHOCK_RESIST_CAP);
+            double fromArmor = Math.min(cap, b.get(StatType.SHOCK_RESIST_FLAT) + bonusArmor * share);
+            double fromMr = Math.min(cap, b.get(StatType.SHOCK_RESIST_FLAT) + bonusMr * share);
+            bonusArmor += fromArmor;
+            armor += fromArmor;
+            bonusMr += fromMr;
+        }
+        double magicResist = lvl.magicResist() + bonusMr;
 
-        double bonusAs = StatCalculator.bonusAttackSpeedPercent(base.attackSpeedPerLevel(), lvl.level())
-                + b.get(StatType.ATTACK_SPEED);
-        double attackSpeedRaw = StatCalculator.attackSpeed(base.attackSpeed(), ratio, bonusAs);
+        double bonusAs = bonusAsBeforeAp + b.get(StatType.AS_PER_100_AP) * abilityPower / 100.0;
 
-        StatType hastePerBonusAd = lvl.attackRange() <= MELEE_MAX_RANGE
+        // Passiven, die Angriffsschaden aus anderen Werten ziehen; Prozente zuletzt auf den gesamten Angriffsschaden.
+        bonusAd += armor * b.get(StatType.AD_PER_ARMOR) / 100.0
+                + magicResist * b.get(StatType.AD_PER_MAGIC_RESIST) / 100.0
+                + Math.max(0, moveSpeed - base.moveSpeed()) * b.get(StatType.AD_PER_BONUS_MOVE_SPEED) / 100.0
+                + maxHealth * b.get(StatType.AD_PER_MAX_HEALTH) / 100.0;
+        double adPercent = b.get(StatType.AD_PERCENT) + crit * b.get(StatType.AD_PERCENT_PER_CRIT)
+                + bonusAs * b.get(StatType.AD_PERCENT_PER_BONUS_AS);
+        bonusAd += (lvl.attackDamage() + bonusAd) * adPercent / 100.0;
+        // Varus: aus dem gesamten Bonus-Angriffstempo.
+        double fromAs = bonusAs * b.get(StatType.AD_AP_PER_BONUS_AS) / 100.0;
+        bonusAd += fromAs;
+        abilityPower += fromAs * (1 + ampFactor);
+        // Ryze und Vladimir: aus Fähigkeitsstärke, erst nach allen Umrechnungen in Fähigkeitsstärke.
+        maxMana *= 1 + b.get(StatType.MANA_PERCENT_PER_100_AP) * abilityPower / 100.0 / 100.0;
+        double healthFromAp = abilityPower * b.get(StatType.HEALTH_PER_AP) / 100.0;
+        maxHealth += healthFromAp;
+        bonusHealth += healthFromAp;
+        double attackSpeedRaw = StatCalculator.attackSpeed(base.attackSpeed(), ratio, bonusAs)
+                * (1 + b.get(StatType.TOTAL_ATTACK_SPEED) / 100.0);
+        double onHit = abilityPower * b.get(StatType.ON_HIT_MAGIC_PER_AP) / 100.0
+                + Math.max(0, moveSpeed - base.moveSpeed()) * b.get(StatType.ON_HIT_MAGIC_PER_BONUS_MOVE_SPEED) / 100.0;
+
+        StatType hastePerBonusAd = isMelee(baseRange)
                 ? StatType.HASTE_PER_BONUS_AD_MELEE : StatType.HASTE_PER_BONUS_AD_RANGED;
         double haste = b.get(StatType.ABILITY_HASTE) + bonusAd * b.get(hastePerBonusAd) / 100.0;
-        double crit = clamp(lvl.critChance() + b.get(StatType.CRIT_CHANCE), 0, CRIT_CHANCE_CAP);
 
         return new FinalStats(
                 lvl.level(),
@@ -118,13 +199,24 @@ public final class ChampionBuildCalculator {
                 lvl.attackDamage() + bonusAd, bonusAd,
                 abilityPower,
                 armor, bonusArmor, magicResist, bonusMr,
-                bonusAs, attackSpeedRaw, capAttackSpeed(attackSpeedRaw),
-                lvl.attackRange(),
+                bonusAs, attackSpeedRaw, clamp(attackSpeedRaw, ATTACK_SPEED_FLOOR,
+                        b.get(StatType.ATTACK_SPEED_LIMIT) > 0 ? b.get(StatType.ATTACK_SPEED_LIMIT) : ATTACK_SPEED_CAP),
+                baseRange + b.get(StatType.ATTACK_RANGE),
                 moveSpeedRaw, moveSpeed,
                 haste,
                 crit,
                 healShieldPower,
-                b);
+                b.plus(StatBlock.of(StatType.LIFE_STEAL, b.get(StatType.LIFE_STEAL) * (healFactor - 1)))
+                        .plus(StatBlock.of(StatType.ARMOR_PENETRATION,
+                                crit * b.get(StatType.ARMOR_PEN_PER_CRIT) / 100.0))
+                        .plus(StatBlock.of(StatType.ON_HIT_MAGIC, onHit))
+                        .plus(StatBlock.of(StatType.ATTACK_HEAL,
+                                crit * b.get(StatType.ATTACK_HEAL_PER_CRIT) / 100.0)));
+    }
+
+    /** Nahkampf nach der Grundreichweite. */
+    public static boolean isMelee(double attackRange) {
+        return attackRange <= MELEE_MAX_RANGE;
     }
 
     /** Begrenzt das Angriffstempo auf {@link #ATTACK_SPEED_FLOOR}..{@link #ATTACK_SPEED_CAP}. */

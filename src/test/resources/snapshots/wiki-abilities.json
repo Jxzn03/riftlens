@@ -4,6 +4,7 @@
       "name" : "Fähigkeit Q",
       "facts" : "Abklingzeit: 7 · Kosten: 55 Mana · Reichweite: 900 · Zauberzeit: 0.25 · Schadensart: Magic",
       "ranks" : 3,
+      "cooldowns" : [ 7.0 ],
       "levelings" : [ {
         "label" : "Schaden",
         "values" : [ "40", "65", "90" ],
@@ -16,6 +17,7 @@
       "name" : "Fähigkeit W",
       "facts" : "Abklingzeit: 7 · Kosten: 55 Mana · Reichweite: 900 · Zauberzeit: 0.25 · Schadensart: Magic",
       "ranks" : 1,
+      "cooldowns" : [ 7.0 ],
       "levelings" : [ {
         "label" : "Unbekannt",
         "values" : [ "10" ],
@@ -28,6 +30,7 @@
       "name" : "Fähigkeit E",
       "facts" : "Abklingzeit: 7 · Kosten: 55 Mana · Reichweite: 900 · Zauberzeit: 0.25 · Schadensart: Magic",
       "ranks" : 0,
+      "cooldowns" : [ 7.0 ],
       "levelings" : [ {
         "label" : "Nur Text",
         "text" : "siehe Beschreibung"

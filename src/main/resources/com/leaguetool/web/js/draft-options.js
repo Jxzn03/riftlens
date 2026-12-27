@@ -15,6 +15,9 @@ function changedOptions(view, ownMastery) {
   if (view.ignoreChampionWinRates) {
     changed.push({ key: 'synergy', label: 'Nur Synergien und Matchups', reset: { ignoreChampionWinRates: false } });
   }
+  if (view.similarChampions === false) {
+    changed.push({ key: 'similar', label: 'Ohne ähnliche Champions', reset: { similarChampions: true } });
+  }
   if (view.rarePicks) {
     changed.push({ key: 'rare', label: 'Seltene Picks', reset: { rarePicks: false } });
   }
@@ -194,6 +197,12 @@ export function DraftOptions({ view, setView, sourceLabel, data, ownMastery = nu
       <${Switch} checked=${view.ignoreChampionWinRates} onChange=${(ignoreChampionWinRates) => setView({ ignoreChampionWinRates })}
         tip=${advancedTips ? 'Bewertet nur Synergien und Matchups, nicht die allgemeine Stärke der Champions' : undefined}>
         <span class="menu-row-text"><span>Nur Synergien und Matchups</span><small class="muted">Ohne die allgemeine Stärke der Champions</small></span>
+      <//>
+    </div>
+    <div class="menu-row">
+      <${Switch} checked=${view.similarChampions !== false} onChange=${(similarChampions) => setView({ similarChampions })}
+        tip=${advancedTips ? 'Hat ein Duo oder Matchup wenige Spiele, zählt zusätzlich, wie ähnliche Champions darin abschneiden. Champions, deren eigene Seite sie überschätzt, werden berichtigt. An getrennten Ranked-Spielen sagt das Siege besser voraus. Aus: frühere Rechnung.' : undefined}>
+        <span class="menu-row-text"><span>Ähnliche Champions einrechnen</span><small class="muted">Schätzt Paare mit wenigen Spielen, nur bei Emerald+</small></span>
       <//>
     </div>
     <div class="menu-row">

@@ -10,6 +10,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
@@ -256,17 +257,17 @@ class DraftAnalyzerTest {
             return new DraftDataset(AVERAGE, ownPatch ? 0.515 : AVERAGE, ownPatch ? patch : base, base, matchups, synergies);
         }
 
-        private static void assertSuggestionsMatchFreshAnalyses(DraftDataset data, Config config, Map<Role, Integer> team,
-                                                                Map<Role, Integer> enemy) {
-            DraftAnalyzer shared = new DraftAnalyzer(data, config);
+        private static void assertSuggestionsMatchFreshAnalyses(DraftDataset data, Config config, PairTable table,
+                                                                Map<Role, Integer> team, Map<Role, Integer> enemy) {
+            DraftAnalyzer shared = new DraftAnalyzer(data, config, table);
             List<Suggestion> suggestions = shared.suggestions(team, enemy, Set.of(9));
             assertFalse(suggestions.isEmpty());
-            Result baseline = new DraftAnalyzer(data, config).analyze(team, enemy);
+            Result baseline = new DraftAnalyzer(data, config, table).analyze(team, enemy);
             for (Suggestion s : suggestions) {
                 Map<Role, Integer> candidate = new EnumMap<>(Role.class);
                 candidate.putAll(team);
                 candidate.put(s.pick().role(), s.pick().champion());
-                Result fresh = new DraftAnalyzer(data, config).analyze(candidate, enemy);
+                Result fresh = new DraftAnalyzer(data, config, table).analyze(candidate, enemy);
                 // Records vergleichen double-Felder bitgenau (Double.compare).
                 assertEquals(fresh, s.result(), s.pick().toString());
                 assertEquals(Double.doubleToLongBits(fresh.winRate() - baseline.winRate()), Double.doubleToLongBits(s.delta()),
@@ -403,9 +404,11 @@ class DraftAnalyzerTest {
                 Map<Role, Integer> enemy = Map.of(Role.TOP, 4, Role.JUNGLE, 5, Role.MIDDLE, 6, Role.BOTTOM, 7);
                 for (Config config : List.of(new Config(false, 1, 0, 0), new Config(true, 1, 0, 0),
                         new Config(false, 0, DraftAnalyzer.COMMON_MIN_PICK_RATE, DraftAnalyzer.COMMON_MIN_LANE_SHARE))) {
-                    assertSuggestionsMatchFreshAnalyses(data, config, team, enemy);
-                    assertSuggestionsMatchFreshAnalyses(data, config, enemy, team);
-                    assertSuggestionsMatchFreshAnalyses(data, config, Map.of(), Map.of(Role.UTILITY, 8));
+                    for (PairTable table : Arrays.asList(null, PairTable.instance())) {
+                        assertSuggestionsMatchFreshAnalyses(data, config, table, team, enemy);
+                        assertSuggestionsMatchFreshAnalyses(data, config, table, enemy, team);
+                        assertSuggestionsMatchFreshAnalyses(data, config, table, Map.of(), Map.of(Role.UTILITY, 8));
+                    }
                 }
             }
         }

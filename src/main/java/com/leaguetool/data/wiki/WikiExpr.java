@@ -15,7 +15,7 @@ import java.util.regex.Pattern;
  * Rechenhilfen für Wiki-Werte: einfache arithmetische Ausdrücke ({@code 35*2}, {@code 40*(1+0.4*2)}),
  * Zahlenformatierung und die Rang-Syntax des {@code {{ap|...}}}-Templates.
  */
-final class WikiExpr {
+public final class WikiExpr {
 
     /** {@code Formel for N} (Rang- bzw. Level-Formel mit Variable x). */
     static final Pattern FOR_SPEC = Pattern.compile("^(.+?)\\s+for\\s+(\\d+)$");
@@ -65,7 +65,7 @@ final class WikiExpr {
     }
 
     /** Wie {@link #tryEval(String)}, mit Wert für die Variable {@code x}. */
-    static OptionalDouble tryEval(String expr, double x) {
+    public static OptionalDouble tryEval(String expr, double x) {
         if (expr == null || expr.isBlank()) {
             return OptionalDouble.empty();
         }
@@ -144,7 +144,7 @@ final class WikiExpr {
      * {@code "1 / 2 / 3"}. Ein {@code /} ohne umgebende Leerzeichen ist eine Division ({@code 100/3}).
      */
     static Optional<RankValues> rankValues(String spec, int defaultRanks) {
-        String s = spec.trim();
+        String s = flattenRange(spec.trim());
         if (s.indexOf('–') >= 0) {
             // Klartext-Spanne "20 – 40" (Halbgeviertstrich, kein Minus)
             String[] dash = DASH_SPLIT.split(s);
@@ -186,6 +186,25 @@ final class WikiExpr {
             return Optional.of(new RankValues(Collections.nCopies(Math.max(1, defaultRanks), v), Kind.CONSTANT, v, v));
         }
         return Optional.empty();
+    }
+
+    private static final Pattern BRACKET_RANGE = Pattern.compile("\\(([^()]*?)\\s+to\\s+([^()]*?)\\)");
+
+    /**
+     * Rechnet eine Spanne in einer Formel aus: „(200 to 500)*0.1“ → „20 to 50“ (Jinx R). Nur bei genau einer Spanne in
+     * Klammern, sonst bleibt der Text unverändert.
+     */
+    static String flattenRange(String spec) {
+        Matcher m = BRACKET_RANGE.matcher(spec);
+        if (!m.find()) {
+            return spec;
+        }
+        String before = spec.substring(0, m.start());
+        String after = spec.substring(m.end());
+        OptionalDouble from = tryEval(before + "(" + m.group(1) + ")" + after);
+        OptionalDouble to = tryEval(before + "(" + m.group(2) + ")" + after);
+        return from.isPresent() && to.isPresent()
+                ? format(from.getAsDouble()) + " to " + format(to.getAsDouble()) : spec;
     }
 
     private static Optional<RankValues> range(String from, String toWithCount, int defaultRanks) {

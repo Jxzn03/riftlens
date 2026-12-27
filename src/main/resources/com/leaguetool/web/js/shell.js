@@ -422,6 +422,9 @@ function Modal({ title, children, onClose, footer, cls = '' }) {
 
 const closeDialog = () => store.set({ dialog: null });
 
+/** Abschnitt der Einstellungen: Name links, Inhalt rechts, Trennlinie zum vorigen. */
+const SettingGroup = ({ title, children }) => html`<section class="setting-group"><h3>${title}</h3><div>${children}</div></section>`;
+
 /** Favoriten wirken sofort, ohne „Speichern“: Sie gehören zum lokalen Oberflächen-Zustand, nicht zu den Einstellungen. */
 function FavoritesSetting() {
   const count = useStore((s) => s.favorites.length);
@@ -488,42 +491,48 @@ function SettingsDialog() {
   };
 
   const footer = html`<${Button} onClick=${closeDialog}>Abbrechen<//><${Button} kind="primary" disabled=${!form || saving} onClick=${save}>${saving ? 'Speichert …' : 'Speichern'}<//>`;
-  return html`<${Modal} title="Einstellungen" onClose=${closeDialog} footer=${footer}>
+  return html`<${Modal} title="Einstellungen" cls="settings" onClose=${closeDialog} footer=${footer}>
     ${loaded.error ? html`<${ErrorNote} prefix="Einstellungen nicht verfügbar" error=${loaded.error} />` : null}
     ${error ? html`<${ErrorNote} prefix="Speichern fehlgeschlagen" error=${error} />` : null}
     ${!form && !loaded.error ? html`<${Loading} />` : null}
-    ${form ? html`<div class="form">
-      <label class="field"><span>Data-Dragon-Sprache</span>
+    ${form ? html`<div class="setting-groups">
+      <${SettingGroup} title="Daten">
+      <label class="field inline"><span>Data-Dragon-Sprache</span>
         <${Select} label="Sprache" value=${form.locale} onChange=${(locale) => set({ locale })} options=${form.locales.map((l) => ({ value: l, label: l }))} /></label>
       <${Switch} checked=${form.offline} onChange=${(offline) => set({ offline })}>Offline-Modus (nur Cache verwenden)<//>
       <${Switch} checked=${form.wikiEnabled} onChange=${(wikiEnabled) => set({ wikiEnabled })}>Zusatzdaten aus dem LoL-Wiki laden<//>
       <${Switch} checked=${form.lolalyticsEnabled} onChange=${(lolalyticsEnabled) => set({ lolalyticsEnabled })}>Lolalytics-Statistiken erlauben (öffentliche Seiten, gecacht)<//>
       <${Switch} checked=${form.opggEnabled} onChange=${(opggEnabled) => set({ opggEnabled })}>Lane-Einschätzung von OP.GG laden (Draft-Analyse, „Lane-Verlauf“)<//>
+      <//>
+      <${SettingGroup} title="Oberfläche">
       <${Switch} checked=${advancedTips} onChange=${(on) => setPref({ advancedTips: on })}>Show Advanced Tooltips (zusätzliche Hover-Infos in der Champions-Statistik)<//>
       <${FavoritesSetting} />
-      <label class="field"><span data-tip=${advancedTips ? 'Vollständige Drafts werden nur lokal gespeichert (draft-archive.json im Nutzerordner). Beim Verkleinern werden ältere ausgeblendet und mit dem nächsten neuen Draft gelöscht.' : undefined}>Draft-Archiv</span>
+      <label class="field inline"><span data-tip=${advancedTips ? 'Vollständige Drafts werden nur lokal gespeichert (draft-archive.json im Nutzerordner). Beim Verkleinern werden ältere ausgeblendet und mit dem nächsten neuen Draft gelöscht.' : undefined}>Draft-Archiv</span>
         <${Select} label="Draft-Archiv" value=${String(form.draftArchiveLimit)} onChange=${(limit) => set({ draftArchiveLimit: Number(limit) })}
           options=${form.draftArchiveLimits.map((n) => ({ value: String(n), label: `Letzte ${n} Drafts behalten${n === form.draftArchiveDefault ? ' (Standard)' : ''}` }))} /></label>
-      <label class="field"><span data-tip=${advancedTips ? 'Gilt für beendete Serien (fearless-series.json); die laufende zählt nicht mit. Ihre Games bleiben zusätzlich als Drafts im Draft-Archiv. Beim Verkleinern werden ältere ausgeblendet und mit der nächsten Änderung an den Serien gelöscht.' : undefined}>Fearless-Serien</span>
+      <label class="field inline"><span data-tip=${advancedTips ? 'Gilt für beendete Serien (fearless-series.json); die laufende zählt nicht mit. Ihre Games bleiben zusätzlich als Drafts im Draft-Archiv. Beim Verkleinern werden ältere ausgeblendet und mit der nächsten Änderung an den Serien gelöscht.' : undefined}>Fearless-Serien</span>
         <${Select} label="Fearless-Serien" value=${String(form.fearlessSeriesLimit)} onChange=${(limit) => set({ fearlessSeriesLimit: Number(limit) })}
           options=${form.fearlessSeriesLimits.map((n) => ({ value: String(n), label: `Letzte ${n} beendete Serien behalten${n === form.fearlessSeriesDefault ? ' (Standard)' : ''}` }))} /></label>
-      <div class="divider"></div>
+      <//>
+      <${SettingGroup} title="Updates">
       <${Switch} checked=${form.updateCheck} onChange=${(updateCheck) => set({ updateCheck })}>Beim Start nach Updates suchen (GitHub-Releases)<//>
       <${Switch} checked=${form.updatePrerelease} onChange=${(updatePrerelease) => set({ updatePrerelease })}
         tip="Testversionen sind noch nicht für die allgemeine Nutzung gedacht. Ausschalten stuft eine installierte Testversion nicht zurück, das nächste stabile Release wird dann normal angeboten.">Auch Testversionen (Pre-Releases) installieren<//>
       <${UpdateSetting} />
       <${LogSetting} folder=${form.logFolder} />
-      <div class="divider"></div>
+      <//>
+      <${SettingGroup} title="Riot-API">
       <${Switch} checked=${form.riotEnabled} onChange=${(riotEnabled) => set({ riotEnabled })}>Riot-API verwenden (Summoner-Abfrage, Verifizierung)<//>
       <label class="field"><span>Riot-API-Key</span>
         <input class="input" type="password" autocomplete="off" value=${key} onInput=${(e) => setKey(e.currentTarget.value)}
           placeholder=${form.hasStoredKey ? 'Gespeichert – leer lassen, um ihn zu behalten' : `leer = Umgebungsvariable ${form.envKeyName}`} /></label>
       ${form.hasStoredKey ? html`<${Switch} checked=${Boolean(form.clearKey)} onChange=${(clearKey) => set({ clearKey })}>Gespeicherten Key entfernen<//>` : null}
-      <label class="field"><span>Plattform</span>
+      <label class="field inline"><span>Plattform</span>
         <${Select} label="Plattform" value=${form.platform} onChange=${(platform) => set({ platform })} options=${form.platforms.map((p) => ({ value: p, label: p.toUpperCase() }))} /></label>
       <p class="muted small">Der Key wird nur lokal in ${form.file} gespeichert. Dev-Keys laufen nach 24 Stunden ab.</p>
       <${RiotCheck} ready=${form.riotReady} />
-      <div class="divider"></div>
+      <//>
+      <${SettingGroup} title="League-Client">
       <label class="field"><span>League-Ordner für den Client-Abgleich (optional)</span>
         <input class="input" type="text" spellcheck="false" value=${form.lcuFolder || ''}
           onInput=${(e) => set({ lcuFolder: e.currentTarget.value })}
@@ -531,6 +540,7 @@ function SettingsDialog() {
       <p class="muted small">${form.lcuDetected
         ? `Automatisch gefunden: ${form.lcuDetected}. Nur ausfüllen, wenn League woanders liegt.`
         : 'Automatisch kein League gefunden. Ordner mit LeagueClient.exe eintragen; auch der Riot-Games-Ordner oder die Datei selbst gehen.'}</p>
+      <//>
     </div>` : null}
     <p class="legal-note">RiftLens isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone
       officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are

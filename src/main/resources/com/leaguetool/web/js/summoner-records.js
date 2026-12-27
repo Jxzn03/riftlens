@@ -149,16 +149,17 @@ function AbilityName({ champion, slot }) {
   return detail.data?.abilities?.find((a) => a.slot === slot)?.name || slot;
 }
 
-function RecordRow({ entry: { m, value }, spec, data, account, open, onClick }) {
+/** Ein Platz eines Rekords; {@code top} (Platz 1) groß, die übrigen als flache Zeile. */
+function RecordRow({ entry: { m, value }, spec, data, account, top, open, onClick }) {
   const advanced = useAdvancedTips();
   const champion = data.championByKey.get(m.championKey);
   const name = championName(data, m);
-  return html`<button type="button" class=${`record-row ${m.win ? 'win' : 'loss'}${open ? ' open' : ''}`} aria-expanded=${open} onClick=${onClick}>
-    <${Img} src=${champion?.icon} size=${30} cls="round" alt=${name} tip=${advanced ? name : null} />
+  return html`<button type="button" class=${`record-row ${top ? 'top ' : ''}${m.win ? 'win' : 'loss'}${open ? ' open' : ''}`} aria-expanded=${open} onClick=${onClick}>
+    <${Img} src=${champion?.icon} size=${top ? 44 : 22} cls="round" alt=${name} tip=${advanced ? name : null} />
     <span class="record-value"><strong>${spec.show(value)}</strong>${spec.extra ? html`<small class="muted">${spec.extra(m)}</small>` : null}</span>
     <span class="record-outcome">${m.win ? 'Sieg' : 'Niederlage'}</span>
     ${spec.slot ? html`<span class="record-ability">${name} · <${AbilityName} champion=${champion} slot=${spec.slot} /></span>` : null}
-    <small class="record-meta muted">${m.mode} · ${day(m)}</small>
+    <small class="record-when muted">${m.mode} · ${day(m)}</small>
     ${account ? html`<small class="record-meta muted">${account}</small>` : null}
   </button>`;
 }
@@ -235,7 +236,7 @@ export function RecordsCard({ matches, result, data, state, onState, onSearch })
       const shown = open?.list === spec.key ? entries.find((e) => e.m.id === open.id) : null;
       const column = html`<section class="record-list" key=${spec.key}>
         <h4>${spec.title}${total === null ? null : html`<small class="muted">gesamt ${number(total)}</small>`}</h4>
-        ${entries.length === 0 ? html`<p class="muted record-none">–</p>` : entries.map((entry) => html`<${RecordRow} key=${entry.m.id}
+        ${entries.length === 0 ? html`<p class="muted record-none">–</p>` : entries.map((entry, rank) => html`<${RecordRow} key=${entry.m.id} top=${rank === 0}
           entry=${entry} spec=${spec} data=${data} account=${accountOf(entry.m)} open=${shown === entry}
           onClick=${() => onState({ group: group.value, open: shown === entry ? null : { list: spec.key, id: entry.m.id, tab: 'overview' } })} />`)}
         ${other ? html`<small class="record-other muted">${spec.prefix || 'Höher'} in ${other.m.mode}: ${spec.say(spec.show(other.value))} (${championName(data, other.m)}, ${day(other.m)})</small>` : null}

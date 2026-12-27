@@ -55,7 +55,7 @@ einer Komponente nennt den Namen und in Klammern die Stats in Kurzform (mit „S
 sie; das betrachtete Item oben hat keinen Tooltip. Darunter stehen der Goldwert der Stats und die Goldeffizienz
 (Goldwert ÷ Preis, Passiven nicht eingerechnet). Der Goldwert je Stat-Einheit wird wie im League-Wiki aus den
 Komponenten abgeleitet: aus dem billigsten Basis-Item mit nur diesem Stat (z. B. Long Sword für Angriffsschaden),
-sonst per Abzug aus dem billigsten gebauten Item, bei dem nur dieser Stat fehlt; mit „Show Advanced Tooltips“ nennt ein Tooltip die Quelle. Stats
+sonst per Abzug aus dem billigsten gebauten Item, bei dem nur dieser Stat fehlt (Ausnahme wie im Wiki: prozentuales Lauftempo ist der Durchschnitt über alle Komponenten mit diesem Stat); mit „Show Advanced Tooltips“ nennt ein Tooltip die Quelle. Stats
 ohne solche Komponente (z. B. kritischer Schaden) bleiben unbewertet. Die Werte folgen so jedem Patch ohne Abruf.
 
 Immer aktive Passiven, die sich in Stats umrechnen lassen, zählen zusätzlich als „Goldwert inkl. Passiven“, unter der
@@ -68,3 +68,7 @@ Unter „Werte und Beschreibung“ steht bei jeder Passive und Aktive die Abklin
 `Module:ItemData` oder „… second cooldown“ im Wiki-Text), z. B. Spellblade 1,5 s. Ohne Wiki-Zugriff fehlt sie.
 Leere Platzhalter aus Data Dragon wie „Lifeline (0s)“, „ACTIVE (0s)“ oder „Item Health (0)“ werden ausgeblendet und
 die Abklingzeit aus dem Wiki eingesetzt (bei Heartsteel „30 s je Ziel“).
+
+## Stapel, Effekte, Ziel und Trefferschäden
+
+Siehe [`nutzung-effekte.md`](nutzung-effekte.md).

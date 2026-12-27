@@ -2,10 +2,10 @@
 
 Teil von [nutzung.md](nutzung.md), Champions-Tab.
 
-**Scaling je Level:** wie viele Punkte Siegchance der Champion je Minute mehr oder weniger bringt als ein durchschnittlicher Champion seiner
+**Scaling je Level** (Säulen in der Übersicht, grün über und rot unter dem Durchschnitt): wie viele Punkte Siegchance der Champion je Minute mehr oder weniger bringt als ein durchschnittlicher Champion seiner
 Rolle, wenn das Spiel ausgeglichen steht. Das Kennzeichen nennt den stärksten Abschnitt (Early Game, Midgame, Lategame oder gleichmäßig).
 Werte von [Machine LoLing](https://machineloling.com/2026/12/04/the-math-behind-scaling-2026-edition/), Patch 16.18 bis 16.23, aus Grafiken
-abgelesen; Level 1 bis 3 sind ungenauer. Auf Top geht die Kurve bis Level 20, auf den anderen Rollen bis 18.
+abgelesen, ab Level 13 zur Hälfte mit Kurven aus rund 160.000 eigenen Ranked-Spielen gemischt; Level 1 bis 3 sind ungenauer. Auf Top geht die Kurve bis Level 20, auf den anderen Rollen bis 18.
 Seltene Picks haben eine Kurve aus 140.000 eigenen Ranked-Spielen (ab 30 Spielen des Champions, gestützt auf Lolalytics-Winraten), die Box weist darauf hin. Die Box funktioniert auch ohne Lolalytics.
 
 
@@ -48,12 +48,12 @@ Seltene Picks haben eine Kurve aus 140.000 eigenen Ranked-Spielen (ab 30 Spielen
   sind umrandet, ebenso ausgetauschte Shards; was ersetzt wurde, zeigt der Tooltip bei „Show Advanced Tooltips“. Gleicht
   die Empfehlung einer der beiden anderen Seiten, entfällt sie.
 - Die Skillung zeigt Level 1–15 aus der besten kompletten Skillung laut Lolalytics; Level 16–18 sind aus der besten
-  Max-Reihenfolge ergänzt.
+  Max-Reihenfolge ergänzt. Jede Fähigkeit hat eine Zeile, die Zahl im Feld ist das Level; ergänzte Level sind nur umrandet.
 - Die Überschrift von „Items nach dem Core-Build“ nennt die durchschnittliche Kaufminute auf den Itemplätzen 3–5
   (z. B. „⌀ Min. 29“). Späte Items haben hohe Winrates vor allem, weil sie erst in gut laufenden Spielen gekauft
   werden.
 - Skill-Reihenfolgen (Max) unter 5 % Pickrate sind leicht ausgegraut; an der Sortierung ändert das nichts.
 - Einträge mit einer Winrate unter 48,5 % sind leicht ausgegraut, bei hoher Pickrate (ab 15 %) nur schwach.
-- Spalte „Stärke“, Counters, Pairing, Blind-Pick und Pool-Analyse der Favoriten: [`nutzung-pool.md`](nutzung-pool.md).
+- Spalte „Stärke“, Counters, Pairing und Pool-Analyse der Favoriten: [`nutzung-pool.md`](nutzung-pool.md).
 - Grün oder Rot bei Winrates: mindestens 1 Punkt über bzw. mehr als 1 Punkt unter dem Durchschnitt des gewählten
   Datensatzes.

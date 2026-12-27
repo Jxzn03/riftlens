@@ -108,12 +108,29 @@ function rememberDraftResult(body, result) {
 
 /**
  * Die Felder, nach denen das Backend entscheidet, was es lädt (`DraftDataLoader`: Picks samt Rollen, Seite, Rang-Bereich,
- * Zeitraum). Bleiben sie gleich und ändern sich nur Bans, Sperren oder Filter, lädt die Anfrage nichts Neues; dann
- * braucht sie keine Wartezeit, die schnelle Klickfolgen zusammenfasst.
+ * Zeitraum). Bleiben sie gleich und ändern sich nur Bans, Sperren oder Filter, lädt die Anfrage nichts Neues und
+ * braucht nie eine Wartezeit.
  */
 function loadKey(body) {
   const { ally, enemy, side, tier, region, period } = JSON.parse(body);
   return JSON.stringify([ally, enemy, side, tier, region, period]);
+}
+
+/** Letzte Änderung am Brett (Modulebene: gilt auch über Schließen und Öffnen des Tabs hinweg). */
+let lastLoadKey = null;
+let lastChangeAt = -Infinity;
+
+/** Die erste Änderung geht sofort hinaus; nur was ihr in weniger als 150 ms folgt, wird zusammengefasst. */
+function sendDelay(body) {
+  const key = loadKey(body);
+  if (key === lastLoadKey) {
+    return 0;
+  }
+  const now = performance.now();
+  const quick = now - lastChangeAt < DRAFT_DEBOUNCE_MS;
+  lastLoadKey = key;
+  lastChangeAt = now;
+  return quick ? DRAFT_DEBOUNCE_MS : 0;
 }
 
 function useDraftResult(view, dataSource, locked) {
@@ -125,7 +142,7 @@ function useDraftResult(view, dataSource, locked) {
     rarePicks: Boolean(view.rarePicks),
     minGames: !view.rarePicks || view.minGames === AUTO_MIN_GAMES ? null : Number(view.minGames),
     minPickRate: view.rarePicks || !view.minPickRate || view.minPickRate === AUTO_MIN_GAMES ? null : Number(view.minPickRate),
-    ignoreChampionWinRates: view.ignoreChampionWinRates,
+    ignoreChampionWinRates: view.ignoreChampionWinRates, similarChampions: view.similarChampions !== false,
     tier: dataSource.tier, region: dataSource.region, period: dataSource.period,
   });
   // Beim erneuten Öffnen des Tabs steht ein gemerktes Ergebnis schon im ersten Bild.
@@ -134,16 +151,13 @@ function useDraftResult(view, dataSource, locked) {
     return { result: remembered || null, error: null, loading: !remembered, completing: false };
   });
   const sequence = useRef(0);
-  const lastLoadKey = useRef(null);
   // Zwei Schritte: Die schnelle Anfrage lädt nur, was die Vorschläge bestimmen, und zeigt sie sofort. Fehlt danach noch
   // etwas für die Gesamtanalyse ("complete": false), lädt eine zweite Anfrage den Rest (completing).
   useEffect(() => {
     const requestId = ++sequence.current;
     const controller = new AbortController();
     const post = (id, quick) => api.post('/api/draft', { ...JSON.parse(body), client: CLIENT_ID, requestId: id, quick }, controller.signal);
-    const key = loadKey(body);
-    const delay = key === lastLoadKey.current ? 0 : DRAFT_DEBOUNCE_MS;
-    lastLoadKey.current = key;
+    const delay = sendDelay(body);
     // Mit gemerktem Ergebnis gilt das Brett nicht als ladend: Die Antwort ersetzt es still.
     const remembered = draftResults.get(body);
     setState((previous) => (remembered
@@ -155,7 +169,7 @@ function useDraftResult(view, dataSource, locked) {
       }
       setState({ result, error: null, loading: false, completing: result.complete === false, requestId: id });
     };
-    const timer = setTimeout(() => {
+    const send = () => {
       post(requestId, true)
         .then((result) => {
           if (controller.signal.aborted) {
@@ -178,7 +192,11 @@ function useDraftResult(view, dataSource, locked) {
             setState((previous) => ({ ...previous, error, loading: false, completing: false }));
           }
         });
-    }, delay);
+    };
+    const timer = delay ? setTimeout(send, delay) : undefined;
+    if (!delay) {
+      send();
+    }
     return () => {
       clearTimeout(timer);
       controller.abort();

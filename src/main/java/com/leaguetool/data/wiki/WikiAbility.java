@@ -32,16 +32,28 @@ public record WikiAbility(String champion, AbilitySlot slot, String name, String
                           List<WikiLeveling> levelings, String cooldownText, List<Double> cooldownValues,
                           String costText, String costType, String rangeText, String castTime, String damageType,
                           String targeting, String affects, String spellshield, String projectile,
-                          boolean staticCooldown) {
+                          boolean staticCooldown, List<List<Double>> levelTables) {
+
+    public WikiAbility(String champion, AbilitySlot slot, String name, String description, List<WikiLeveling> levelings,
+                       String cooldownText, List<Double> cooldownValues, String costText, String costType,
+                       String rangeText, String castTime, String damageType, String targeting, String affects,
+                       String spellshield, String projectile, boolean staticCooldown) {
+        this(champion, slot, name, description, levelings, cooldownText, cooldownValues, costText, costType, rangeText,
+                castTime, damageType, targeting, affects, spellshield, projectile, staticCooldown, List.of());
+    }
 
     /** Immobilisierende Kontrolleffekte laut Wiki (Airborne, Forced Action, Root, Sleep, Stasis, Stun, Suppression, Suspension). */
-    private static final Pattern IMMOBILIZING = Pattern.compile("\\b(airborne|knock(s|ing|ed)?\\s+(\\w+\\s+)?(up|back|aside)"
+    private static final Pattern IMMOBILIZING = Pattern.compile("\\b(airborne|knock(s|ing|ed)?\\s+(\\w+\\s+)?(up|back|aside"
+            + "|\\d+\\s+units|in\\s+the\\s+(target\\s+)?direction)"
             + "|pull(s|ing|ed)?|root(s|ing|ed)?|sleep|stasis|stun(s|ning|ned)?|suppress(es|ing|ed)?|suspen(sion|ds?|ding|ded)"
-            + "|charm(s|ing|ed)?|flee(s|ing)?|fear(s|ing|ed)?|taunt(s|ing|ed)?|berserk|immobiliz\\w+)\\b", Pattern.CASE_INSENSITIVE);
+            + "|charm(s|ing|ed)?|flee(s|ing)?|fear(s|ing|ed)?|taunt(s|ing|ed)?|berserk"
+            // „Cannot be used while immobilized“ nennt nur die Bedingung, keinen eigenen Kontrolleffekt.
+            + "|(?<!while )(?<!is )(?<!are )(?<!being )(?<!if )(?<!not )(?<!any )(?<!was )(?<!becomes )(?<!becoming )immobiliz\\w+)\\b", Pattern.CASE_INSENSITIVE);
 
     public WikiAbility {
         levelings = List.copyOf(levelings);
         cooldownValues = List.copyOf(cooldownValues);
+        levelTables = List.copyOf(levelTables);
     }
 
     /** {@code true}, wenn die Beschreibung einen immobilisierenden Kontrolleffekt nennt. */

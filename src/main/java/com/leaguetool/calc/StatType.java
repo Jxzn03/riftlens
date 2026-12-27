@@ -96,7 +96,71 @@ public enum StatType {
     RESIST_PERCENT("Rüstung und Magieresistenz", true),
     /** Lauftempo-Boni wirken um so viel Prozent stärker (Celerity). */
     MOVE_BONUS_AMP("Wirkung von Lauftempo-Boni", true),
-    SLOW_RESIST("Verlangsamungsresistenz", true);
+    SLOW_RESIST("Verlangsamungsresistenz", true),
+    ATTACK_SPEED_MELEE("Angriffstempo (Nahkampf)", true),
+    ATTACK_SPEED_RANGED("Angriffstempo (Fernkampf)", true),
+    TARGET_ARMOR_REDUCTION("Rüstungsreduktion beim Ziel", true),
+    /** Spirit Visage: Heilung auf den Champion, wirkt auch auf Lebensregeneration und Lebensraub. */
+    HEAL_RECEIVED_AMP("Erhaltene Heilung", true),
+    /** Prozent auf die gesamte Rüstung (Malphite W, Taric W). */
+    ARMOR_PERCENT("Rüstung in Prozent", true),
+    // Champion-Passiven (InnatePassives)
+    AD_PER_ARMOR("Angriffsschaden aus Rüstung", true),
+    AD_PER_MAGIC_RESIST("Angriffsschaden aus Magieresistenz", true),
+    AD_PER_BONUS_MOVE_SPEED("Angriffsschaden aus Bonus-Lauftempo", true),
+    AD_PER_MAX_HEALTH("Angriffsschaden aus maximalem Leben", true),
+    AD_PERCENT("Angriffsschaden in Prozent", true),
+    AD_PERCENT_PER_CRIT("Angriffsschaden je Krit-Prozent", true),
+    AD_PERCENT_PER_BONUS_AS("Angriffsschaden je Bonus-Angriffstempo", true),
+    HEALTH_TO_AD("Bonus-Leben wird Angriffsschaden", true),
+    HEALTH_PER_AP("Leben aus Fähigkeitsstärke", true),
+    MANA_PERCENT_PER_100_AP("Mana je 100 Fähigkeitsstärke", true),
+    AS_PER_100_AP("Angriffstempo je 100 Fähigkeitsstärke", true),
+    ATTACK_RANGE("Angriffsreichweite", false),
+    BONUS_RESIST_AMP("Bonus-Resistenzen (Multiplikator)", true),
+    BONUS_HEALTH_AMP("Bonus-Leben (Multiplikator)", true),
+    RESIST_FLAT("Resistenzen nach Multiplikator", false),
+    AD_AP_PER_BONUS_AS("Angriffsschaden und Fähigkeitsstärke je Bonus-Angriffstempo", true),
+    ATTACK_SPEED_LIMIT("Obergrenze des Angriffstempos", false),
+    ARMOR_PEN_PER_CRIT("Rüstungsdurchdringung je Krit-Prozent", true),
+    NO_BASE_HEALTH_REGEN("Keine Grund-Lebensregeneration", false),
+    HEAL_AMP_PER_BONUS_HEALTH("Erhaltene Heilung je 100 Bonus-Leben", true),
+    MOVE_SPEED_PER_BONUS_AS("Lauftempo je 100 % Bonus-Angriffstempo", false),
+    /** Ersetzt die Grundreichweite (Elise als Spinne). */
+    BASE_ATTACK_RANGE("Grundreichweite", false),
+    /** Prozent auf das gesamte Angriffstempo (Bel'Veths wahre Gestalt). */
+    TOTAL_ATTACK_SPEED("Gesamtes Angriffstempo", true),
+    /** Magischer Zusatzschaden je Angriff. */
+    ON_HIT_MAGIC("Magischer Schaden je Angriff", false),
+    ON_HIT_MAGIC_PER_AP("Schaden je Angriff aus Fähigkeitsstärke", true),
+    ON_HIT_MAGIC_PER_BONUS_MOVE_SPEED("Schaden je Angriff aus Bonus-Lauftempo", true),
+    /** Prozent des maximalen Lebens des Ziels je Angriff. */
+    ON_HIT_TARGET_HEALTH("Schaden je Angriff aus Leben des Ziels", true),
+    /** Heilung in Prozent des Schadens an Champions durch Angriffe. */
+    ATTACK_HEAL("Heilung vom Angriffsschaden", true),
+    ATTACK_HEAL_PER_CRIT("Heilung je Krit-Prozent", true),
+    /** Mehr Schaden am Ziel: alle Quellen, nur magisch, nur Fähigkeiten. */
+    DAMAGE_AMP("Verursachter Schaden", true),
+    MAGIC_DAMAGE_AMP("Verursachter magischer Schaden", true),
+    ABILITY_DAMAGE_AMP("Fähigkeitsschaden", true),
+    /** Schaden, Heilung und Schild nur des Ultimates. */
+    ULT_AMP("Ultimate-Verstärkung", true),
+    /** Yasuo und Yone: doppelte Krit-Chance, über 100 % wird zu Angriffsschaden. */
+    CRIT_DOUBLE("Doppelte Krit-Chance", false),
+    /** Kayn: Anteil des Schadens, der in den ersten 3 s eines Kampfs magisch dazukommt. */
+    SHADOW_AMP("Shadow-Assassin-Zusatzschaden", true),
+    ITEM_HASTE("Item-Tempo", false),
+    /** Infernal-Drachen: Multiplikator auf den gesamten Angriffsschaden. */
+    ATTACK_DAMAGE_AMP("Angriffsschaden (Multiplikator)", true),
+    TARGET_MR_REDUCTION("Magieresistenzreduktion beim Ziel", true),
+    MOVE_SPEED_PERCENT_MELEE("Lauftempo (Nahkampf)", true),
+    MOVE_SPEED_PERCENT_RANGED("Lauftempo (Fernkampf)", true),
+    RUNE_HEALTH_MELEE("Leben aus Runen (Nahkampf)", false),
+    RUNE_HEALTH_RANGED("Leben aus Runen (Fernkampf)", false),
+    /** Aftershock: fester Wert und Anteil der Bonus-Resistenzen, zusammen gedeckelt. */
+    SHOCK_RESIST_FLAT("Aftershock-Resistenzen", false),
+    SHOCK_RESIST_PERCENT("Aftershock-Anteil der Bonus-Resistenzen", true),
+    SHOCK_RESIST_CAP("Aftershock-Obergrenze", false);
 
     private final String label;
     private final boolean percent;

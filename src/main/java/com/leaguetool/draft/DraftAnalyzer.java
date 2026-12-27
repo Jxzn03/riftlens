@@ -23,7 +23,9 @@ import java.util.Set;
  *
  * <p>Wichtigste Erweiterung: Die Glättung ist nicht für alles gleich, sondern folgt je Rollenpaar der gemessenen Streuung
  * echter Effekte ({@link DraftPriors}). Lane-Matchups und das Botlane-Duo zählen damit schon bei wenigen Spielen, Duos
- * über die Map hinweg erst bei sehr vielen. Die übrigen Abweichungen vom Original stehen in {@code docs/draft.md}.
+ * über die Map hinweg erst bei sehr vielen. Mit einer {@link PairTable} ziehen ähnliche Champions ein Paar mit wenigen
+ * Spielen zu ihrem Ergebnis statt zu „keine Besonderheit“. Die übrigen Abweichungen vom Original stehen in
+ * {@code docs/draft.md}.
  */
 public final class DraftAnalyzer {
 
@@ -85,6 +87,8 @@ public final class DraftAnalyzer {
     private final DraftDataset data;
     private final Config config;
     private final DraftPriors priors;
+    /** Vorwissen über Paare; {@code null} = Glättung nach {@link DraftPriors}. */
+    private final PairTable table;
     /** Rating des 30-Tage-Durchschnitts; steckt in jeder Paar-Erwartung. */
     private final double fullAverageRating;
 
@@ -102,13 +106,15 @@ public final class DraftAnalyzer {
 
     /** Schätzt die Streuungen aus {@code data}. Je Anfrage eine neue Instanz verwenden (nicht threadsicher). */
     public DraftAnalyzer(DraftDataset data, Config config) {
-        this(data, config, DraftPriors.estimate(data));
+        this(data, config, null);
     }
 
-    private DraftAnalyzer(DraftDataset data, Config config, DraftPriors priors) {
+    /** @param table Vorwissen aus ähnlichen Champions oder {@code null}; gilt nur für Daten desselben Rang-Bereichs */
+    public DraftAnalyzer(DraftDataset data, Config config, PairTable table) {
         this.data = data;
         this.config = config;
-        this.priors = priors;
+        this.priors = DraftPriors.estimate(data);
+        this.table = table;
         this.fullAverageRating = rating(data.fullAverage());
     }
 
@@ -222,13 +228,17 @@ public final class DraftAnalyzer {
         // 30-Tage-Durchschnitt liegt auch im Patch-Zeitraum genau im Durchschnitt, sonst verschöbe der Abstand der beiden
         // Durchschnitte jeden Pick gleich und das Team mit mehr Picks sähe systematisch besser oder schlechter aus.
         if (stats.equals(full)) {
-            return new ChampionResult(pick, rating(priorWinRate) - fullAverageRating, stats);
+            return new ChampionResult(pick, rating(priorWinRate) - fullAverageRating - correction(pick), stats);
         }
         double priorOnSelectedScale = data.selectedAverage() == data.fullAverage() ? priorWinRate
                 : winRate(rating(priorWinRate) - fullAverageRating + rating(data.selectedAverage()));
         double patchPrior = priors.patchPriorGames();
         double smoothed = (stats.wins() + patchPrior * priorOnSelectedScale) / (stats.games() + patchPrior);
-        return new ChampionResult(pick, rating(smoothed) - rating(data.selectedAverage()), stats);
+        return new ChampionResult(pick, rating(smoothed) - rating(data.selectedAverage()) - correction(pick), stats);
+    }
+
+    private double correction(Pick pick) {
+        return table == null ? 0 : table.correction(pick);
     }
 
     private double baseRating(Pick pick) {
@@ -256,11 +266,14 @@ public final class DraftAnalyzer {
         double total = 0;
         int sources = 0;
         double priorGames = pairPriorGames(DraftPriors.Kind.DUO, a, b, expected);
-        for (Stat stat : List.of(ab, ba)) {
-            if (stat.games() > 0) {
-                total += excessRating(stat, expected, priorGames);
-                sources++;
-            }
+        double prior = priorExcess(DraftPriors.Kind.DUO, a, b);
+        if (counts(ab, data.synergies().containsKey(a))) {
+            total += excessRating(ab, expected, priorGames, prior);
+            sources++;
+        }
+        if (counts(ba, data.synergies().containsKey(b))) {
+            total += excessRating(ba, expected, priorGames, prior);
+            sources++;
         }
         double rating = sources == 0 ? 0 : total / sources;
         int divisor = Math.max(1, sources);
@@ -280,14 +293,16 @@ public final class DraftAnalyzer {
         Stat ba = data.matchup(b, a);
         double total = 0;
         int sources = 0;
-        double expectedA = DraftPriors.expectedRating(DraftPriors.Kind.MATCHUP, ratingA, ratingB, average);
-        double expectedB = DraftPriors.expectedRating(DraftPriors.Kind.MATCHUP, ratingB, ratingA, average);
-        if (ab.games() > 0) {
-            total += excessRating(ab, expectedA, pairPriorGames(DraftPriors.Kind.MATCHUP, a, b, expectedA));
+        // Der Gegner ist um seine Korrektur schwächer, als seine eigene Seite sagt; die Seite der Quelle sieht das richtig.
+        double expectedA = DraftPriors.expectedRating(DraftPriors.Kind.MATCHUP, ratingA, ratingB, average) + correction(b);
+        double expectedB = DraftPriors.expectedRating(DraftPriors.Kind.MATCHUP, ratingB, ratingA, average) + correction(a);
+        double prior = priorExcess(DraftPriors.Kind.MATCHUP, a, b);
+        if (counts(ab, data.matchups().containsKey(a))) {
+            total += excessRating(ab, expectedA, pairPriorGames(DraftPriors.Kind.MATCHUP, a, b, expectedA), prior);
             sources++;
         }
-        if (ba.games() > 0) {
-            total -= excessRating(ba, expectedB, pairPriorGames(DraftPriors.Kind.MATCHUP, a, b, expectedB));
+        if (counts(ba, data.matchups().containsKey(b))) {
+            total -= excessRating(ba, expectedB, pairPriorGames(DraftPriors.Kind.MATCHUP, a, b, expectedB), -prior);
             sources++;
         }
         double rating = sources == 0 ? 0 : total / sources;
@@ -296,14 +311,26 @@ public final class DraftAnalyzer {
         return new PairResult(a, b, rating, combined);
     }
 
-    /** Prior-Spiele einer Paarung: je Rollenpaar aus der Streuung echter Effekte. */
+    /** Prior-Spiele einer Paarung: je Rollenpaar aus der Streuung echter Effekte, mit Tabelle um deren Vorwissen herum. */
     private double pairPriorGames(DraftPriors.Kind kind, Pick a, Pick b, double expectedRating) {
-        return priors.pairPriorGames(kind, a.role(), b.role(), winRate(expectedRating));
+        double expected = winRate(expectedRating);
+        return table == null ? priors.pairPriorGames(kind, a.role(), b.role(), expected)
+                : table.priorGames(kind, a.role(), b.role(), expected);
     }
 
-    /** Rating-Punkte über der Erwartung; der Prior zieht kleine Stichproben zur Erwartung, also gegen 0. */
-    private static double excessRating(Stat stat, double expectedRating, double priorGames) {
-        double smoothed = (stat.wins() + priorGames * winRate(expectedRating)) / (stat.games() + priorGames);
+    /** Überschuss, zu dem eine Paarung mit wenigen Spielen gezogen wird; ohne Tabelle 0. */
+    private double priorExcess(DraftPriors.Kind kind, Pick a, Pick b) {
+        return table == null ? 0 : table.expectedExcess(kind, a, b);
+    }
+
+    /** Ob eine Quelle zum Paar beiträgt: mit Tabelle auch eine geladene Seite, auf der das Paar noch keine Spiele hat. */
+    private boolean counts(Stat stat, boolean loaded) {
+        return stat.games() > 0 || table != null && loaded;
+    }
+
+    /** Rating-Punkte über der Erwartung; der Prior zieht kleine Stichproben zu {@code priorExcess}. */
+    private static double excessRating(Stat stat, double expectedRating, double priorGames, double priorExcess) {
+        double smoothed = (stat.wins() + priorGames * winRate(expectedRating + priorExcess)) / (stat.games() + priorGames);
         return rating(smoothed) - expectedRating;
     }
 }

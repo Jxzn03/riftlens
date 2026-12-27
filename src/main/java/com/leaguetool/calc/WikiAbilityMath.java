@@ -10,9 +10,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Rechnet Wiki-Fähigkeiten mit den Werten eines Builds: Fähigkeitstempo, statische Abklingzeiten, Schadensvorschau. */
 public final class WikiAbilityMath {
+
+    private static final Pattern PER = Pattern.compile("(?i)per (\\d+) (.+)");
 
     private WikiAbilityMath() {
     }
@@ -49,20 +53,25 @@ public final class WikiAbilityMath {
         return slots;
     }
 
-    public static Preview preview(WikiLeveling l, FinalStats stats) {
+    /** @param champion Wiki-Name, damit Skalierungen wie „Ivern's AP“ als eigener Wert zählen */
+    public static Preview preview(WikiLeveling l, FinalStats stats, String champion) {
         List<Double> previews = new ArrayList<>();
         boolean complete = true;
         if (!l.ratios().isEmpty()) {
             for (int rank = 0; rank < l.valuesPerRank().size(); rank++) {
                 double value = l.valuesPerRank().get(rank);
                 for (WikiRatio ratio : l.ratios()) {
-                    Optional<ScalingStat> stat = ScalingStat.parse(ratio.stat());
+                    // „5 % je 100 AP“: der Prozentwert wächst je 100 Punkte des Werts.
+                    Matcher per = PER.matcher(ratio.stat());
+                    boolean scaled = per.matches();
+                    Optional<ScalingStat> stat = ScalingStat.parse(scaled ? per.group(2) : ratio.stat(), champion);
                     if (stat.isEmpty() || ratio.percentsPerRank().isEmpty()) {
                         complete = false;
                         continue;
                     }
                     double pct = ratio.percentsPerRank().get(Math.min(rank, ratio.percentsPerRank().size() - 1));
-                    value += pct / 100.0 * stat.get().valueFrom(stats);
+                    value += scaled ? pct * stat.get().valueFrom(stats) / Double.parseDouble(per.group(1))
+                            : pct / 100.0 * stat.get().valueFrom(stats);
                 }
                 previews.add(value);
             }

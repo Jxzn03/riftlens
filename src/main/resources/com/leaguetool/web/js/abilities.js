@@ -5,6 +5,7 @@ import {
 } from './core.js';
 import {
   Img, Card, Button, Select, SearchInput, Slider, DataGrid, VirtualTable, MasterDetail, Empty, Skeleton, ErrorNote,
+  TargetControl, PassiveControl, usePassiveQuery,
 } from './ui.js';
 import { useBuildQuery, useBuildItems, runePageRunes } from './build.js';
 
@@ -62,7 +63,9 @@ function AbilityDetail({ champion }) {
   const runeCount = useStore((s) => runePageRunes(s.runePage).length);
   const buildQuery = useBuildQuery();
   const details = useFetch(`/api/champions/${champion.id}/detail`);
-  const insightsUrl = `/api/champions/${champion.id}/insights?level=${previewLevel}&${buildQuery}`;
+  const [champStacks, setChampStacks] = useState(0);
+  const passiveQuery = usePassiveQuery(champion.id);
+  const insightsUrl = `/api/champions/${champion.id}/insights?level=${previewLevel}&${buildQuery}${champStacks ? `&champStacks=${champStacks}` : ''}${passiveQuery}`;
   // Erster Wiki-Abruf erst, wenn der Champion kurz ausgewählt bleibt (Durchklicken der Liste); aus dem Speicher sofort.
   const settled = useSettled(insightsUrl, WIKI_DELAY);
   const insights = useFetch(settled ? insightsUrl : null, { keep: true });
@@ -76,8 +79,8 @@ function AbilityDetail({ champion }) {
     previewInfo = 'Wiki-Zusatzdaten sind in den Einstellungen deaktiviert.';
   } else if (insights.data) {
     previewInfo = hasBuild
-      ? `${source} aus dem Build-Rechner – Werte vor Resistenzen.`
-      : 'Ohne Items und Runen (Build-Rechner ist leer) – Werte vor Resistenzen.';
+      ? `${source} aus dem Build-Rechner – „mit Build“ vor Resistenzen.`
+      : 'Ohne Items und Runen (Build-Rechner ist leer) – „mit Build“ vor Resistenzen.';
   }
 
   return html`<div class="detail">
@@ -101,6 +104,15 @@ function AbilityDetail({ champion }) {
       </div>
     </div>
     <p class="muted small">Schadensvorschau: ${previewInfo}</p>
+    <${PassiveControl} championId=${champion.id} passives=${insights.data && insights.data.passives} />
+    <${TargetControl} />
+    ${insights.data && insights.data.championStacks ? html`<div class="rune-effect">
+      <div class="rune-effect-control">
+        <span class="control-label">${insights.data.championStacks.label}: <strong>${champStacks}</strong></span>
+        <${Slider} label=${insights.data.championStacks.label} value=${champStacks} min=${0} max=${insights.data.championStacks.max}
+          step=${insights.data.championStacks.step} onInput=${setChampStacks} />
+      </div>
+    </div>` : null}
 
     ${details.loading ? html`<${Skeleton} lines=${8} />` : null}
     ${details.error ? html`<${ErrorNote} prefix="Fähigkeiten nicht verfügbar" error=${details.error} />` : null}
@@ -115,14 +127,17 @@ function AbilityDetail({ champion }) {
 
 function AbilityCard({ ability: a, haste, buildHaste, staticCooldown, wiki }) {
   const ranks = Array.from({ length: a.ranks }, (_, i) => i);
-  const cooldownRow = (label, value) => [label, ...ranks.map((i) => html`<strong>${i < a.cooldowns.length ? seconds(withHaste(a.cooldowns[i], value)) : '–'}</strong>`)];
+  // Data Dragon nennt bei einzelnen Fähigkeiten (z. B. Kalista E) nur Nullen; dann gelten die Werte des Wikis.
+  const wikiCooldowns = a.cooldowns.every((c) => c === 0) && wiki && wiki[0] && wiki[0].cooldowns.some((c) => c > 0) ? wiki[0].cooldowns : null;
+  const cooldowns = wikiCooldowns ? ranks.map((i) => wikiCooldowns[Math.min(i, wikiCooldowns.length - 1)]) : a.cooldowns;
+  const cooldownRow = (label, value) => [label, ...ranks.map((i) => html`<strong>${i < cooldowns.length ? seconds(withHaste(cooldowns[i], value)) : '–'}</strong>`)];
   // Statische Abklingzeiten verringert Haste laut Wiki nicht.
-  const hasteRows = staticCooldown || a.cooldowns.length === 0 ? [] : [
+  const hasteRows = staticCooldown || cooldowns.length === 0 ? [] : [
     cooldownRow('Abklingzeit mit Haste (s)', haste),
     ...(typeof buildHaste === 'number' ? [cooldownRow(`Abklingzeit mit Build (${Number(buildHaste.toFixed(1))} Haste)`, buildHaste)] : []),
   ];
   const rows = [
-    [staticCooldown ? 'Abklingzeit statisch (s)' : 'Abklingzeit Basis (s)', ...a.cooldownTexts],
+    [staticCooldown ? 'Abklingzeit statisch (s)' : 'Abklingzeit Basis (s)', ...(wikiCooldowns ? cooldowns.map(seconds) : a.cooldownTexts)],
     ...hasteRows,
     [a.costType ? `Kosten (${a.costType})` : 'Kosten', ...a.costs],
     ['Reichweite', ...a.ranges],
@@ -198,6 +213,14 @@ function WikiBox({ ability: w }) {
     if (l.previews.length) {
       rows.push([html`<strong class="preview-label">mit Build</strong>`, ...ranks.map((r) => html`<strong>${l.previews[r] ?? ''}</strong>`),
         l.complete ? '' : html`<span class="muted">(Ratios auf Zielwerte nicht eingerechnet)</span>`]);
+    }
+    if (l.support) {
+      rows.push([html`<strong class="preview-label">mit Heil-/Schildstärke</strong>`,
+        ...ranks.map((r) => html`<strong>${l.support[r] ?? ''}</strong>`), '']);
+    }
+    if (l.target) {
+      rows.push([html`<strong class="preview-label">am Ziel</strong>`, ...ranks.map((r) => html`<strong>${l.target[r] ?? ''}</strong>`),
+        l.targetComplete ? '' : html`<span class="muted">(nicht alle Anteile eingerechnet)</span>`]);
     }
   });
   return html`<div class="wiki-box">

@@ -169,7 +169,11 @@ public final class WikiClient {
 
     private Map<String, WikiChampionData> loadChampionData() throws IOException {
         return memo(CHAMPION_DATA_KEY, MAX_AGE, List.of(CHAMPION_DATA_TITLE),
-                json -> nonEmptyModule(json, CHAMPION_DATA_TITLE, WikiChampionData::parseModule, "Championdaten"),
+                json -> nonEmptyModule(json, CHAMPION_DATA_TITLE, lua -> {
+                    Map<String, WikiChampionData> champions = WikiChampionData.parseModule(lua);
+                    WikiValues.readChampions(lua);
+                    return champions;
+                }, "Championdaten"),
                 parsed -> true).value();
     }
 
@@ -541,6 +545,12 @@ public final class WikiClient {
         return Json.MAPPER.writeValueAsString(merged);
     }
 
+    /** Wikitext einer einzelnen Seite (Begleiter, Jungle-Begleiter); leer, wenn es sie nicht gibt. */
+    public String pageText(String title) throws IOException {
+        return memo("wiki/pages/" + title.replaceAll("[^A-Za-z0-9]+", "_") + ".json", MAX_AGE, List.of(title),
+                this::pageContent, text -> !text.isEmpty()).value();
+    }
+
     private ParsedAbilities parseAbilities(WikiChampionData champion, List<Request> requests, String json)
             throws IOException {
         JsonNode query = queryNode(json);
@@ -619,7 +629,11 @@ public final class WikiClient {
     }
 
     private Map<Integer, WikiItems.Entry> parseItemModule(String json) throws IOException {
-        return nonEmptyModule(json, ITEM_DATA_TITLE, WikiItems::parseModule, "Itemdaten");
+        return nonEmptyModule(json, ITEM_DATA_TITLE, lua -> {
+            Map<Integer, WikiItems.Entry> items = WikiItems.parseModule(lua);
+            WikiValues.readItems(lua);
+            return items;
+        }, "Itemdaten");
     }
 
     /**

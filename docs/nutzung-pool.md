@@ -1,6 +1,6 @@
-# RiftLens – Stärke, Counters, Pairing, Blind-Pick und Pool-Analyse
+# RiftLens – Stärke, Counters, Pairing und Pool-Analyse
 
-Ergänzt [`nutzung.md`](nutzung.md) (Champions-Tab). Die Ideen hinter Blind-Pick, Pool-Analyse und Bann-Formel stammen
+Ergänzt [`nutzung.md`](nutzung.md) (Champions-Tab). Die Ideen hinter Pool-Analyse und Bann-Formel stammen
 aus den Artikeln und dem Champion Pool Designer von [Machine LoLing](https://machineloling.com/); gerechnet wird mit den
 Lolalytics-Daten dieses Tools.
 
@@ -21,8 +21,7 @@ höchstens 0,2 % oder keine Spiele haben.
 - Die Bewertung dämpft kleine Stichproben: `Delta 2 × Spiele / (Spiele + k)`. Das `k` hängt von der Lane ab (Top 1400,
   Mid 2000, Jungle, Bot und Support 2800), weil echte Matchup-Effekte auf Top am stärksten streuen. Getestet auf
   getrennten Spielen anderer Rang-Bereiche.
-- Berücksichtigt werden Gegner ab 0,5 % der Spiele des Champions (mindestens 100), etwa 1 % Pickrate auf der Lane. Die
-  Blind-Pick-Einstufung rechnet weiter mit 1 %.
+- Berücksichtigt werden Gegner ab 0,5 % der Spiele des Champions (mindestens 100), etwa 1 % Pickrate auf der Lane.
 
 ## Pairing
 
@@ -42,17 +41,6 @@ Reiter offen ist (ein Abruf je Champion, Rolle und Rang-Bereich, 12 Stunden Cach
 - Berücksichtigt werden Mitspieler ab 0,5 % der Spiele des Champions (mindestens 100). Das entspricht etwa 1 %
   Pickrate auf ihrer Rolle, schließt also auch Champions ein, die die Rolle nur als Zweitrolle spielen.
 - Advanced Stats: alle Mitspieler mit WR, Duo-WR, Delta 1, Delta 2, Synergie und Spielen, per Klick sortierbar.
-
-## Blind-Pick
-
-Unter den Counters, über den Advanced Stats, steht, wie gefährlich es ist, den Champion zu picken, bevor der Lane-Gegner feststeht:
-
-- **Streuung der Matchups:** wie stark seine Matchup-Effekte (Delta 2) über alle Lane-Gegner schwanken, nach Spielen
-  gewichtet und um das Zufallsrauschen kleiner Stichproben bereinigt.
-- **Gegen die 3 stärksten Konter:** seine geschätzte Winrate, wenn der Gegner einen der drei schlechtesten Matchups
-  pickt. So zählt auch die allgemeine Stärke, nicht nur die Streuung.
-- **Einstufung** im Vergleich mit anderen Champions derselben Lane: „Gut blind spielbar“, „Mittel“ oder „Lieber nicht
-  blind“ (besser als Counterpick).
 
 ## Pool-Analyse
 

@@ -24,7 +24,7 @@ import java.util.stream.IntStream;
 /**
  * Erwarteter Verlauf einer Lane: Abstand an Gold und Erfahrung je Minute und Level, dazu die Chance in 1-gegen-1-Kämpfen.
  *
- * <p>Lineares Modell mit festen Faktoren ({@code lane-model.json}), geeicht an 70.022 Matches mit Timeline (anonyme
+ * <p>Lineares Modell mit festen Faktoren ({@code lane-model.json}), geeicht an 150.830 Matches mit Timeline (anonyme
  * Durchschnitte). Je Champion zählen sein Effekt auf der Rolle, seine Winrate und seine Spieldauer-Kurve laut Lolalytics,
  * dazu das Delta des direkten Matchups und, schwach gewichtet, die Champions beider Teams auf den anderen Lanes. Alle Werte stehen in Streuungen eines einzelnen Spiels: {@code 0,3} heißt, der
  * erwartete Vorsprung ist 0,3-mal so groß wie die übliche Schwankung. Auf ungesehenen Matches trafen die daraus

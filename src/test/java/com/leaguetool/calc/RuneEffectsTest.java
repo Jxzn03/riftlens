@@ -24,6 +24,29 @@ class RuneEffectsTest {
     }
 
     @Test
+    void conquerorGrowsWithStacksAndLevel() {
+        assertEquals(21.6, runes(1, Map.of(8010, 12), 8010).get(StatType.ADAPTIVE_FORCE), EPS);
+        assertEquals(48, runes(18, Map.of(8010, 99), 8010).get(StatType.ADAPTIVE_FORCE), EPS);
+    }
+
+    @Test
+    void lethalTempoDiffersForMeleeAndRanged() {
+        StatBlock full = runes(1, Map.of(8008, 6), 8008);
+        assertEquals(36, full.get(StatType.ATTACK_SPEED_MELEE), EPS);
+        assertEquals(24, full.get(StatType.ATTACK_SPEED_RANGED), EPS);
+    }
+
+    @Test
+    void biscuitsGiveHealthForUpToThree() {
+        assertEquals(90, runes(1, Map.of(8345, 5), 8345).get(StatType.RUNE_HEALTH), EPS);
+    }
+
+    @Test
+    void revitalizeAlwaysGivesHealAndShieldPower() {
+        assertEquals(5, runes(1, Map.of(), 8453).get(StatType.HEAL_SHIELD_POWER), EPS);
+    }
+
+    @Test
     void shardsCountPerRowAndHealthScalesWithLevel() {
         // Adaptive Force in Offensive und Flex zählt doppelt, Health Scaling 10 je Level.
         StatBlock b = RuneEffects.stats(List.of(), List.of(5008, 5008, 5001), Map.of(), 11);

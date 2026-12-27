@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -36,7 +37,7 @@ import static com.leaguetool.data.wiki.WikiPlaceholders.RANKS_START;
  * </ul>
  *
  * <p>Nicht abgedeckt (bleibt nur im Klartext {@link WikiLeveling#text()}): Werte je Champion-Level
- * ({@code {{pp|...}}}), Skalierungen ohne Prozentangabe (z. B. "(+ 0.5 per 100 AP)"), bedingte Werte
+ * ({@code {{pp|...}}}), bedingte Werte
  * innerhalb eines Textes sowie mehrere Basiswerte in einem Wert (nur der erste zählt).
  */
 public final class WikiLevelingParser {
@@ -46,6 +47,10 @@ public final class WikiLevelingParser {
     private static final Pattern PP_MARKER = Pattern.compile(LEVELS_START + "(\\d+)" + LEVELS_END);
     private static final Pattern RATIO_GROUP = Pattern.compile("\\(\\s*\\+\\s*([^()]*?)\\s*\\)");
     private static final Pattern RATIO_CONTENT = Pattern.compile("^(.+?)\\s*%\\s*(.+)$", Pattern.DOTALL);
+    private static final Pattern STEPS = Pattern.compile("^(.+?) to (.+?) for (\\d+)$");
+    private static final Pattern LEVEL_RANGE = Pattern.compile("^(\\d+) to (\\d+)$");
+    /** Skalierung ohne Prozentzeichen, z. B. "0.5 per 100 AP". */
+    private static final Pattern FLAT_PER = Pattern.compile("^(.+?)\\s+(per 100 .+)$", Pattern.DOTALL);
     /** Zahl am Anfang des Basisteils, z. B. "2 seconds" oder "30%". */
     private static final Pattern LEADING_NUMBER = Pattern.compile("^\\+?(-?\\d+(?:\\.\\d+)?)(?![\\d.])");
 
@@ -53,7 +58,10 @@ public final class WikiLevelingParser {
     }
 
     /** Wert eines {@code {{ap|...}}} bzw. {@code {{pp|...}}} ({@code values == null}) mit seinem Klartext. */
-    private record Marker(WikiExpr.RankValues values, String plain) {
+    private record Marker(WikiExpr.RankValues values, String plain, List<Double> levels) {
+        Marker(WikiExpr.RankValues values, String plain) {
+            this(values, plain, List.of());
+        }
     }
 
     /** Standard-Rangzahl: R = 3, sonst 5. */
@@ -74,7 +82,8 @@ public final class WikiLevelingParser {
         for (int i = 0; i < computed.size(); i++) {
             WikiLeveling values = computed.get(i);
             WikiLeveling text = shown.get(i);
-            result.add(new WikiLeveling(text.label(), values.valuesPerRank(), values.ratios(), text.text()));
+            result.add(new WikiLeveling(text.label(), values.valuesPerRank(), values.ratios(), text.text(),
+                    values.levelValues()));
         }
         return result;
     }
@@ -173,13 +182,91 @@ public final class WikiLevelingParser {
     }
 
     private static String ppMarker(List<Marker> markers, List<String> pos, Map<String, String> named) {
-        markers.add(new Marker(null, WikiMarkup.formatPp(pos, named.get("key"))));
+        markers.add(new Marker(null, WikiMarkup.formatPp(pos, named.get("key")), levelSteps(pos)));
         return LEVELS_START + Integer.toString(markers.size() - 1) + LEVELS_END;
+    }
+
+    /** {@code {{pp|10 to 40 for 6|1 to 16}}}: 6 Stufen, erreicht auf Level 1 bis 16; sonst leer. */
+    private static List<Double> levelSteps(List<String> pos) {
+        List<Double> spread = spreadOverLevels(pos);
+        if (!spread.isEmpty()) {
+            return spread;
+        }
+        Matcher values = pos.size() < 2 ? null : STEPS.matcher(pos.get(0).trim());
+        Matcher levels = pos.size() < 2 ? null : LEVEL_RANGE.matcher(pos.get(1).trim());
+        if (values == null || !values.matches() || !levels.matches()) {
+            return List.of();
+        }
+        OptionalDouble from = WikiExpr.tryEval(values.group(1));
+        OptionalDouble to = WikiExpr.tryEval(values.group(2));
+        int count = Integer.parseInt(values.group(3));
+        if (from.isEmpty() || to.isEmpty() || count < 2) {
+            return List.of();
+        }
+        int first = Integer.parseInt(levels.group(1));
+        double width = (Integer.parseInt(levels.group(2)) - first) / (double) (count - 1);
+        List<Double> result = new ArrayList<>();
+        for (int level = 1; level <= 18; level++) {
+            int step = Math.max(0, Math.min(count - 1, (int) Math.floor((level - first) / width + 1e-9)));
+            result.add(WikiExpr.round6(from.getAsDouble() + (to.getAsDouble() - from.getAsDouble()) * step / (count - 1)));
+        }
+        return result;
+    }
+
+    private static final Pattern PLAIN_RANGE = Pattern.compile("(\\d+(?:\\.\\d+)?) to (\\d+(?:\\.\\d+)?)");
+    private static final Pattern POINT_RANGE = Pattern.compile("(\\d+) to (\\d+) by (\\d+)");
+
+    /** {@code {{pp|50 to 120}}} (Level 1–18) oder {@code {{pp|0 to 72|1;10 to 18 by 1}}} (nur an diesen Levels). */
+    private static List<Double> spreadOverLevels(List<String> pos) {
+        Matcher values = pos.isEmpty() || pos.size() > 2 ? null : PLAIN_RANGE.matcher(pos.get(0).trim());
+        if (values == null || !values.matches()) {
+            return List.of();
+        }
+        List<Integer> points = new ArrayList<>();
+        if (pos.size() == 1) {
+            for (int level = 1; level <= 18; level++) {
+                points.add(level);
+            }
+        } else {
+            for (String part : pos.get(1).split(";")) {
+                Matcher range = POINT_RANGE.matcher(part.trim());
+                if (range.matches()) {
+                    int step = Math.max(1, Integer.parseInt(range.group(3)));
+                    for (int level = Integer.parseInt(range.group(1)); level <= Integer.parseInt(range.group(2)); level += step) {
+                        points.add(level);
+                    }
+                } else if (part.trim().matches("\\d{1,2}") && pos.get(1).contains(";")) {
+                    points.add(Integer.parseInt(part.trim()));
+                } else {
+                    return List.of();
+                }
+            }
+        }
+        if (points.size() < 2) {
+            return List.of();
+        }
+        double from = Double.parseDouble(values.group(1));
+        double to = Double.parseDouble(values.group(2));
+        List<Double> result = new ArrayList<>();
+        for (int level = 1; level <= 18; level++) {
+            int index = 0;
+            while (index + 1 < points.size() && points.get(index + 1) <= level) {
+                index++;
+            }
+            result.add(WikiExpr.round6(from + (to - from) * index / (points.size() - 1)));
+        }
+        return result;
     }
 
     private static WikiLeveling buildLeveling(String label, String value, List<Marker> markers, int ranks) {
         // Basisteil: ohne Skalierungsgruppen "(+ ...)" (auch nicht auswertbare) und ohne Werte je Champion-Level
-        String base = PP_MARKER.matcher(RATIO_GROUP.matcher(value).replaceAll(" ")).replaceAll(" ").trim();
+        // Verschachtelte Gruppen von innen nach außen, sonst gälte „5 (+ 1 % (+ …) of …)“ als Basiswert 1.
+        String stripped = value;
+        for (String next = RATIO_GROUP.matcher(stripped).replaceAll(" "); !next.equals(stripped);
+                next = RATIO_GROUP.matcher(stripped).replaceAll(" ")) {
+            stripped = next;
+        }
+        String base = PP_MARKER.matcher(stripped).replaceAll(" ").trim();
 
         // Rangzahl dieses Werts: erste Angabe mit eigener Länge im Basisteil, sonst Standard
         int count = ranks;
@@ -195,7 +282,12 @@ public final class WikiLevelingParser {
         List<WikiRatio> ratios = new ArrayList<>();
         Matcher rm = RATIO_GROUP.matcher(value);
         while (rm.find()) {
-            parseRatio(rm.group(1), markers, count).ifPresent(ratios::add);
+            // Eine Skalierung innerhalb einer anderen („1 % (+ 0,25 % je 100 AP) des Ziel-Lebens“) vergrößert nur den
+            // äußeren Anteil und darf nicht zum Wert selbst zählen.
+            boolean nested = depth(value, rm.start()) > 0;
+            parseRatio(rm.group(1), markers, count)
+                    .map(r -> nested ? new WikiRatio(r.percentsPerRank(), "nested " + r.stat()) : r)
+                    .ifPresent(ratios::add);
         }
 
         // Basiswert: erstes {{ap}} im Basisteil, sonst eine Zahl am Anfang ("2 seconds"), sonst leer
@@ -209,13 +301,31 @@ public final class WikiLevelingParser {
                 values = Collections.nCopies(count, WikiExpr.round6(Double.parseDouble(num.group(1))));
             }
         }
-        return new WikiLeveling(label, values, ratios, plain(value, markers));
+        List<Double> levels = List.of();
+        Matcher pp = PP_MARKER.matcher(stripped);
+        if (values.isEmpty() && pp.find()) {
+            levels = markers.get(Integer.parseInt(pp.group(1))).levels();
+        }
+        return new WikiLeveling(label, values, ratios, plain(value, markers), levels);
+    }
+
+    /** Zahl der vor {@code end} geöffneten und noch nicht geschlossenen Klammern. */
+    private static int depth(String value, int end) {
+        int depth = 0;
+        for (int i = 0; i < end; i++) {
+            char c = value.charAt(i);
+            depth += c == '(' ? 1 : c == ')' ? -1 : 0;
+        }
+        return depth;
     }
 
     private static Optional<WikiRatio> parseRatio(String content, List<Marker> markers, int count) {
         Matcher m = RATIO_CONTENT.matcher(content.trim());
         if (!m.matches()) {
-            return Optional.empty();
+            m = FLAT_PER.matcher(content.trim());
+            if (!m.matches()) {
+                return Optional.empty();
+            }
         }
         String numberPart = m.group(1).trim();
         String stat = normalizeStat(plain(m.group(2), markers));

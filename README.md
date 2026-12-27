@@ -112,7 +112,8 @@ automatisch im Browser (bevorzugt `BROWSER`, sonst Chromium/Chrome als App-Fenst
 - [Bedienung im Detail](docs/nutzung.md): Statistiken, Stärke-Formel, Startparameter
 - [Summoner-Tab](docs/nutzung-summoner.md): Match-Details, Champions und Matchups, Spielstil, Rekorde, Meisterschaft, Live-Spiel, eigenes Konto. Eigene Konten und „Alle meine Konten“: [nutzung-summoner-konten.md](docs/nutzung-summoner-konten.md).
 - [Items-Tab und Build-Rechner](docs/nutzung-items.md): Item-Liste, Hinzufügen per „+“ oder Ziehen, Schalter, Rolle
-- [Draft-Tab im Detail](docs/nutzung-draft.md): Rechenmodell, Vorschläge, Client-Abgleich
+- [Draft-Tab im Detail](docs/nutzung-draft.md): Bedienung, Favoriten, Client-Abgleich
+- [Draft: Rechenmodell und Daten](docs/nutzung-draft-modell.md): Siegchance, Glättung, Bewertung der Vorschläge
 - [Lane-Verlauf](docs/nutzung-lane.md): Vorsprung je Level, Kampfstärke, Runen und Skills gegen den Gegner
 - [Draft-Archiv](docs/nutzung-archiv.md): Archiv, Papierkorb, Rollen korrigieren, Ergebnis
 - [Fearless-Serien](docs/nutzung-fearless.md): Hard Fearless, Serien-Archiv

@@ -91,12 +91,12 @@ class WikiLevelingParserTest {
                 + "{{as|(+ {{ap|50*2}}% '''bonus''' AD)}} {{as|(+ 6% of target's '''maximum''' health)}} "
                 + "{{as|(+ 10 / 20 / 30 / 40 / 50% '''bonus''' armor)}} {{as|(+ 0.5 per 100 AP)}}}}", 5).get(0);
         assertEquals(List.of(50.0, 60.0, 70.0, 80.0, 90.0), l.valuesPerRank());
-        assertEquals(4, l.ratios().size());
+        assertEquals(5, l.ratios().size());
         assertEquals(new WikiRatio(List.of(20.0, 25.0, 30.0, 35.0, 40.0), "AP"), l.ratios().get(0));
         assertEquals(new WikiRatio(List.of(100.0, 100.0, 100.0, 100.0, 100.0), "bonus AD"), l.ratios().get(1));
         assertEquals("target's maximum health", l.ratios().get(2).stat());
         assertEquals(new WikiRatio(List.of(10.0, 20.0, 30.0, 40.0, 50.0), "bonus armor"), l.ratios().get(3));
-        // Skalierung ohne Prozent bleibt nur im Text
+        assertEquals(new WikiRatio(List.of(0.5, 0.5, 0.5, 0.5, 0.5), "per 100 AP"), l.ratios().get(4));
         assertTrue(l.text().endsWith("(+ 0.5 per 100 AP)"), l.text());
     }
 
@@ -151,7 +151,7 @@ class WikiLevelingParserTest {
 
         WikiLeveling failedRatio = WikiLevelingParser.parse("{{st|Schild|{{as|(+ 0.5 per 100 AP)}}}}", 5).get(0);
         assertTrue(failedRatio.valuesPerRank().isEmpty(), failedRatio.toString());
-        assertTrue(failedRatio.ratios().isEmpty());
+        assertEquals("per 100 AP", failedRatio.ratios().get(0).stat());
 
         WikiLeveling prose = WikiLevelingParser.parse("{{st|Bonus|equal to 5% of damage dealt}}", 5).get(0);
         assertTrue(prose.valuesPerRank().isEmpty(), prose.toString());

@@ -123,7 +123,7 @@ public record WikiChampionData(
             boolean integral;
             try {
                 Map<String, Object> entry = map(e.getValue());
-                data = fromLua(e.getKey(), entry);
+                data = fromLua(e.getKey(), e.getKey().equals("Kled") ? mounted(entry, root.get("Kled & Skaarl")) : entry);
                 double rawId = (Double) entry.get("id");
                 integral = rawId == Math.rint(rawId);
             } catch (RuntimeException ex) {
@@ -135,6 +135,26 @@ public record WikiChampionData(
                 integralId.put(data.apiName(), integral);
             }
         }
+        return result;
+    }
+
+    /**
+     * „Kled“ beschreibt im Modul den abgestiegenen Kled; Lauftempo und Reichweite zu Spielbeginn (wie in Data Dragon)
+     * stehen bei „Kled &amp; Skaarl“. Das Leben dort enthält Skaarl und bleibt außen vor.
+     */
+    private static Map<String, Object> mounted(Map<String, Object> kled, Object withSkaarl) {
+        if (!(withSkaarl instanceof Map<?, ?>)) {
+            return kled;
+        }
+        Map<String, Object> stats = new LinkedHashMap<>(map(kled.get("stats")));
+        Map<String, Object> mounted = map(map(withSkaarl).get("stats"));
+        for (String key : List.of("ms", "range")) {
+            if (mounted.containsKey(key)) {
+                stats.put(key, mounted.get(key));
+            }
+        }
+        Map<String, Object> result = new LinkedHashMap<>(kled);
+        result.put("stats", stats);
         return result;
     }
 

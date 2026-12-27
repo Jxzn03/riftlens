@@ -14,7 +14,7 @@ public record RunePage(List<Integer> runes, List<Integer> shards, Map<Integer, I
 
     /**
      * Begrenzt auf eine volle Seite (jede Rune einmal, Shards auch doppelt); Stapel zählen nur für gewählte Runen, die von
-     * Jack of All Trades kommen aus den Items des Builds.
+     * Jack of All Trades und Magical Footwear kommen aus den Items des Builds.
      */
     public static RunePage of(List<Integer> runes, List<Integer> shards, Map<Integer, Integer> stacks, List<Item> build) {
         List<Integer> chosen = runes.stream().distinct().limit(MAX_RUNES).toList();
@@ -22,6 +22,9 @@ public record RunePage(List<Integer> runes, List<Integer> shards, Map<Integer, I
         counted.keySet().retainAll(chosen);
         if (chosen.contains(JackStacks.RUNE_ID)) {
             counted.put(JackStacks.RUNE_ID, JackStacks.count(build));
+        }
+        if (chosen.contains(RuneEffects.FOOTWEAR_ID)) {
+            counted.put(RuneEffects.FOOTWEAR_ID, build.stream().anyMatch(Item::isBoots) ? 1 : 0);
         }
         return new RunePage(chosen, shards.stream().limit(MAX_SHARDS).toList(), counted);
     }

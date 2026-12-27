@@ -35,6 +35,9 @@ export const EMPTY_RUNE_PAGE = Object.freeze({
   shards: [null, null, null], stacks: {},
 });
 
+/** Ziel, gegen das der Build-Rechner rechnet. Gespeicherte Stände können Felder noch nicht kennen. */
+export const DEFAULT_TARGET = { on: false, bonusHp: 1000, armor: 100, mr: 60, maxHp: 2000, hpPct: 100 };
+
 export const store = createStore({
   data: null,
   bootError: null,
@@ -60,7 +63,7 @@ export const store = createStore({
   buildAuto: { known: true, role: '' }, // automatische Rolle des Build-Champions aus dem Cache (BuildRoleSync)
   runePage: EMPTY_RUNE_PAGE,
   split: {},
-  prefs: { level: 1, haste: 0, previewLevel: 11, advancedTips: false },
+  prefs: { level: 1, haste: 0, previewLevel: 11, advancedTips: false, target: { ...DEFAULT_TARGET } },
   favorites: [], // Champion-Keys des eigenen Pools, nur lokal gespeichert
   favoriteInfo: {}, // je Favorit (Champion-Key) feste Rollen, „Üben“ und „Off-Meta“, nur lokal gespeichert
   avoid: [], // Marvins-Liste: Champion-Keys, die man besser nicht spielt (Draft-Optionen), nur lokal gespeichert

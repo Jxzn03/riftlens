@@ -151,7 +151,7 @@ if [[ "$REBUILD" -eq 1 || ! -f "$JAR" ]]; then
     exit 2
   fi
 
-  ./mvnw -q -Pmodern -DskipTests package
+  ./mvnw -q -Pmodern -Dmaven.test.skip=true package
   echo "Build fertig: $JAR" >&2
 fi
 

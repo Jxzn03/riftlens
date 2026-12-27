@@ -46,6 +46,21 @@ function statGoldTable(data) {
       }
     }
   }
+  // Prozentuales Lauftempo mittelt das Wiki über alle epischen Items, die es geben (statt eines Referenz-Items).
+  const percentSpeed = built.flatMap((item) => {
+    const speed = item.stats.find((s) => s.key === 'MOVE_SPEED_PERCENT');
+    const others = item.stats.filter((s) => s !== speed);
+    if (!speed || !(speed.amount > 0) || others.some((s) => !table[s.key])) {
+      return [];
+    }
+    return [{ gold: (item.gold.total - others.reduce((sum, s) => sum + table[s.key].gold * s.amount, 0)) / speed.amount, name: item.name }];
+  });
+  if (percentSpeed.length) {
+    table.MOVE_SPEED_PERCENT = {
+      gold: percentSpeed.reduce((sum, v) => sum + v.gold, 0) / percentSpeed.length,
+      source: percentSpeed.map((v) => v.name).join(', '),
+    };
+  }
   goldTables.set(data, table);
   return table;
 }

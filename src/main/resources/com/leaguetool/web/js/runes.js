@@ -7,7 +7,7 @@ import {
 import {
   Img, Card, SearchInput, DataGrid, MasterDetail, Empty, Tag, Button, Slider, Switch, Icon, ShardGrid, ShardIcon,
 } from './ui.js';
-import { setRunePage, runePageRunes, useBuildItems, JACK_RUNE, jackText, useBuildTotals } from './build.js';
+import { setRunePage, runePageRunes, useBuildItems, JACK_RUNE, FOOTWEAR_RUNE, jackText, useBuildTotals } from './build.js';
 
 const DEFAULTS = { q: '' };
 const PAGE_ID = 'page';
@@ -217,7 +217,8 @@ function RuneEffectsCard({ data, page, build }) {
           ${effect && effect.kind === 'toggle' ? html`<div class="rune-effect-control">
             <${Switch} checked=${stacks > 0} onChange=${(on) => setStacks(r.id, on ? 1 : 0)}>${effect.stackLabel}<//>
           </div>` : null}
-          ${effect && effect.kind === 'always' ? html`<${Tag} kind="soft">immer aktiv<//>` : null}
+          ${effect && effect.kind === 'always' ? html`<${Tag} kind="soft">${r.id !== FOOTWEAR_RUNE ? 'immer aktiv'
+            : build.some((id) => (data.itemById.get(Number(id)) || { tags: [] }).tags.includes('Boots')) ? 'aktiv: Stiefel im Build' : 'ohne Stiefel inaktiv'}<//>` : null}
         </div>`;
       })}
       ${shards.map((s) => html`<div class="rune-effect" key=${`s${s.row}`}>
@@ -230,8 +231,8 @@ function RuneEffectsCard({ data, page, build }) {
       </div>`)}
     </div>
     ${shards.length > 0 && !complete ? html`<p class="muted small">Shards zählen erst, wenn alle drei Reihen gewählt sind.</p>` : null}
-    <p class="muted small">Werte laut Data Dragon (Runen) und Wiki (Shards). Effekte wie Schaden von Keystones, Heilung oder Item Haste
-      rechnet der Build-Rechner nicht. ${build.length ? `Zusammen mit ${build.length} Items im Build.` : 'Der Build ist noch ohne Items.'}</p>
+    <p class="muted small">Werte laut Data Dragon (Runen) und Wiki (Shards). Werte, Schaden, Heilung und weitere
+      Effekte der Runen stehen im Build-Rechner unter „Werte mit Build“. ${build.length ? `Zusammen mit ${build.length} Items im Build.` : 'Der Build ist noch ohne Items.'}</p>
     ${data.runeEffectStatus ? html`<${RuneEffectStatus} info=${data.runeEffectStatus} />` : null}
   <//>`;
 }

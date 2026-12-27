@@ -40,7 +40,12 @@ public final class ItemPassives {
             new ItemPassive(3050, "Zeke's Convergence", "Cryocombustion", StatType.ULTIMATE_HASTE, 15),
             new ItemPassive(4005, "Imperial Mandate", "Control", StatType.IMMOBILIZE_ABILITY_HASTE, 20),
             new ItemPassive(3158, "Ionian Boots of Lucidity", "Ionian Insight", StatType.SUMMONER_SPELL_HASTE, 10),
-            new ItemPassive(3171, "Crimson Lucidity", "Ionian Insight", StatType.SUMMONER_SPELL_HASTE, 20));
+            new ItemPassive(3171, "Crimson Lucidity", "Ionian Insight", StatType.SUMMONER_SPELL_HASTE, 20),
+            new ItemPassive(3009, "Boots of Swiftness", "Fleetfooted", StatType.SLOW_RESIST, 25),
+            new ItemPassive(3170, "Swiftmarch", "Fleetfooted", StatType.SLOW_RESIST, 25),
+            new ItemPassive(3742, "Dead Man's Plate", "Unsinkable", StatType.SLOW_RESIST, 15),
+            new ItemPassive(3065, "Spirit Visage", "Boundless Vitality", StatType.HEAL_RECEIVED_AMP, 25),
+            new ItemPassive(1054, "Doran's Shield", "Enduring Focus", StatType.HEALTH_REGEN_FLAT, 4));
 
     private static volatile Map<Integer, List<ItemPassive>> current = index(BASELINE);
 

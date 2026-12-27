@@ -72,7 +72,8 @@ public final class WikiAbilityParser {
                 WikiMarkup.toPlain(p.get("cost")), WikiMarkup.toPlain(p.get("costtype")), range,
                 WikiMarkup.toPlain(p.get("cast time")), WikiMarkup.toPlain(p.get("damagetype")),
                 WikiMarkup.toPlain(p.get("targeting")), WikiMarkup.toPlain(p.get("affects")),
-                WikiMarkup.toPlain(p.get("spellshield")), WikiMarkup.toPlain(p.get("projectile")), staticCooldown);
+                WikiMarkup.toPlain(p.get("spellshield")), WikiMarkup.toPlain(p.get("projectile")), staticCooldown,
+                WikiLevelTables.of(wikitext));
     }
 
     /** {@code skill}-Parameter → Slot: I/P → P, Q, W, E, R. */

@@ -14,7 +14,9 @@ sie ein oder aus, darunter steht ihr aktueller Stand. Darunter rechts neben „D
 Picks zeigen“ stattdessen die Mindestspiele, „Games“) zum schnellen Nachstellen und **Optionen** mit den Schaltern
 „Nur Synergien und Matchups“, „Seltene Picks zeigen“, „Nur Favoriten“, „Bilanz rollenunabhängig“ (deine Bilanz an
 jedem Gegner, Standard aus; siehe [`nutzung-summoner-konten.md`](nutzung-summoner-konten.md)) und „Mastery einrechnen“. Ist einer davon an, zeigt der Knopf ihre Anzahl, und über der
-Vorschlagsliste steht er als Tag; ✕ schaltet ihn wieder aus. Zeitraum, Server und Rang-Bereich stellst du wie in den anderen Tabs oben in der Kopfleiste ein.
+Vorschlagsliste steht er als Tag; ✕ schaltet ihn wieder aus. „Ähnliche Champions einrechnen“ ist dagegen von Haus aus
+an und erscheint als Tag, wenn du es ausschaltest
+([Erklärung](nutzung-draft-modell.md)). Zeitraum, Server und Rang-Bereich stellst du wie in den anderen Tabs oben in der Kopfleiste ein.
 
 **Favoriten:** In den **Optionen** stehen alle Favoriten (Stern im Champions-Tab oder „+“ hier). Der Stern speichert die gerade angezeigte Rolle gleich als feste Rolle mit (von Hand gewählt, sonst Rollenfilter, sonst die häufigste Rolle); „+“ legt den Favoriten ohne feste Rolle an. Ein Klick auf ein Icon
 öffnet darunter die Rollen (mehrere wählbar, z. B. Top und Mid), die Schalter **Üben** und **Off-Meta** (unkonventioneller
@@ -41,8 +43,9 @@ der Auswahl für einen eigenen Pick und bei den Vorschlägen „Für mein Team�
 bei „Für den Gegner“ bleibt die Markierung weg. Sie ändert nur die Anzeige, nicht die Bewertung oder Reihenfolge. Gespeichert wird
 die Liste nur lokal im UI-Zustand, wie die Favoriten.
 
-**Draft-Analyse:** vier klappbare Abschnitte (Stand bleibt gespeichert): Gesamteinschätzung (was den Draft entscheidet),
-Lane-Verlauf, Matchups & Profil (zugeklappt je Champion die Summe seiner Matchups), Champions & Synergien.
+**Draft-Analyse:** vier klappbare Abschnitte (Stand bleibt gespeichert): Gesamteinschätzung (was den Draft entscheidet, mit Zeitstrahlen für Spieldauer und Scaling; rechts daneben das Schadensprofil beider Teams),
+Lane-Verlauf, Matchups & Profil (zugeklappt je Champion die Summe seiner Matchups; „Profil der Teams“ mit den Diagrammen Spieldauer und Scaling), Champions & Synergien.
+Die Zeilennamen der Gesamteinschätzung (z. B. „Stärkste Lane“ oder „Scaling“) sind anklickbar und springen zu den Einzelwerten.
 **Archiv:** siehe [`nutzung-archiv.md`](nutzung-archiv.md) (Aufnahme, Papierkorb, Rollen nachträglich korrigieren,
 Ergebnis). **Fearless-Serien:** siehe [`nutzung-fearless.md`](nutzung-fearless.md) (Hard Fearless).
 
@@ -56,36 +59,4 @@ Spielernamen und liest nichts im laufenden Spiel. Den League-Ordner findet das T
 anderen Laufwerken; liegt League ungewöhnlich, lässt er sich in den Optionen eintragen. Riot unterstützt die
 Schnittstelle des League-Clients nicht offiziell für Drittanbieter-Apps; die Nutzung erfolgt auf eigenes Risiko.
 
-**Rechenmodell**
-
-Es folgt [DraftGap](https://github.com/vigovlugt/draftgap) (MIT-Lizenz): Winrates werden zu Rating-Punkten, Champions,
-Synergien (Duos) und Matchups addieren sich. Kleine Stichproben werden zur Erwartung hin geglättet. Abweichungen:
-
-- Die Glättung richtet sich je Rollenpaar nach der gemessenen Streuung echter Effekte. Lane-Matchups und das
-  Botlane-Duo zählen schon bei wenigen Spielen, Duos über die Map erst bei sehr vielen. Außer bei den
-  Lane-Matchups Top und Mid wird zusätzlich stärker geglättet, weil sich Effekte nur zum Teil auf andere Spiele
-  übertragen (getestet auf getrennten Spielen anderer Rang-Bereiche). Einen Regler „Risiko“ gibt es nicht:
-  Messungen zeigten, dass eine pauschal andere Stärke der Glättung die Schätzung verschlechtert.
-- Die Champion-Winrate wird auch bei „30 Tage“ zum Durchschnitt hin geglättet. Bei „letzter Patch“ wird sie so stark
-  zum 30-Tage-Wert gezogen, wie sich Champions zwischen Patches tatsächlich verschieben (aus den Daten geschätzt).
-
-**Bewertung der Vorschläge**
-
-- „Bester Pick“ heißt: höchste erwartete Winrate mit den bisher bekannten Picks. Spätere Antworten des Gegners und
-  die Beherrschung des Champions fließen nicht ein, deine eigene Übung nur mit „Mastery einrechnen“.
-- Champions auf Nebenrollen können wegen ihrer spezialisierten Spieler hoch stehen. Dagegen hilft standardmäßig die
-  Mindest-Pickrate; mit „Seltene Picks zeigen“ gilt stattdessen der Filter **Mindestspiele** (beides neben „Optionen“). Sein Standard **Auto** richtet sich nach der Spielmenge des Rang-Bereichs und
-  entspricht in Emerald+ etwa DraftGaps Standard.
-- Auch bei „ab 0 Spiele“ braucht ein Vorschlag mindestens ein Spiel auf seiner Rolle.
-
-**Datenbeschaffung**
-
-- Champion-Winrates folgen dem gewählten Zeitraum, Matchups und Synergien kommen immer aus 30 Tagen.
-- Jeder gewählte Champion kostet bis zu zwei Abrufe: seine Build-Seite und, je Team für höchstens vier Champions,
-  die Team-Werte. Zusätze: [Lane-Verlauf](nutzung-lane.md).
-- Die Team-Werte stehen nicht in der Seite. Dafür nutzt das Tool die **nicht dokumentierte** Schnittstelle
-  `a1.lolalytics.com/mega/`, die auch die Website im Browser verwendet. Es gelten dieselbe Drosselung und derselbe
-  Cache.
-- Schlägt eine Quelle fehl, erscheint ein Hinweis, ihr Beitrag fehlt und sie wird 10 Minuten lang nicht erneut
-  angefragt. Ändert Lolalytics die Schnittstelle, fehlen die Synergien, bis der Client angepasst ist.
-
+**Rechenmodell, Bewertung der Vorschläge und Datenbeschaffung:** [`nutzung-draft-modell.md`](nutzung-draft-modell.md).

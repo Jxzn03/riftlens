@@ -1,5 +1,41 @@
 [
   {
+    "version": "3.2.3",
+    "date": "2026-12-27",
+    "title": "Build-Rechner und Draft: Passiven und klarere Analyse",
+    "sections": [
+      {
+        "kind": "new",
+        "items": [
+          "Build-Rechner: Champion- und Item-Passiven, alle Runen, Beschwörerzauber sowie Drachen- und Baron-Buffs werden eingerechnet",
+          "Build-Rechner: Schaden gegen ein Ziel, Kampfdauer mit Schaden pro Sekunde, Regler für Stapel, Schaden von Begleitern",
+          "Draft: Ein Klick auf eine Zeile der Gesamteinschätzung springt zu den Einzelwerten",
+          "Draft: Schadensprofil beider Teams als Ringe, Spieldauer und Scaling als Zeitstrahl",
+          "Draft: Paarungen mit wenigen Spielen werden über ähnliche Champions geschätzt"
+        ]
+      },
+      {
+        "kind": "improved",
+        "items": [
+          "Draft: Lane-Verlauf und Team-Diagramme sind übersichtlicher, Balken zeigen den Abstand auf einen Blick",
+          "Champions: Scaling und Jungle-Clears stehen in der Übersicht, die Skillung in Zeilen je Fähigkeit",
+          "Champions: Die Blind-Pick-Box bei den Counters gibt es nicht mehr",
+          "Summoner: Lane-Vergleich aus Sicht deines Teams mit Balken, der erste Platz jedes Rekords ist größer",
+          "Optionen: Einstellungen in benannten Abschnitten",
+          "Draft, Items, Siegchance und Scaling: Modelle neu geeicht",
+          "Draft: Die erste Änderung am Brett wird sofort berechnet"
+        ]
+      },
+      {
+        "kind": "fixed",
+        "items": [
+          "Champions: Absturz der Übersicht mit Build oder Runen",
+          "Fähigkeiten: Falsche oder fehlende Werte aus dem Wiki bei Skalierungen, Abklingzeiten und Immobilisierungen"
+        ]
+      }
+    ]
+  },
+  {
     "version": "3.2.2",
     "date": "2026-12-24",
     "title": "Draft und Summoner: Items nach Teams, neue Wertung",

@@ -1,13 +1,13 @@
-// Jungle-Clears als Box der Match-Statistik (neben den Beschwörerzaubern): Stand der Community-Tabelle vom Backend
+// Jungle-Clears als Karte der Champion-Übersicht (unter dem Scaling): Stand der Community-Tabelle vom Backend
 // (neu nach Patchwechsel oder einer Woche), ohne ihn der mitgelieferte (jungle-data.js).
 import { html } from '/vendor/htm-preact.js';
 import { minutesSeconds, useFetch, useAdvancedTips } from './core.js';
-import { Skeleton } from './ui.js';
+import { Card, Skeleton } from './ui.js';
 import { JUNGLE_CLEARS, JUNGLE_SEASON, JUNGLE_STAND } from './jungle-data.js';
 
 const SOURCE_URL = 'https://docs.google.com/spreadsheets/d/1jE8bnlnIJnmWv9pnVW9veMKRXJNaaJf5tneQB3xUkbI/edit';
 
-/** So viele Clears zeigt die Box. */
+/** So viele Clears zeigt die Karte. */
 const SHOWN = 3;
 
 /** Mitgelieferter Eintrag in der Form der Backend-Antwort. */
@@ -38,8 +38,7 @@ export function JungleClears({ champion, role, report }) {
   const top = clears && [...clears].sort(order).slice(0, SHOWN);
   const stand = live.data ? `S${live.data.season} · Stand ${live.data.fetched.split('-').reverse().join('.')}`
     : `${JUNGLE_SEASON} · Stand ${JUNGLE_STAND} (mitgeliefert)`;
-  return html`<div class="ranking">
-    <h4>Jungle-Clears</h4>
+  return html`<${Card} title="Jungle-Clears">
     ${!top ? html`<${Skeleton} lines=${3} />` : top.length === 0 ? html`<p class="muted small">Für ${champion.name} steht kein Clear in der Liste.</p>`
       : html`<div class="rank-lines">${top.map((c, i) => html`<div class="rank-line" key=${i}>
         <div class="rank-key small">${c.path.split('->').join(' › ')}</div>
@@ -52,5 +51,5 @@ export function JungleClears({ champion, role, report }) {
     ${advancedTips && top && top.some((c) => c.path.includes('Recall'))
       ? html`<p class="muted small">Clears mit Recall sind im Trainingsmodus derzeit etwa 3 Sekunden schneller als im Spiel (Homeguard-Fehler).</p>` : null}
     <p class="muted small">${clears ? `${stand} · ` : ''}<a href=${SOURCE_URL} target="_blank" rel="noopener noreferrer">Jungle Clear Compilation</a></p>
-  </div>`;
+  <//>`;
 }

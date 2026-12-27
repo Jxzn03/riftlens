@@ -1,5 +1,6 @@
 package com.leaguetool.calc;
 
+import com.leaguetool.data.wiki.WikiValues;
 import com.leaguetool.model.Item;
 
 import java.util.ArrayList;
@@ -10,6 +11,8 @@ import java.util.Objects;
 
 /** Summiert Werte und Kosten von bis zu sieben Items. */
 public final class BuildCalculator {
+
+    private static final int WORLD_ATLAS = 3865;
 
     /** Maximale Anzahl Items in einem Build: 6 Inventarplätze ohne Trinket, beim ADC dazu der Boots-Platz. */
     public static final int MAX_ITEMS = 7;
@@ -42,6 +45,11 @@ public final class BuildCalculator {
             Objects.requireNonNull(item, "item");
             ParsedItemStats parsed = ItemStatParser.parse(item);
             stats = stats.plus(parsed.stats());
+            // World Atlas hat in Data Dragon (16.24.1) keine Werte, das Wiki nennt sie.
+            if (item.id() == WORLD_ATLAS && parsed.stats().get(StatType.HEALTH_REGEN) == 0) {
+                stats = stats.plus(StatBlock.of(StatType.HEALTH_REGEN, WikiValues.get(WikiValues.Value.WORLD_ATLAS_HP5)))
+                        .plus(StatBlock.of(StatType.MANA_REGEN, WikiValues.get(WikiValues.Value.WORLD_ATLAS_MP5)));
+            }
             for (ItemPassive passive : ItemPassives.of(item.id())) {
                 strongest.merge(new PassiveKey(passive.passive(), passive.type()), passive,
                         (a, b) -> a.value() >= b.value() ? a : b);

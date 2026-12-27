@@ -7,6 +7,7 @@ import com.leaguetool.calc.StatBlock;
 import com.leaguetool.calc.StatLabels;
 import com.leaguetool.calc.StatType;
 import com.leaguetool.data.GameData;
+import com.leaguetool.data.wiki.WikiValues;
 import com.leaguetool.data.PatchTracker;
 import com.leaguetool.calc.sync.UpdateReport;
 import com.leaguetool.data.wiki.PartStyle;
@@ -47,7 +48,8 @@ final class Dto {
 
     private static Map<String, Object> updateReport(UpdateReport r) {
         return obj("patch", r.patch(), "checkedAt", r.checkedAt(), "count", r.count(),
-                "changes", r.changes(), "review", r.review(), "notes", r.notes());
+                "changes", r.changes(), "review", r.review(), "notes", r.notes(),
+                "unconfirmed", WikiValues.unconfirmed());
     }
 
     /** Ein Papierkorb-Eintrag: {@code item} plus Lösch- und Ablaufzeitpunkt (Draft-Archiv und Fearless-Serien). */

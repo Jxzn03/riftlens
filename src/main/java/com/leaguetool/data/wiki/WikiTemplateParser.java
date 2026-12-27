@@ -66,6 +66,10 @@ public final class WikiTemplateParser {
         }
         String s = resolveVariables(WikiMarkup.preprocess(wikitext));
         int open = s.indexOf("{{");
+        // Vorangestellte Parserfunktionen ({{#invoke:…}} bei Malphites „Ground Slam“) sind nicht der Aufruf der Seite.
+        while (open >= 0 && s.startsWith("#", open + 2) && WikiMarkup.findClosing(s, open) >= 0) {
+            open = s.indexOf("{{", WikiMarkup.findClosing(s, open) + 2);
+        }
         if (open < 0) {
             throw new IllegalArgumentException("Kein Template-Aufruf auf der Seite gefunden");
         }

@@ -2,9 +2,11 @@ package com.leaguetool.calc;
 
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Unveränderliche Sammlung von Bonus-Werten ({@link StatType} → Wert).
@@ -50,10 +52,20 @@ public final class StatBlock {
         return values.containsKey(type);
     }
 
+    /**
+     * Zähigkeit und Verlangsamungsresistenz stapeln laut Wiki multiplikativ: 30 % und 15 % ergeben 40,5 %. Alle
+     * Quellen, die der Build-Rechner kennt (Items und Shard), gehören zur selben Gruppe.
+     */
+    private static final Set<StatType> MULTIPLICATIVE = EnumSet.of(StatType.TENACITY, StatType.SLOW_RESIST,
+            StatType.ARMOR_PENETRATION, StatType.MAGIC_PENETRATION_PERCENT);
+
     /** Summen mit kleinerem Betrag gelten als 0 (Gleitkomma-Reste wie 0.1 + 0.2 - 0.3). */
     private static final double ZERO_EPSILON = 1e-9;
 
-    /** Summe beider Blöcke (Werte gleicher Typen werden addiert; Summe 0 entfernt den Eintrag). */
+    /**
+     * Summe beider Blöcke (Werte gleicher Typen werden addiert, außer {@link #MULTIPLICATIVE}; Summe 0 entfernt den
+     * Eintrag).
+     */
     public StatBlock plus(StatBlock other) {
         if (other.isEmpty()) {
             return this;
@@ -63,7 +75,11 @@ public final class StatBlock {
         }
         EnumMap<StatType, Double> sum = new EnumMap<>(values);
         for (Map.Entry<StatType, Double> e : other.values.entrySet()) {
-            double v = sum.getOrDefault(e.getKey(), 0.0) + e.getValue();
+            double old = sum.getOrDefault(e.getKey(), 0.0);
+            double v = old + e.getValue();
+            if (MULTIPLICATIVE.contains(e.getKey())) {
+                v -= old * e.getValue() / 100.0;
+            }
             if (Math.abs(v) < ZERO_EPSILON) {
                 sum.remove(e.getKey());
             } else {
