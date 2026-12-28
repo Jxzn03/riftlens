@@ -23,7 +23,11 @@ public final class JavaHttpFetcher implements HttpFetcher {
     /** Gesamtfrist für einen Abruf samt Body (Header-Frist: 30 s). */
     static final Duration DEFAULT_TOTAL_TIMEOUT = Duration.ofSeconds(90);
 
-    private final HttpClient client;
+    /**
+     * Entsteht im Hintergrund: Der erste HttpClient eines Programmlaufs kostet rund 80 ms (TLS), auf die der Start
+     * sonst warten müsste. Der erste Abruf wartet, falls er noch nicht fertig ist.
+     */
+    private final CompletableFuture<HttpClient> client;
     private final Duration requestTimeout;
     private final Duration totalTimeout;
 
@@ -41,10 +45,10 @@ public final class JavaHttpFetcher implements HttpFetcher {
      *                       sonst unbegrenzt
      */
     public JavaHttpFetcher(Duration connectTimeout, Duration requestTimeout, Duration totalTimeout) {
-        this.client = HttpClient.newBuilder()
+        this.client = CompletableFuture.supplyAsync(() -> HttpClient.newBuilder()
                 .connectTimeout(connectTimeout)
                 .followRedirects(HttpClient.Redirect.NORMAL)
-                .build();
+                .build());
         this.requestTimeout = requestTimeout;
         this.totalTimeout = totalTimeout;
     }
@@ -63,7 +67,7 @@ public final class JavaHttpFetcher implements HttpFetcher {
         builder.timeout(requestTimeout).header("User-Agent", USER_AGENT);
         headers.forEach(builder::header);
         CompletableFuture<HttpResponse<byte[]>> future =
-                client.sendAsync(builder.build(), HttpResponse.BodyHandlers.ofByteArray());
+                client.join().sendAsync(builder.build(), HttpResponse.BodyHandlers.ofByteArray());
         try {
             HttpResponse<byte[]> response = future.get(totalTimeout.toMillis(), TimeUnit.MILLISECONDS);
             return new HttpResult(response.statusCode(), decode(response), response.headers().map());

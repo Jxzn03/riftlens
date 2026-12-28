@@ -1,7 +1,7 @@
 // Ansicht "Summoner": Abfrage eines Spielers über die Riot-API mit Rängen, Champions, Spielmodi und Match-Verlauf.
 import { html, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from '/vendor/htm-preact.js';
 import { store, useStore, useViewState, api, go, percent, number, toast, cancelSummonerLoad, useRiotWait, waitText, MAX_SUMMONER_FAVORITES, useAdvancedTips, winRateTone } from './core.js';
-import { Icon, Img, Button, Select, Segmented, Card, Spinner, Empty, Tag, SortGrid, ItemIcons, SpellIcons, MoreToggle, StepToggle, ChampionLink } from './ui.js';
+import { Icon, Img, Button, Select, Segmented, Card, Spinner, Empty, Tag, SortGrid, ItemIcons, SpellIcons, MoreToggle, StepToggle, ChampionLink, LongList } from './ui.js';
 import { ChampionsSection, StyleSection, MasterySection, statGroup, addStat, byGames } from './summoner-stats.js';
 import { RecordsCard } from './summoner-records.js';
 import { LiveSection } from './summoner-live.js';
@@ -599,9 +599,10 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
   }, [pageKey]);
   // Gemerkt: Tippen im Suchfeld rendert die Seite neu, die Zeilen bleiben dabei unberührt.
   // In der Übersicht aller Konten steht an jedem Match, zu welchem Konto es gehört.
-  const matchRows = useMemo(() => list.listed.slice(0, shown).map((m) => html`<${MatchRow} key=${m.id} match=${m} data=${data} rating=${ratings.of(m)} onRating=${ratings.add}
-    account=${result.combined ? result.accounts[m.account]?.riotId : null} onSearch=${searchLatest} />`), [list.listed, ratings, shown, data, result, searchLatest]);
-  const hiddenMatches = list.listed.length - matchRows.length;
+  const listed = useMemo(() => list.listed.slice(0, shown), [list.listed, shown]);
+  const matchRow = useCallback((m) => html`<${MatchRow} key=${m.id} match=${m} data=${data} rating=${ratings.of(m)} onRating=${ratings.add}
+    account=${result.combined ? result.accounts[m.account]?.riotId : null} onSearch=${searchLatest} />`, [ratings, data, result, searchLatest]);
+  const hiddenMatches = list.listed.length - listed.length;
   // Nachladen ganz unten (Nutzerwunsch): von 20 auf 50, dann auf 100 Matches; nur bei einzelnen Profilen und solange
   // Riot beim letzten Abruf so viele lieferte, wie angefragt waren (sonst gibt es keine älteren).
   const loadedCount = result.matches.length;
@@ -701,8 +702,8 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
           ]} />`}
         ${stats.champions.length > TOP_CHAMPS ? html`<${MoreToggle} open=${champsOpen} total=${stats.champions.length} top=${TOP_CHAMPS} onToggle=${() => setOpen({ champs: !champsOpen })} />` : null}
       <//>
-      <${Card} title="Letzte Matches" aside=${html`<div class="match-aside"><span class="muted">${hiddenMatches > 0 ? `${matchRows.length} von ${list.listed.length}` : list.listed.length} angezeigt</span>${list.sortSelect}</div>`}>
-        <div class="match-list">${matchRows}</div>
+      <${Card} title="Letzte Matches" aside=${html`<div class="match-aside"><span class="muted">${hiddenMatches > 0 ? `${listed.length} von ${list.listed.length}` : list.listed.length} angezeigt</span>${list.sortSelect}</div>`}>
+        <${LongList} key=${pageKey} name="matches" cls="match-list" items=${listed} row=${matchRow} keeps=${(m) => Boolean(open.tabs[m.id])} />
         ${hiddenMatches > 0 ? html`<div class="more-row">
           <button type="button" class="more-toggle" onClick=${() => setPaging({ key: pageKey, shown: shown + MATCH_PAGE })}>
             ${Math.min(MATCH_PAGE, hiddenMatches)} weitere anzeigen<span class="more-arrow" aria-hidden="true">▼</span>

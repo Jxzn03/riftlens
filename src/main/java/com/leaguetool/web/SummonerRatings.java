@@ -13,7 +13,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.stream.IntStream;
 
 /**
  * {@code POST summoner/ratings}: RiftLens-Wertung des angezeigten Spielers je Match, für die Match-Zeile
@@ -24,7 +26,9 @@ import java.util.Set;
  */
 final class SummonerRatings {
 
-    private static final int MAX_MATCHES = 5000;
+    static final int MAX_MATCHES = 5000;
+    /** So groß wie die größte Anfrage, sonst verdrängte eine lange Liste sich selbst. */
+    private static final MatchMemo<Rated> KNOWN = new MatchMemo<>(MAX_MATCHES);
 
     private SummonerRatings() {
     }
@@ -55,31 +59,54 @@ final class SummonerRatings {
         return matches;
     }
 
+    /** Wertung eines Matches oder {@code afk}; {@code key} wie in der Antwort. */
+    private record Rated(String key, MatchRating.Rating rating) {
+    }
+
+    /** Die Dateien werden gleichzeitig gelesen und gewertet, die Antwort bleibt in der Reihenfolge der Anfrage. */
     static Object ratings(FileCache cache, JsonNode request, Set<String> viewed, Set<String> own) {
         JsonNode matches = matches(request);
         Map<String, MatchRating.Rating> ratings = new LinkedHashMap<>();
         List<String> afk = new ArrayList<>();
-        for (JsonNode match : matches) {
-            String id = match.path("id").asText("");
-            int champion = match.path("champion").asInt();
-            if (!MatchParticipants.isMatchId(id)) {
-                continue;
-            }
-            MatchParticipants.read(cache, id).ifPresent(stored -> {
-                MatchParticipants.View view = MatchParticipants.view(id, stored, viewed, own);
-                view.teams().stream().flatMap(t -> t.players().stream())
-                        .filter(p -> p.self() && p.championKey() == champion)
-                        .findFirst()
-                        .ifPresent(p -> {
-                            MatchRating.Rating rating = view.ratings().get(p.slot());
-                            if (rating != null) {
-                                ratings.put(id + ":" + champion, rating.withoutChecks());
-                            } else if (p.afk() && !view.ratings().isEmpty()) {
-                                afk.add(id + ":" + champion);
-                            }
-                        });
-            });
-        }
+        IntStream.range(0, matches.size()).parallel()
+                .mapToObj(i -> rated(cache, matches.get(i), viewed, own)).flatMap(Optional::stream).toList()
+                .forEach(r -> {
+                    if (r.rating() == null) {
+                        afk.add(r.key());
+                    } else {
+                        ratings.put(r.key(), r.rating());
+                    }
+                });
         return Json.obj("ratings", Json.MAPPER.valueToTree(ratings), "afk", Json.MAPPER.valueToTree(afk));
+    }
+
+    /** Leer ohne gespeicherte Teilnehmer, ohne den Spieler oder wenn das Spiel nicht bewertbar ist. */
+    private static Optional<Rated> rated(FileCache cache, JsonNode match, Set<String> viewed, Set<String> own) {
+        String id = match.path("id").asText("");
+        int champion = match.path("champion").asInt();
+        if (!MatchParticipants.isMatchId(id)) {
+            return Optional.empty();
+        }
+        // Die eigenen Konten ändern nur eine Markierung der Ansicht, nicht die Wertung.
+        return KNOWN.get(cache, List.of(MatchParticipants.cacheKey(id)), champion, viewed,
+                () -> read(cache, id, champion, viewed, own));
+    }
+
+    /** {@code null}, wenn die Teilnehmer nicht lesbar sind (siehe {@link MatchMemo#get}). */
+    private static Optional<Rated> read(FileCache cache, String id, int champion, Set<String> viewed, Set<String> own) {
+        return MatchParticipants.read(cache, id).map(stored -> {
+            MatchParticipants.View view = MatchParticipants.view(id, stored, viewed, own);
+            return view.teams().stream().flatMap(t -> t.players().stream())
+                    .filter(p -> p.self() && p.championKey() == champion)
+                    .findFirst()
+                    .flatMap(p -> {
+                        MatchRating.Rating rating = view.ratings().get(p.slot());
+                        if (rating != null) {
+                            return Optional.of(new Rated(id + ":" + champion, rating.withoutChecks()));
+                        }
+                        return p.afk() && !view.ratings().isEmpty()
+                                ? Optional.of(new Rated(id + ":" + champion, null)) : Optional.<Rated>empty();
+                    });
+        }).orElse(null);
     }
 }

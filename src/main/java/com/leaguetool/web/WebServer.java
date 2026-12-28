@@ -70,25 +70,64 @@ public final class WebServer implements AutoCloseable {
     private final String cookieName;
     private final Map<String, Resource> resources = new HashMap<>();
 
-    private WebServer(WebContext ctx, int port) throws IOException {
+    /**
+     * Belegter Port samt Token: Die Adresse steht fest, bevor die App fertig ist. Anfragen warten bis
+     * {@link WebServer#start(WebContext, Reserved)} in der Warteschlange des Betriebssystems.
+     */
+    public static final class Reserved {
+        private final HttpServer server;
+        private final String token;
+        private final String host;
+
+        static {
+            // Ohne diesen Schalter hält der Server das Ende einer Antwort zurück, bis der Browser den Anfang bestätigt
+            // (Nagle und Delayed ACK): Beim Öffnen des Fensters kostete das rund 45 ms. Muss vor dem ersten HttpServer gelten.
+            if (System.getProperty("sun.net.httpserver.nodelay") == null) {
+                System.setProperty("sun.net.httpserver.nodelay", "true");
+            }
+        }
+
+        private Reserved(int port) throws IOException {
+            byte[] random = new byte[32];
+            new SecureRandom().nextBytes(random);
+            this.token = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
+            InetAddress loopback = InetAddress.getByAddress(new byte[] {127, 0, 0, 1});
+            this.server = HttpServer.create(new InetSocketAddress(loopback, port), 64);
+            this.host = "127.0.0.1:" + server.getAddress().getPort();
+        }
+
+        /** URL, mit der ein Fenster die Sitzung beginnt (enthält das Token). */
+        public String entryUrl() {
+            return "http://" + host + "/?t=" + token;
+        }
+    }
+
+    private WebServer(WebContext ctx, Reserved reserved) {
         this.ctx = ctx;
         this.routes = new ApiRoutes(ctx);
         this.events = new EventHub(Json.MAPPER);
-        byte[] random = new byte[32];
-        new SecureRandom().nextBytes(random);
-        this.token = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
-        InetAddress loopback = InetAddress.getByAddress(new byte[] {127, 0, 0, 1});
-        this.server = HttpServer.create(new InetSocketAddress(loopback, port), 64);
+        this.token = reserved.token;
+        this.server = reserved.server;
         this.executor = Executors.newFixedThreadPool(THREADS, Thread.ofPlatform().daemon().name("lt-http").factory());
-        this.host = "127.0.0.1:" + server.getAddress().getPort();
+        this.host = reserved.host;
         this.cookieName = "lt_session_" + server.getAddress().getPort();
         server.setExecutor(executor);
         server.createContext("/", this::dispatch);
     }
 
-    /** Startet den Server; {@code port == 0} wählt einen freien Port (mehrere Instanzen sind möglich). */
+    /** Belegt einen Port; {@code port == 0} wählt einen freien (mehrere Instanzen sind möglich). */
+    public static Reserved reserve(int port) throws IOException {
+        return new Reserved(port);
+    }
+
+    /** Belegt einen Port wie {@link #reserve(int)} und startet den Server. */
     public static WebServer start(WebContext ctx, int port) throws IOException {
-        WebServer web = new WebServer(ctx, port);
+        return start(ctx, reserve(port));
+    }
+
+    /** Startet den Server auf dem belegten Port und beantwortet dabei schon wartende Anfragen. */
+    public static WebServer start(WebContext ctx, Reserved reserved) {
+        WebServer web = new WebServer(ctx, reserved);
         ctx.setEvents(web.events::publish);
         web.server.start();
         return web;

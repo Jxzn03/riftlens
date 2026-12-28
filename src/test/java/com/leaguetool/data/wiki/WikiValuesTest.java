@@ -50,4 +50,19 @@ class WikiValuesTest {
         assertEquals("1", WikiMarkup.toPlain("{{ccd|Garen|crit_mod}}"));
         WikiValues.readChampions("  [\"Yasuo\"] = {\n [\"crit_mod\"] = 0.95,\n  [\"Yone\"] = {\n [\"crit_mod\"] = 0.95,");
     }
+
+    @Test
+    void cooldownsAreRememberedUntilTheModuleIsReadAgain() {
+        WikiValues.readItems("    [\"Luden's Echo\"] = {\n [\"cd\"] = \"12\",\n    },");
+        assertEquals(12, WikiValues.itemCooldown("Luden's Echo"));
+        assertEquals(12, WikiValues.itemCooldown("Luden's Echo"));
+        assertEquals(0, WikiValues.itemCooldown("Passive ohne Item"));
+        WikiValues.readItems("    [\"Luden's Echo\"] = {\n [\"cd\"] = \"10\",\n    },\n    [\"Passive ohne Item\"] = {\n [\"cd\"] = \"3\",\n    },");
+        assertEquals(10, WikiValues.itemCooldown("Luden's Echo"));
+        assertEquals(3, WikiValues.itemCooldown("Passive ohne Item"));
+        for (int i = 0; i <= WikiValues.MAX_COOLDOWNS; i++) {
+            WikiValues.itemCooldown("Name " + i);
+        }
+        assertEquals(10, WikiValues.itemCooldown("Luden's Echo"));
+    }
 }

@@ -1,8 +1,10 @@
 package com.leaguetool.web;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.leaguetool.testutil.Await;
 import com.leaguetool.testutil.Browser;
 import com.leaguetool.testutil.Page;
+import com.leaguetool.util.Json;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
@@ -11,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -103,6 +106,51 @@ class UiFlowTest {
         assertNoProblems();
     }
 
+    /** Draft-Optionen überdauern einen Neustart, das Brett nicht; ungültige gespeicherte Werte ergeben den Standard. */
+    @Test
+    void draftOptionsSurviveARestart() throws Exception {
+        Path file = server.context().settings().uiStateFile();
+        page.click("Draft").see("0 von 10 Picks").click("Champion wählen").type("ahri").enter().see("1 von 10 Picks");
+        page.eval("""
+                (() => {
+                  const select = document.querySelector('select[aria-label="Mindest-Pickrate"]');
+                  select.value = '0.02';
+                  select.dispatchEvent(new Event('change', { bubbles: true }));
+                  return true;
+                })()""");
+        page.click("Draft-Optionen").click("Bilanz rollenunabhängig").click("Ähnliche Champions einrechnen");
+        Await.until("Draft-Optionen gespeichert", () -> {
+            if (!Files.isRegularFile(file)) {
+                return false; // erstes Speichern steht noch aus
+            }
+            JsonNode saved = Json.MAPPER.readTree(Files.readString(file)).path("draftOptions");
+            return saved.path("ownAnyRole").asBoolean() && !saved.path("similarChampions").asBoolean(true)
+                    && saved.path("minPickRate").asText().equals("0.02");
+        });
+
+        restart();
+        page.click("Draft").see("0 von 10 Picks").see("Ohne ähnliche Champions").see("Bilanz rollenunabhängig");
+        assertEquals("0.02", minPickRate());
+        assertNoProblems();
+
+        Files.writeString(file, "{\"draftOptions\":{\"minPickRate\":\"7\",\"ownAnyRole\":\"ja\",\"similarChampions\":null}}");
+        restart();
+        page.click("Draft").see("0 von 10 Picks").gone("Bilanz rollenunabhängig").gone("Ohne ähnliche Champions");
+        assertEquals("auto", minPickRate());
+        assertNoProblems();
+    }
+
+    /** Schließt die Seite und öffnet sie mit dem gespeicherten Zustand neu. */
+    private void restart() throws Exception {
+        page.close();
+        page = browser.open(server.restartUrl());
+        page.see("Patch 26.22 geladen");
+    }
+
+    private String minPickRate() {
+        return page.eval("document.querySelector('select[aria-label=\"Mindest-Pickrate\"]').value").asText();
+    }
+
     @Test
     void championDetailsOpenAsAWindow() {
         page.click("Champions").clickText("Ahri").see("Orb of Deception").click("Im Detail").see("Fähigkeiten: Ahri");
@@ -179,5 +227,38 @@ class UiFlowTest {
         page.click("Riot-ID, z. B. Name#EUW").type(UiServer.RIOT_ID).click("Abfragen");
         Await.until("Fehler im Protokoll", () -> server.log().contains("Fehler in der Oberfläche (error, summoner): TypeError"));
         assertFalse(server.log().contains("Testspieler"), server.log());
+    }
+
+    /** Lange Match-Listen rendern nur Zeilen in der Nähe, sehen aber beim Scrollen und Suchen aus wie die ganze Liste. */
+    @Test
+    void longListsRenderOnlyRowsNearTheView() {
+        page.eval("""
+                (async () => {
+                  const { html, render } = await import('/vendor/htm-preact.js');
+                  const { LongList } = await import('/js/ui.js');
+                  const host = document.createElement('div');
+                  host.className = 'page';
+                  host.id = 'long';
+                  host.style.cssText = 'position:fixed;inset:0;height:600px;z-index:99';
+                  document.body.append(host);
+                  const items = Array.from({ length: 500 }, (_, i) => i);
+                  const row = (i) => html`<button type="button" key=${i} class="long-row" style=${`height:${i > 11 && i < 14 ? 60 : 40}px;flex:none`}>Zeile ${i}</button>`;
+                  render(html`<${LongList} name="test" cls="match-list" items=${items} row=${row} keeps=${(i) => i === 255} />`, host);
+                  return true;
+                })()""");
+        page.see("Zeile 9").see("Zeile 25");
+        assertTrue(page.eval("document.querySelectorAll('.long-row').length").asInt() < 150);
+        assertEquals(500 * 45 - 5 + 40, page.eval("document.querySelector('#long > div').offsetHeight").asInt(), "Höhe der ganzen Liste");
+        assertTrue(page.text().contains("Zeile 255"), "aufgeklappte Zeilen bleiben stehen");
+
+        page.eval("(() => { document.querySelector('#long').scrollTop = 350 * 45; return true; })()");
+        page.see("Zeile 355").gone("Zeile 25 ");
+        assertTrue(page.eval("document.querySelectorAll('.long-row').length").asInt() < 150);
+        assertEquals(500 * 45 - 5 + 40, page.eval("document.querySelector('#long > div').offsetHeight").asInt(),
+                "Platzhalter behalten die gemessene Höhe");
+
+        page.press("f", 70, 2).see("Zeile 137");
+        assertEquals(500, page.eval("document.querySelectorAll('.long-row').length").asInt(), "zum Suchen steht alles da");
+        assertNoProblems();
     }
 }

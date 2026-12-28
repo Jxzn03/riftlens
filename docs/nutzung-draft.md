@@ -16,7 +16,8 @@ Picks zeigen“ stattdessen die Mindestspiele, „Games“) zum schnellen Nachst
 jedem Gegner, Standard aus; siehe [`nutzung-summoner-konten.md`](nutzung-summoner-konten.md)) und „Mastery einrechnen“. Ist einer davon an, zeigt der Knopf ihre Anzahl, und über der
 Vorschlagsliste steht er als Tag; ✕ schaltet ihn wieder aus. „Ähnliche Champions einrechnen“ ist dagegen von Haus aus
 an und erscheint als Tag, wenn du es ausschaltest
-([Erklärung](nutzung-draft-modell.md)). Zeitraum, Server und Rang-Bereich stellst du wie in den anderen Tabs oben in der Kopfleiste ein.
+([Erklärung](nutzung-draft-modell.md)). Alle Schalter sowie Pickrate und Mindestspiele bleiben über Neustarts und
+Updates erhalten; Picks und Bans nicht. Zeitraum, Server und Rang-Bereich stellst du wie in den anderen Tabs oben in der Kopfleiste ein.
 
 **Favoriten:** In den **Optionen** stehen alle Favoriten (Stern im Champions-Tab oder „+“ hier). Der Stern speichert die gerade angezeigte Rolle gleich als feste Rolle mit (von Hand gewählt, sonst Rollenfilter, sonst die häufigste Rolle); „+“ legt den Favoriten ohne feste Rolle an. Ein Klick auf ein Icon
 öffnet darunter die Rollen (mehrere wählbar, z. B. Top und Mid), die Schalter **Üben** und **Off-Meta** (unkonventioneller

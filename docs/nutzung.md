@@ -42,7 +42,7 @@ Gegner in den Simulator“ dorthin, eine Runenseite aus der Match-Statistik per 
 - Schnellsuche über alles (`Strg`+`K`)
 - Sortierbare Spalten, fehlende Werte stehen immer unten; der dritte Klick auf dieselbe Spalte stellt die Ausgangssortierung wieder her
 - Pfeiltasten-Navigation, Splash-Art, helles und dunkles Design, verschiebbare Trennlinien
-- Build, Filter und Layout bleiben über Neustarts erhalten (`modern-ui/ui-state.json`)
+- Build, Filter, Draft-Optionen und Layout bleiben über Neustarts erhalten (`modern-ui/ui-state.json`)
 - `modern-ui/browser-profile` ist das eigene Browserprofil des App-Fensters
 - Links auf fremde Seiten (Videos, Quellen, Release) öffnen im Standard-Browser, nicht im App-Fenster
 - Lässt sich eine Ansicht nicht anzeigen, steht dort statt einer leeren Seite ein Hinweis mit „Erneut versuchen“; die

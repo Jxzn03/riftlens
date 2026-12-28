@@ -83,10 +83,12 @@ public record MatchMoments(Integer kill, Integer death, Integer herald, Integer 
      * @param puuids Konten des angezeigten Profils
      */
     public static Optional<MatchMoments> stored(FileCache cache, String matchId, Set<String> puuids, int champion) {
-        JsonNode stored = MatchParticipants.read(cache, matchId).orElse(null);
-        if (stored == null) {
-            return Optional.empty();
-        }
+        return MatchParticipants.read(cache, matchId).flatMap(stored -> stored(cache, matchId, stored, puuids, champion));
+    }
+
+    /** Wie {@link #stored(FileCache, String, Set, int)} mit schon gelesenen Teilnehmern. */
+    public static Optional<MatchMoments> stored(FileCache cache, String matchId, JsonNode stored, Set<String> puuids,
+                                                int champion) {
         JsonNode players = stored.path("players");
         for (int slot = 0; slot < players.size(); slot++) {
             JsonNode player = players.get(slot);

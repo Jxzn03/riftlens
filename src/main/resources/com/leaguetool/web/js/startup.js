@@ -1,6 +1,7 @@
 // Spieldaten laden und den Oberflächen-Zustand speichern: die Stellen, die Build und Favoriten mit prüfen.
 import { markBoots } from './build.js';
 import { MAX_SUMMONER_FAVORITES, api, clearResponseCache, gamePatch, store, toast } from './core.js';
+import { DEFAULTS as DRAFT_DEFAULTS, draftOptionsOf } from './draft-base.js';
 import { sanitizeFavoriteInfo, sanitizeFavorites } from './favorites.js';
 import { migrateSim, sanitizeSim } from './sim-setup.js';
 import { reportUnexpected } from './errors.js';
@@ -120,6 +121,11 @@ export async function loadUiState() {
       patch.summonerFavorites = (Array.isArray(patch.summonerFavorites) ? patch.summonerFavorites : [])
         .filter((f) => f && typeof f.riotId === 'string' && typeof f.platform === 'string').slice(0, MAX_SUMMONER_FAVORITES);
     }
+    // Nur die Draft-Optionen kommen zurück: Das Brett startet leer.
+    if (saved?.draftOptions) {
+      const { views } = store.get();
+      patch.views = { ...views, draft: { ...(views.draft || DRAFT_DEFAULTS), ...draftOptionsOf(saved.draftOptions) } };
+    }
     // Der Simulator wird erst mit den Spieldaten geprüft (Champions, Items und Runen müssen bekannt sein).
     savedState = saved || {};
     delete patch.sim;
@@ -179,7 +185,10 @@ function trackWindow() {
 function snapshot() {
   const state = store.get();
   // Ohne Spieldaten ist der Simulator noch nicht geladen: Der gespeicherte Stand darf dann nicht verloren gehen.
-  return JSON.stringify(Object.fromEntries(PERSISTED.map((key) => [key, key === 'sim' ? state.sim ?? savedState?.sim : state[key]])));
+  return JSON.stringify({
+    ...Object.fromEntries(PERSISTED.map((key) => [key, key === 'sim' ? state.sim ?? savedState?.sim : state[key]])),
+    draftOptions: draftOptionsOf(state.views.draft),
+  });
 }
 
 function scheduleSave() {

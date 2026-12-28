@@ -115,6 +115,8 @@ final class DataLoader implements AutoCloseable {
                       CompletableFuture<GameData> future) {
         try {
             requireCurrent(gen);
+            // Neben Data Dragon lesen: Der Abgleich der Item-Passiven unten braucht den Stand gleich danach.
+            ctx.wiki().ifPresent(wiki -> ctx.background().execute(wiki::warmItemData));
             GameData data = service.loadLatest(checkVersions);
             versionsChecked = true;
             requireCurrent(gen);

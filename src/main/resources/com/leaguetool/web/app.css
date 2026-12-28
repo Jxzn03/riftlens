@@ -769,6 +769,7 @@ table.data.compact td { padding: 3px 10px 3px 0; font-size: 12.5px; }
 .champion-link { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--text); white-space: nowrap; }
 .champion-link:hover { color: var(--accent); }
 .match-list { display: flex; flex-direction: column; gap: 5px; container: matches / inline-size; }
+.long-block { display: flex; flex-direction: column; flex: none; }
 .summoner-back { display: flex; }
 .match-row { display: grid; grid-template-columns: 84px 38px 42px minmax(100px, 1fr) minmax(104px, auto) 42px minmax(0, 1.5fr) 26px; align-items: center; cursor: pointer; gap: 10px; padding: 7px 10px; border-radius: var(--radius-s); background: var(--surface-2); box-shadow: inset 3px 0 0 var(--line-2); }
 .match-row.win { box-shadow: inset 3px 0 0 var(--good); }

@@ -147,6 +147,11 @@ final class UiServer implements AutoCloseable {
         return server.entryUrl();
     }
 
+    /** Adresse einer neuen Sitzung mit dem gespeicherten Zustand der Oberfläche, wie nach einem Neustart. */
+    String restartUrl() {
+        return server.entryUrl();
+    }
+
     /** Inhalt der Protokolldatei. */
     String log() {
         return log.text();

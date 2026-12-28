@@ -1,5 +1,5 @@
 // Wiederverwendbare Bausteine: Icons, Bilder, Karten, Regler, virtualisierte Tabelle, Geteilte Ansicht.
-import { html, useState, useEffect, useLayoutEffect, useRef, Component } from '/vendor/htm-preact.js';
+import { html, useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef, Component } from '/vendor/htm-preact.js';
 import { api, store, useStore, useWinRateClass, go, nextSort, sortRows} from './core.js';
 import { toggleFavorite, shownRole } from './favorites.js';
 import { reportError } from './errors.js';
@@ -522,6 +522,131 @@ export function VirtualTable({ rows, columns, rowKey, selected, onSelect, onDese
         })}
       </div>`}
   </div>`;
+}
+
+// ------------------------------------------------------------------ Lange Liste
+
+/** Zeilen je Block von {@link LongList}. */
+const BLOCK_ROWS = 10;
+/** So weit außerhalb des sichtbaren Bereichs stehen Blöcke schon bereit. */
+const BLOCK_MARGIN = '1200px 0px';
+/** Zuletzt gemessene Zeilenhöhe je Liste: Nach einem Tab-Wechsel stimmt die Gesamthöhe sofort (Scrollstand). */
+const rowHeights = new Map();
+const FIND_KEYS = new Set(['f', 'g', 'a', 'p']);
+
+/**
+ * Lange Liste mit Zeilen unterschiedlicher Höhe: Blöcke weit außerhalb des sichtbaren Bereichs sind leere Platzhalter
+ * in ihrer zuletzt gemessenen Höhe. Anders als bei {@link VirtualTable} scrollt die Seite, nicht die Liste.
+ * Suchen, alles markieren und drucken brauchen den ganzen Inhalt: Bei deren Tasten wird einmal alles gerendert.
+ *
+ * @param name  Schlüssel der gemerkten Zeilenhöhe
+ * @param row   rendert eine Zeile; muss stabil sein (`useCallback`), sonst rendern alle sichtbaren Zeilen neu
+ * @param keeps Zeilen, die immer gerendert bleiben (z. B. aufgeklappte)
+ */
+export function LongList({ name, items, row, keeps, cls = '', estimate = 57, gap = 5 }) {
+  const root = useRef();
+  const [observer, setObserver] = useState(null);
+  const [all, setAll] = useState(false);
+  const [rowHeight, setRowHeight] = useState(() => rowHeights.get(name) || estimate);
+  const onRowHeight = useCallback((height) => {
+    rowHeights.set(name, height);
+    setRowHeight(height);
+  }, [name]);
+  const listeners = useRef(new Map());
+  useLayoutEffect(() => {
+    const created = new IntersectionObserver((entries) => entries.forEach((e) => listeners.current.get(e.target)?.(e.isIntersecting)),
+      { root: root.current.closest('.page'), rootMargin: BLOCK_MARGIN });
+    setObserver(created);
+    return () => created.disconnect();
+  }, []);
+  useEffect(() => {
+    const show = () => setAll(true);
+    const onKey = (e) => {
+      if (e.key === 'F3' || ((e.ctrlKey || e.metaKey) && FIND_KEYS.has(e.key.toLowerCase()))) {
+        show();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('beforeprint', show);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('beforeprint', show);
+    };
+  }, []);
+  const blocks = useMemo(() => {
+    const out = [];
+    for (let i = 0; i < items.length; i += BLOCK_ROWS) {
+      out.push(items.slice(i, i + BLOCK_ROWS));
+    }
+    return out;
+  }, [items]);
+  const isKept = blocks.map((rows) => Boolean(keeps) && rows.some(keeps));
+  // Nur ein Block meldet die übliche Zeilenhöhe: Bei leicht verschiedenen Zeilen überschrieben sie sich sonst endlos.
+  const reporter = blocks.findIndex((rows, i) => !isKept[i] && rows.length === BLOCK_ROWS);
+  return html`<div class=${cls} ref=${root}>
+    ${blocks.map((rows, i) => {
+      return html`<${LongListBlock} key=${i} rows=${rows} row=${row} observer=${observer} listeners=${listeners.current}
+        gap=${gap} rowHeight=${rowHeight} onRowHeight=${i === reporter ? onRowHeight : null} always=${all || isKept[i] || i < 2 || i === reporter || i === blocks.length - 1} />`;
+    })}
+  </div>`;
+}
+
+function LongListBlock({ rows, row, observer, listeners, gap, rowHeight, onRowHeight, always }) {
+  const element = useRef();
+  // Gemessene Höhe; gilt nur, solange die übliche Zeilenhöhe gleich bleibt (schmaleres Fenster: andere Umbrüche).
+  const own = useRef({ height: 0, rowHeight: 0 });
+  const [near, setNear] = useState(false);
+  useLayoutEffect(() => {
+    const block = element.current;
+    if (!observer) {
+      return undefined;
+    }
+    // Eine Zeile mit Fokus bleibt stehen, bis er weg ist; sonst verlöre die Tastatur ihre Stelle.
+    let far = false;
+    const onFocusOut = (e) => {
+      if (far && !block.contains(e.relatedTarget)) {
+        setNear(false);
+      }
+    };
+    listeners.set(block, (visible) => {
+      far = !visible;
+      if (visible || !block.contains(document.activeElement)) {
+        setNear(visible);
+      }
+    });
+    block.addEventListener('focusout', onFocusOut);
+    observer.observe(block);
+    return () => {
+      observer.unobserve(block);
+      block.removeEventListener('focusout', onFocusOut);
+      listeners.delete(block);
+    };
+  }, [observer]);
+  const shown = always || near;
+  const content = useMemo(() => (shown ? rows.map(row) : null), [shown, rows, row]);
+  useLayoutEffect(() => {
+    if (!shown) {
+      return undefined;
+    }
+    const block = element.current;
+    const measure = () => {
+      const height = block.offsetHeight;
+      if (!height) {
+        return; // Ansicht ausgeblendet
+      }
+      const usual = onRowHeight ? (height + gap) / BLOCK_ROWS - gap : rowHeight;
+      own.current = { height, rowHeight: usual };
+      if (usual !== rowHeight) {
+        onRowHeight(usual);
+      }
+    };
+    measure();
+    const resize = new ResizeObserver(measure);
+    resize.observe(block);
+    return () => resize.disconnect();
+  }, [shown, rows, rowHeight, onRowHeight]);
+  const known = own.current.rowHeight === rowHeight ? own.current.height : rows.length * (rowHeight + gap) - gap;
+  return html`<div class="long-block" ref=${element} style=${{ gap: `${gap}px`, height: shown ? '' : `${known}px` }}>${content}</div>`;
 }
 
 // ------------------------------------------------------------------ Geteilte Ansicht

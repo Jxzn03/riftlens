@@ -41,7 +41,7 @@ auf: Deine Bilanz steht dann an jedem Gegner auf dem Brett und an den Vorschläg
 der Rolle des Vorschlags). Dann zählen auch Spiele, in denen der Gegner auf einer anderen Position stand als du; dafür
 speichert die Match-Historie je neuem 5-gegen-5-Spiel die fünf Gegner-Champions (nur Champions, ca. 20 Byte je Match).
 Ältere gespeicherte Spiele werden bei der nächsten Abfrage im Summoner-Tab (mit Riot-API, bis zur gewählten Matchanzahl) automatisch neu geladen; bis dahin
-zählen sie nur gegen den Lane-Gegner. Das Nachladen kann bei vielen Spielen etwas dauern (Riot-Drosselung). Der Schalter gilt wie die anderen Draft-Optionen nur für die Ansicht; ein Tag in der
+zählen sie nur gegen den Lane-Gegner. Das Nachladen kann bei vielen Spielen etwas dauern (Riot-Drosselung). Der Schalter ändert nur die Ansicht und bleibt wie die anderen Draft-Optionen über Neustarts erhalten; ein Tag in der
 Bereichszeile zeigt, dass er an ist.
 
 Die Werte stammen nur aus den gespeicherten

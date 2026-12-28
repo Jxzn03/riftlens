@@ -240,4 +240,13 @@ class WebContextReloadTest {
         assertEquals(2, itemDataRequests());
         assertFalse(ctx.awaitSnapshot().passives().changes().isEmpty());
     }
+
+    /** Das Vorab-Lesen beim Start darf nie selbst abrufen, auch nicht bei fehlendem oder veraltetem Stand. */
+    @Test
+    void warmingItemDataNeverFetches() throws Exception {
+        String url = itemDataUrl();
+        WikiClient wiki = new WikiClient(fake, new FileCache(settings.cacheDir()));
+        wiki.warmItemData();
+        assertFalse(fake.requests().contains(url), "ohne Stand");
+    }
 }

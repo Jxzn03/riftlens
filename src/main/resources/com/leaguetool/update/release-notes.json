@@ -1,5 +1,22 @@
 [
   {
+    "version": "3.3.1",
+    "date": "2026-12-28",
+    "title": "Draft: Optionen bleiben gespeichert",
+    "sections": [
+      {
+        "kind": "improved",
+        "items": [
+          "Draft: Schalter der Draft-Optionen, Pickrate und Mindestspiele bleiben nach einem Neustart oder Update erhalten",
+          "Start: Das Fenster öffnet sich schneller",
+          "Summoner: Lange Match-Listen und Filterwechsel reagieren schneller",
+          "Simulator: Der Schaden je Level ist schneller berechnet",
+          "Pool-Analyse: Das Ergebnis ist schneller da"
+        ]
+      }
+    ]
+  },
+  {
     "version": "3.3.0",
     "date": "2026-12-27",
     "title": "Simulator: Builds gegeneinander testen",

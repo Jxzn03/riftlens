@@ -334,7 +334,7 @@ export function Rating({ rating, quiet = false, onOpen = null }) {
   return html`<span class=${`match-rating ${scoreTier(score)}${open ? ' clickable' : ''}`} data-tip=${quiet ? undefined : label} aria-label=${label} ...${open}>
     <strong>${decimal(score)}</strong>
     ${badge ? html`<small class=${`match-badge ${badge.toLowerCase()}`}>${badge}</small>` : html`<small class="muted">${rank}.</small>`}
-    <div class="tip-content" hidden><div class="tip-wide"><${RatingSteps} rating=${rating} /></div></div>
+    ${quiet ? null : html`<div class="tip-content" hidden><div class="tip-wide"><${RatingSteps} rating=${rating} /></div></div>`}
   </span>`;
 }
 

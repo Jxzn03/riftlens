@@ -6,6 +6,7 @@ import com.leaguetool.stats.lolalytics.LolalyticsBlindPick;
 import com.leaguetool.stats.lolalytics.LolalyticsCounters;
 import com.leaguetool.data.lolalytics.LolalyticsPairs;
 
+import java.lang.ref.SoftReference;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -14,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Random;
+import java.util.stream.IntStream;
 
 /**
  * Bewertet einen Champion-Pool auf einer Rolle gegen die gängigen Lane-Gegner, nach dem Champion Pool Designer von
@@ -319,18 +321,29 @@ public final class PoolAnalysis {
         if (weight <= 0) {
             return null;
         }
-        Random random = new Random(42);
-        int worse = 0;
-        double[] draws = new double[effects.size()];
-        for (int pool = 0; pool < RANDOM_POOLS; pool++) {
+        double[] rates = rows.stream().filter(row -> row.answers() > 0).mapToDouble(row -> row.opponent().pickRate()).toArray();
+        int[] sizes = rows.stream().mapToInt(Row::answers).filter(size -> size > 0).toArray();
+        return (double) worse(rates, sizes, topX, spread, weight, score) / RANDOM_POOLS;
+    }
+
+    /**
+     * Wie viele Zufalls-Pools schlechter als {@code score} sind. Jeder Pool nimmt seinen festen Abschnitt der
+     * Zufallsfolge, darum dürfen sie gleichzeitig laufen und ergeben dasselbe wie nacheinander.
+     *
+     * @param rates Pickrate je Gegner mit Antworten, {@code sizes} die Zahl der Antworten
+     */
+    static int worse(double[] rates, int[] sizes, int topX, double spread, double weight, double score) {
+        int perPool = Arrays.stream(sizes).sum();
+        int most = Arrays.stream(sizes).max().orElse(0);
+        double[] random = gaussians(RANDOM_POOLS * perPool);
+        return (int) IntStream.range(0, RANDOM_POOLS).parallel().filter(pool -> {
+            double[] draws = new double[most];
+            int next = pool * perPool;
             double total = 0;
-            for (Row row : rows) {
-                int size = row.answers();
-                if (size == 0) {
-                    continue;
-                }
+            for (int row = 0; row < sizes.length; row++) {
+                int size = sizes[row];
                 for (int k = 0; k < size; k++) {
-                    draws[k] = random.nextGaussian() * spread;
+                    draws[k] = random[next++] * spread;
                 }
                 Arrays.sort(draws, 0, size);
                 double best = 0;
@@ -338,12 +351,33 @@ public final class PoolAnalysis {
                 for (int k = 0; k < count; k++) {
                     best += draws[size - 1 - k];
                 }
-                total += row.opponent().pickRate() * best / count;
+                total += rates[row] * best / count;
             }
-            if (total / weight < score) {
-                worse++;
-            }
+            return total / weight < score;
+        }).count();
+    }
+
+    /** Bis zu so viele Zufallszahlen (8 MB) bleiben liegen, solange der Speicher nicht gebraucht wird. */
+    private static final int MAX_KEPT_GAUSSIANS = 1_000_000;
+    private static volatile SoftReference<double[]> keptGaussians = new SoftReference<>(null);
+
+    /**
+     * Mindestens {@code count} Zahlen der Folge mit festem Startwert. Sie ist für jeden Pool dieselbe, nur verschieden
+     * lang, und ihr Erzeugen kostete den größten Teil der Analyse.
+     */
+    private static double[] gaussians(int count) {
+        double[] kept = keptGaussians.get();
+        if (kept != null && kept.length >= count) {
+            return kept;
         }
-        return (double) worse / RANDOM_POOLS;
+        Random random = new Random(42);
+        double[] fresh = new double[count];
+        for (int i = 0; i < count; i++) {
+            fresh[i] = random.nextGaussian();
+        }
+        if (count <= MAX_KEPT_GAUSSIANS) {
+            keptGaussians = new SoftReference<>(fresh);
+        }
+        return fresh;
     }
 }

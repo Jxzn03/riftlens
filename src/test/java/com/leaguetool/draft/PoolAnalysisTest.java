@@ -5,9 +5,11 @@ import com.leaguetool.data.lolalytics.LolalyticsPairs;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 import java.util.function.IntToDoubleFunction;
 
@@ -159,5 +161,49 @@ class PoolAnalysisTest {
         assertNull(r.opponents().get(9).best());
         assertEquals(1.0, r.coverage(), 1e-9, "Abdeckung zählt nur Gegner mit Daten");
         assertNull(r.percentile(), "zu wenige Werte für das Modell");
+    }
+
+    /** Gleichzeitig gerechnete Zufalls-Pools ergeben dasselbe wie eine Folge nacheinander, egal in welcher Größe gefragt wird. */
+    @Test
+    void randomPoolsMatchTheSequentialModel() {
+        int[][] sizes = {{2, 1, 2}, {5, 5, 4, 5, 3, 5, 5}, {1}, {8, 7, 8, 8}, {2, 1, 2}};
+        for (int[] size : sizes) {
+            double[] rates = new double[size.length];
+            double weight = 0;
+            for (int i = 0; i < size.length; i++) {
+                rates[i] = 0.03 + 0.007 * i;
+                weight += rates[i];
+            }
+            for (int topX = 1; topX <= 3; topX++) {
+                double score = 0.01 * topX / size.length;
+                assertEquals(sequential(rates, size, topX, 0.02, weight, score),
+                        PoolAnalysis.worse(rates, size, topX, 0.02, weight, score));
+            }
+        }
+    }
+
+    private static int sequential(double[] rates, int[] sizes, int topX, double spread, double weight, double score) {
+        Random random = new Random(42);
+        int worse = 0;
+        for (int pool = 0; pool < PoolAnalysis.RANDOM_POOLS; pool++) {
+            double total = 0;
+            for (int row = 0; row < sizes.length; row++) {
+                double[] draws = new double[sizes[row]];
+                for (int k = 0; k < draws.length; k++) {
+                    draws[k] = random.nextGaussian() * spread;
+                }
+                Arrays.sort(draws);
+                double best = 0;
+                int count = Math.min(topX, draws.length);
+                for (int k = 0; k < count; k++) {
+                    best += draws[draws.length - 1 - k];
+                }
+                total += rates[row] * best / count;
+            }
+            if (total / weight < score) {
+                worse++;
+            }
+        }
+        return worse;
     }
 }

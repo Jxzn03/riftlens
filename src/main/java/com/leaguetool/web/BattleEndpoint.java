@@ -38,6 +38,7 @@ import java.util.function.ToDoubleFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /**
  * Battle-Simulator: {@code POST battle} rechnet zwei Setups gegeneinander, {@code POST battle/levels} denselben Kampf auf
@@ -175,19 +176,21 @@ final class BattleEndpoint {
 
     /**
      * Beide Seiten auf demselben Level, damit man die Stärke über das Spiel sieht; über 18 hinaus steigt nur ein
-     * Toplaner. Ein Dummy bleibt, wie er ist.
+     * Toplaner. Ein Dummy bleibt, wie er ist. Die Level hängen nicht voneinander ab und laufen gleichzeitig;
+     * {@link BuildSide} und die Kampfregeln werden dabei nur gelesen.
      */
     private Object levels(Contender me, Contender enemy, BattleSim.Plan plan) {
-        List<Map<String, Object>> rows = new ArrayList<>();
-        for (int level = StatCalculator.MIN_LEVEL; level <= Math.max(me.maxLevel, enemy.maxLevel); level++) {
-            int mine = Math.min(level, me.maxLevel);
-            int theirs = Math.min(level, enemy.maxLevel);
-            BattleSim.Result r = run(me, mine, enemy, theirs, plan);
-            rows.add(Json.obj("level", level, "damage", r.mine().damage(), "taken", r.enemy().damage(),
-                    "killTime", r.mine().killTime(), "deathTime", r.enemy().killTime(),
-                    "enemyHealth", enemy.target(theirs).maxHealth() * enemy.percent / 100));
-        }
-        return Json.obj("levels", rows);
+        return Json.obj("levels", IntStream.rangeClosed(StatCalculator.MIN_LEVEL, Math.max(me.maxLevel, enemy.maxLevel))
+                .parallel().mapToObj(level -> levelRow(me, enemy, level, plan)).toList());
+    }
+
+    private Map<String, Object> levelRow(Contender me, Contender enemy, int level, BattleSim.Plan plan) {
+        int mine = Math.min(level, me.maxLevel);
+        int theirs = Math.min(level, enemy.maxLevel);
+        BattleSim.Result r = run(me, mine, enemy, theirs, plan);
+        return Json.obj("level", level, "damage", r.mine().damage(), "taken", r.enemy().damage(),
+                "killTime", r.mine().killTime(), "deathTime", r.enemy().killTime(),
+                "enemyHealth", enemy.target(theirs).maxHealth() * enemy.percent / 100);
     }
 
     private static Map<String, Object> outcome(BattleSim.Outcome o) {

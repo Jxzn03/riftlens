@@ -3,6 +3,8 @@ package com.leaguetool.data.wiki;
 import com.leaguetool.model.AbilitySlot;
 
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
 /**
@@ -50,6 +52,13 @@ public record WikiAbility(String champion, AbilitySlot slot, String name, String
             // „Cannot be used while immobilized“ nennt nur die Bedingung, keinen eigenen Kontrolleffekt.
             + "|(?<!while )(?<!is )(?<!are )(?<!being )(?<!if )(?<!not )(?<!any )(?<!was )(?<!becomes )(?<!becoming )immobiliz\\w+)\\b", Pattern.CASE_INSENSITIVE);
 
+    /**
+     * Ergebnis je Beschreibung: Der Simulator fragt für jeden Stand eines Kampfs, die Suche läuft über den ganzen Text.
+     * Hängt nur vom Text ab, veraltet also nicht.
+     */
+    private static final Map<String, Boolean> IMMOBILIZES = new ConcurrentHashMap<>();
+    static final int MAX_REMEMBERED = 1000;
+
     public WikiAbility {
         levelings = List.copyOf(levelings);
         cooldownValues = List.copyOf(cooldownValues);
@@ -58,6 +67,14 @@ public record WikiAbility(String champion, AbilitySlot slot, String name, String
 
     /** {@code true}, wenn die Beschreibung einen immobilisierenden Kontrolleffekt nennt. */
     public boolean immobilizes() {
-        return IMMOBILIZING.matcher(description).find();
+        Boolean known = IMMOBILIZES.get(description);
+        if (known == null) {
+            if (IMMOBILIZES.size() >= MAX_REMEMBERED) {
+                IMMOBILIZES.clear();
+            }
+            known = IMMOBILIZING.matcher(description).find();
+            IMMOBILIZES.put(description, known);
+        }
+        return known;
     }
 }

@@ -26,11 +26,14 @@ import com.leaguetool.util.Text;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -71,7 +74,8 @@ final class Dto {
     static Map<String, Object> bootstrap(GameData data, String locale, int version, UpdateReport passives,
                                          UpdateReport runes, PatchTracker.Change patchChange) {
         String patch = data.patch();
-        List<Item> riftItems = Item.summonersRiftItems(data.items());
+        Set<Item> riftItems = Collections.newSetFromMap(new IdentityHashMap<>()); // dieselben Objekte wie in data.items()
+        riftItems.addAll(Item.summonersRiftItems(data.items()));
         return obj(
                 "version", version,
                 "appVersion", AppVersion.get(),
@@ -82,7 +86,7 @@ final class Dto {
                 "itemPassives", updateReport(passives),
                 "runeEffectStatus", updateReport(runes),
                 "champions", data.champions().stream().map(c -> champion(c, patch)).toList(),
-                "items", data.items().stream().map(i -> item(i, patch, riftItems.contains(i))).toList(),
+                "items", data.items().parallelStream().map(i -> item(i, patch, riftItems.contains(i))).toList(),
                 "statNames", statNames(locale),
                 "runeTrees", data.runeTrees().stream().map(Dto::runeTree).toList(),
                 "spells", data.summonerSpells().stream().map(s -> spell(s, patch)).toList(),

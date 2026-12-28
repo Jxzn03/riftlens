@@ -73,6 +73,18 @@ export const DEFAULTS = {
   loadedDraft: null,
 };
 
+const isSwitch = (value) => typeof value === 'boolean';
+const isChoice = (choices) => (value) => value === AUTO_MIN_GAMES || choices.some((c) => c.value === value);
+/** Felder der Draft-Ansicht, die einen Neustart überdauern, je mit der Prüfung ihrer Werte. Das Brett gehört nicht dazu. */
+const SAVED_OPTIONS = {
+  minPickRate: isChoice(MIN_PICK_RATES), minGames: isChoice(MIN_GAMES), ignoreChampionWinRates: isSwitch, similarChampions: isSwitch,
+  rarePicks: isSwitch, favoritesOnly: isSwitch, ownAnyRole: isSwitch, mastery: isSwitch,
+};
+
+/** Draft-Optionen aus einer Ansicht oder einem gespeicherten Stand; fehlende und ungültige Werte ergeben den Standard. */
+export const draftOptionsOf = (source) => Object.fromEntries(Object.entries(SAVED_OPTIONS)
+  .map(([key, valid]) => [key, valid(source?.[key]) ? source[key] : DEFAULTS[key]]));
+
 /** Winrate-Anteil eines Rating-Werts in Prozentpunkten. */
 export const impact = (rating) => (1 / (1 + 10 ** (-rating / 400)) - 0.5) * 100;
 export const signed = (value, decimals = 1) => {

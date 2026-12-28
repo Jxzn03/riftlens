@@ -203,6 +203,20 @@ public final class WikiClient {
     }
 
     /**
+     * Liest einen frischen Stand von {@link #itemData(boolean) itemData(false)} schon einmal aus dem Cache in den
+     * Speicher. Ist er veraltet oder fehlt er, passiert nichts: Diese Methode löst nie einen Abruf aus.
+     */
+    public void warmItemData() {
+        try {
+            if (cache.isFresh(FileCache.GLOBAL, ITEM_DATA_KEY, ITEM_DATA_MAX_AGE, notBefore.get())) {
+                itemData(false);
+            }
+        } catch (IOException | RuntimeException e) {
+            LOG.log(System.Logger.Level.DEBUG, "Item-Daten des Wikis nicht vorab gelesen", e); // itemData meldet es selbst
+        }
+    }
+
+    /**
      * Vorhandener Stand von {@code Module:ItemData/data} ohne Abruf, aber nur, wenn {@link #itemData(boolean)
      * itemData(false)} jetzt aus dem Netz laden würde (Stand älter als einen Tag oder von vor dem Patchwechsel). Ist der
      * Stand frisch oder fehlt ein lesbarer Cache-Eintrag, leer. Merkt sich nichts: Der nächste Aufruf von

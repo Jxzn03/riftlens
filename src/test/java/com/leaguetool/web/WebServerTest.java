@@ -168,4 +168,17 @@ class WebServerTest extends WebServerTestBase {
         assertEquals(404, get("/api/stats/items").statusCode());
         assertFalse(get("/api/stats/meta").body().contains("matchCount"));
     }
+
+    /** Das Fenster öffnet sich, bevor die App fertig ist: Seine erste Anfrage wartet auf dem belegten Port. */
+    @Test
+    void requestsBeforeStartAreAnswered() throws Exception {
+        WebServer.Reserved reserved = WebServer.reserve(0);
+        var early = http.sendAsync(request(URI.create(reserved.entryUrl())).GET().build(), HttpResponse.BodyHandlers.ofString());
+        Thread.sleep(200);
+        assertFalse(early.isDone());
+        try (WebServer late = WebServer.start(ctx, reserved)) {
+            assertEquals(reserved.entryUrl(), late.entryUrl());
+            assertEquals(302, early.get(10, java.util.concurrent.TimeUnit.SECONDS).statusCode());
+        }
+    }
 }

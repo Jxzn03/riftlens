@@ -102,6 +102,12 @@ class WikiItemsTest {
         assertTrue(ability("Stuns all enemies in the area.").immobilizes());
         assertTrue(ability("Knocks up nearby enemies.").immobilizes());
         assertFalse(ability("Slows the target and silences it.").immobilizes());
+        // Das gemerkte Ergebnis hängt am Text und bleibt auch über die Grenze hinaus richtig.
+        for (int i = 0; i <= WikiAbility.MAX_REMEMBERED; i++) {
+            assertFalse(ability("Slows " + i).immobilizes());
+        }
+        assertTrue(ability("Stuns all enemies in the area.").immobilizes());
+        assertFalse(ability("Slows the target and silences it.").immobilizes());
     }
 
     private static WikiAbility ability(String description) {

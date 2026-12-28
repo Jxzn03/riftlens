@@ -55,6 +55,9 @@ public final class WikiValues {
 
     private static volatile String items = "";
     private static final Map<String, String> TEXTS = new java.util.concurrent.ConcurrentHashMap<>();
+    /** Abklingzeiten je Name, auch 0 für Namen ohne Item: Jede Suche läuft sonst durch das ganze Modul. */
+    private static final Map<String, Double> COOLDOWNS = new java.util.concurrent.ConcurrentHashMap<>();
+    static final int MAX_COOLDOWNS = 1000;
     private static volatile Map<Value, Double> values = Map.of();
     private static volatile List<String> unconfirmed = List.of();
     private static volatile Map<String, Double> critMods = Map.of("Yasuo", 0.95, "Yone", 0.95);
@@ -80,6 +83,7 @@ public final class WikiValues {
     public static void readItems(String lua) {
         items = lua;
         TEXTS.clear();
+        COOLDOWNS.clear();
         Map<Value, Double> found = new EnumMap<>(Value.class);
         List<String> missing = new ArrayList<>();
         for (Value v : Value.values()) {
@@ -127,8 +131,13 @@ public final class WikiValues {
 
     /** Erste Abklingzeit eines Items in Sekunden (Feld {@code cd}); 0 = keine oder keine feste Zahl. */
     public static double itemCooldown(String item) {
-        Matcher m = COOLDOWN.matcher(block(items, item));
-        return m.find() ? Double.parseDouble(m.group(1)) : 0;
+        if (COOLDOWNS.size() >= MAX_COOLDOWNS) {
+            COOLDOWNS.clear();
+        }
+        return COOLDOWNS.computeIfAbsent(item, name -> {
+            Matcher m = COOLDOWN.matcher(block(items, name));
+            return m.find() ? Double.parseDouble(m.group(1)) : 0.0;
+        });
     }
 
     /** @param lua Inhalt von {@code Module:ChampionData/data} */
