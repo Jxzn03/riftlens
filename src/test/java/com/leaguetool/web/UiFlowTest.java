@@ -192,6 +192,39 @@ class UiFlowTest {
     }
 
     @Test
+    void evaluationNamesWhatToWorkOn() {
+        page.click("Summoner").click("Riot-ID, z. B. Name#EUW").type(UiServer.RIOT_ID).click("Abfragen").see("Level 321");
+        page.click("Evaluation").see("mindestens 10 Spiele auf einer Position").see("bisher 2 als Mid").see("Passende Champions und Bans");
+        page.click("Übersicht").answer("/api/summoner/evaluation", """
+                {"minGames":10,"skipped":{"NO_LANES":7,"SWIFTPLAY":3},"champions":[{"key":103,"role":"MIDDLE","games":40,"wins":18}],"history":[],"roles":[{"role":"MIDDLE","label":"Mid","games":40,"wins":18,"timelines":20,
+                "focus":[{"topic":"SURVIVAL","metric":"DEATHS","verdict":"weak","impact":-4.2,"latest":null,"latestExpected":null,"state":"open",
+                "findings":[{"code":"PHASE","key":"1","own":3.1,"opponent":1.9,"count":62,"games":20,"certainty":"clear"},{"code":"KILLER","key":"JUNGLE","own":0.41,"opponent":0.25,"count":57,"games":20,"certainty":"maybe"},{"code":"CHAMPION","key":"999","own":8.0,"opponent":5.0,"count":8,"games":40,"certainty":"clear"}],
+                "reviews":[{"id":"EUW1_1","at":1700000000000,"champion":103,"opponent":103,"win":false,"own":11,"opponentValue":4,"deaths":[{"t":754,"zone":"enemy","alone":true,"objective":false,"killer":"JUNGLE"}]}]}],
+                "values":[{"metric":"DEATHS","games":40,"own":7.0,"opponent":5.0,"expected":5.4,"wins":6.0,"losses":8.0,"gap":0.47,"better":-1,
+                "verdict":"weak","impact":-4.2}]}]}""");
+        page.click("Evaluation").see("Weniger sterben").see("Belegt").see("Nächstes Ziel").see("Hebel: groß").see("mit deinen Champions üblich: 5,4").see("Ausgewertet: 40 von 50 gespeicherten Spielen").see("Mid · 40 Spiele").see("Passende Champions und Bans").see("Alle Champions")
+                .see("zwischen Minute 10 und 20: 3,1 Tode je Spiel").see("an den gegnerischen Jungler").see("Vermutung").see("gezielt üben, bevor es wieder Ranked geht").see("12:34 Jungler (allein)").see("Alle Kennzahlen im Vergleich");
+        assertNoProblems();
+    }
+
+    /** „sonst“ meint die übrigen Spiele, nicht den Schnitt aller (hier 25 %). */
+    @Test
+    void evaluationHabitsCompareWithTheOtherGames() {
+        StringBuilder history = new StringBuilder();
+        for (int i = 0; i < 80; i++) {
+            boolean other = i % 4 == 0;
+            long start = 1_700_000_000_000L + i * 86_400_000L;
+            history.append(i == 0 ? "" : ",").append("{\"queueId\":420,\"remake\":false,\"championKey\":").append(other ? 999 : 103)
+                    .append(",\"championName\":\"X\",\"win\":").append(other).append(",\"kills\":1,\"deaths\":1,\"assists\":1,\"cs\":100,\"durationSec\":1800,\"startedAt\":")
+                    .append(start).append(",\"endedAt\":").append(start + 1_800_000).append("}");
+        }
+        page.click("Summoner").click("Riot-ID, z. B. Name#EUW").type(UiServer.RIOT_ID).click("Abfragen").see("Level 321");
+        page.answer("/api/summoner/evaluation", "{\"minGames\":10,\"skipped\":{},\"champions\":[],\"roles\":[],\"history\":[" + history + "]}");
+        page.click("Evaluation").see("von 60 Spielen, sonst 100.0");
+        assertNoProblems();
+    }
+
+    @Test
     void settingsAreSaved() {
         page.click("Optionen").see("Offline-Modus");
         assertFalse(server.context().settings().updateCheckEnabled());

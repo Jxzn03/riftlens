@@ -26,6 +26,11 @@ public final class LolalyticsRoleStrength {
      * @return Champion-Key → Stärke in Prozentpunkten; Champions unter dem Mindestanteil fehlen
      */
     public static Map<Integer, Double> compute(Map<Integer, LolalyticsFullTierList.Row> rows) {
+        return compute(rows, MIN_LANE_SHARE);
+    }
+
+    /** Wie {@link #compute(Map)} mit eigenem Mindestanteil der Spiele auf der Rolle, z. B. für bewusst seltene Picks. */
+    public static Map<Integer, Double> compute(Map<Integer, LolalyticsFullTierList.Row> rows, double minLaneShare) {
         WinTally role = new WinTally();
         for (LolalyticsFullTierList.Row row : rows.values()) {
             role.add(row.games(), row.winRate());
@@ -36,7 +41,7 @@ public final class LolalyticsRoleStrength {
         }
         double roleAverage = role.winRate();
         rows.forEach((key, row) -> {
-            if (row.laneShare() >= MIN_LANE_SHARE && row.banRate() < 1) {
+            if (row.laneShare() >= minLaneShare && row.banRate() < 1) {
                 double p = row.pickRate() * 100.0 / (1 - row.banRate());
                 strength.put(key, (row.winRate() - roleAverage) * 100.0 * p / (p + 1));
             }

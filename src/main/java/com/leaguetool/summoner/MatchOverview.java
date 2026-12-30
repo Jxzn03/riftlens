@@ -1,9 +1,11 @@
 package com.leaguetool.summoner;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.leaguetool.cache.FileCache;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -13,12 +15,12 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Auswertung gespeicherter Historien: Match-Zeilen (ohne Übungstool) und die häufigen Mitspieler, auf die jede Zeile
+ * Auswertung gespeicherter Historien: Match-Zeilen (ohne Übungstool und Remakes) und die häufigen Mitspieler, auf die jede Zeile
  * mit {@code mates} verweist. Die Winrate je Duo rechnet die Anzeige, damit der Modus-Filter mitwirkt. Liest nur.
  */
 public record MatchOverview(List<MatchRow> matches, List<MateName> mates) {
 
-    /** Ab so vielen gemeinsamen Spielen (ohne Remakes) gilt ein Teamkollege als häufiger Mitspieler (Duo/Premade). */
+    /** Ab so vielen gemeinsamen Spielen gilt ein Teamkollege als häufiger Mitspieler (Duo/Premade). */
     public static final int MIN_SHARED_GAMES = 3;
     private static final int MAX_MATES = 15;
     private static final Comparator<MatchRow> NEWEST_FIRST = Comparator.comparingLong(MatchRow::startedAt).reversed();
@@ -48,7 +50,7 @@ public record MatchOverview(List<MatchRow> matches, List<MateName> mates) {
     static MatchOverview of(SummonerHistory history, List<String> ids, NameResolver names) throws IOException {
         List<Found> found = new ArrayList<>();
         for (String id : ids) {
-            history.match(id).map(m -> Found.of(id, m)).filter(f -> !MatchRow.isExcluded(f.row().queueId()))
+            history.match(id).map(m -> Found.of(id, m)).filter(f -> isListed(f.row()))
                     .ifPresent(found::add);
         }
         Set<String> listed = new HashSet<>(ids);
@@ -57,7 +59,7 @@ public record MatchOverview(List<MatchRow> matches, List<MateName> mates) {
             String id = m.path("id").asText("");
             if (!id.isEmpty() && !listed.contains(id)) {
                 Found f = Found.of(id, m);
-                if (!MatchRow.isExcluded(f.row().queueId())) {
+                if (isListed(f.row())) {
                     older.add(f);
                 }
             }
@@ -67,9 +69,7 @@ public record MatchOverview(List<MatchRow> matches, List<MateName> mates) {
 
         Map<Integer, Integer> games = new HashMap<>();
         for (Found f : found) {
-            if (!f.row().remake()) {
-                f.stored().path("mates").forEach(ref -> games.merge(ref.asInt(), 1, Integer::sum));
-            }
+            f.stored().path("mates").forEach(ref -> games.merge(ref.asInt(), 1, Integer::sum));
         }
         List<Integer> selected = frequent(games);
         names.resolve(history, selected);
@@ -98,7 +98,7 @@ public record MatchOverview(List<MatchRow> matches, List<MateName> mates) {
             SummonerHistory history = histories.get(account);
             for (JsonNode m : history.matches()) {
                 MatchRow row = MatchRow.of(m.path("id").asText(""), m);
-                if (MatchRow.isExcluded(row.queueId())) {
+                if (!isListed(row)) {
                     continue;
                 }
                 row = row.forAccount(account);
@@ -110,9 +110,7 @@ public record MatchOverview(List<MatchRow> matches, List<MateName> mates) {
                     }
                     mates.add(mate.puuid());
                     known.merge(mate.puuid(), mate, (old, now) -> old.name().isBlank() ? now : old);
-                    if (!row.remake()) {
-                        games.merge(mate.puuid(), 1, Integer::sum);
-                    }
+                    games.merge(mate.puuid(), 1, Integer::sum);
                 }
                 rows.add(row);
                 rowMates.add(mates);
@@ -126,6 +124,16 @@ public record MatchOverview(List<MatchRow> matches, List<MateName> mates) {
         }
         linked.sort(NEWEST_FIRST);
         return new MatchOverview(linked, selected.stream().map(puuid -> name(known.get(puuid))).toList());
+    }
+
+    /** Erscheint das Match im Summoner-Tab? Übungstool und Remakes nicht (Nutzerwunsch 30.12.2026). */
+    private static boolean isListed(MatchRow row) {
+        return !MatchRow.isExcluded(row.queueId()) && !row.remake();
+    }
+
+    /** Zeilen aller Konten ohne Mitspieler, nur aus dem Cache; für ein nie abgefragtes Konto leer. */
+    public static List<MatchRow> rows(FileCache cache, Collection<String> puuids) {
+        return puuids.stream().flatMap(puuid -> rows(HistoryStore.shared(cache, puuid)).stream()).toList();
     }
 
     /** Zeilen eines Kontos ohne Mitspieler, z. B. weitere eigene Konten für Empfehlungen. */

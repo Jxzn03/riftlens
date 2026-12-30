@@ -3,7 +3,7 @@
 Ergänzt [`nutzung.md`](nutzung.md). Alle Daten kommen über die offizielle Riot-API; der League-Client wird dafür nicht
 abgefragt. Aufbau und Kennzahlen orientieren sich an op.gg, gerechnet wird aber selbst aus den abgerufenen Matches.
 
-**Eingabe:** Riot-ID (`Name#TAG`), Region und Anzahl der Matches (20, 50, 100, 200, 300, 500 oder 1000; Remakes werden durch ältere Spiele ersetzt, damit so viele gewertete Spiele zusammenkommen). Die Anzahl bestimmt, wie weit neu geladen wird: Schon gespeicherte ältere Matches des Spielers werden immer mit angezeigt, auch bei 20. Ein API-Key in den
+**Eingabe:** Riot-ID (`Name#TAG`), Region und Anzahl der Matches (20, 50, 100, 200, 300, 500 oder 1000; Remakes und Übungstool-Spiele werden nicht angezeigt, sondern durch ältere Spiele ersetzt). Die Anzahl bestimmt, wie weit neu geladen wird: Schon gespeicherte ältere Matches des Spielers werden immer mit angezeigt, auch bei 20. Ein API-Key in den
 Optionen ist nötig, und die Riot-Abfragen müssen in den Einstellungen aktiviert sein (Standard: aus). Die Region ist
 standardmäßig `EUW1`. Schlägt eine Abfrage fehl, steht unter dem Fehler eine Anleitung für einen neuen Dev-Key.
 Der zuletzt gesuchte Summoner wird mit Matchanzahl und Auswertungsfenster gespeichert (`ui-state.json`) und nach
@@ -38,7 +38,7 @@ egal in welcher Queue (Ranked, Normal, Swiftplay, Custom Games …). Danach folg
 ARAM …) und dann die einzelnen Summoner's-Rift-Modi. „Summoner's Rift“ schaltet diese Rift-Modi mit an und beim
 erneuten Klick wieder aus; wird danach ein einzelner Rift-Modus abgewählt, verliert „Summoner's Rift“ seine Markierung. Rechts daneben begrenzt „Auswertung“ die
 Rechnung auf die letzten 10, 20, 30, 50 … Spiele dieser Auswahl (z. B. 50 abgerufen, nur die letzten 20 ausgewertet).
-Angeboten werden nur Stufen unter der vorhandenen Spielzahl, Remakes zählen nicht mit. Die Einstellung bleibt für weitere
+Angeboten werden nur Stufen unter der vorhandenen Spielzahl. Die Einstellung bleibt für weitere
 Abfragen erhalten; abgerufen und gespeichert werden weiter alle Matches, die Karte „Spielmodi“ zählt alle.
 In der Übersicht steht daneben der Filter **Champion**: Er grenzt die Kacheln oben und „Letzte Matches“ auf einen Champion
 ein, die übrigen Karten bleiben bei der ganzen Auswahl. Die Kachel **Ø Wertung** ist das Mittel der Wertungen dieser
@@ -59,7 +59,7 @@ damit Schnitte vergleichbar sind: Üblich ist 5,4, bei Jungle-Spielen ist es gen
   führt zum vorher angezeigten (bis zu 5 Profile, jedes nur einmal). Die Zurück-Liste entsteht nur über solche Klicks auf Spieler; eine normale Abfrage (Suche, zuletzt gesuchte, eigene Konten) beginnt ohne sie.
   Ganz unten unter „Letzte Matches“ lädt „Weitere … Matches laden“ ältere Spiele bei Riot nach: erst bis 50, dann bis
   100 Matches (Modus-Filter und Zurück-Liste bleiben dabei erhalten). Der Knopf fehlt, wenn Riot keine älteren Spiele hat.
-- **Champions, Empfohlene Champions, Spielstil, Rekorde, Mastery Points, Live-Spiel:**
+- **Champions, Spielstil, Evaluation (mit passenden Champions und Bans), Rekorde, Mastery Points, Live-Spiel:**
   [`nutzung-summoner-bereiche.md`](nutzung-summoner-bereiche.md).
 
 **Häufige Mitspieler (Duo):** Riot meldet keine Premades. Als Mitspieler gilt, wer in der Auswahl mindestens dreimal im

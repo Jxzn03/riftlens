@@ -51,6 +51,7 @@ import java.util.function.Function;
  *   <li>{@code GET summoner?riotId=&platform=&count=}: Profil, Matches, alle Meisterschaften, Empfehlungen</li>
  *   <li>{@code POST summoner/cancel}: bricht das Laden neuer Matches laufender Abfragen ab (Antwort mit dem Geladenen)</li>
  *   <li>{@code POST summoner/moments}: Zeitpunkte je Match für die Rekorde, nur aus dem Cache ({@link SummonerMoments})</li>
+ *   <li>{@code POST summoner/evaluation}: woran der Spieler am besten arbeitet, nur aus dem Cache ({@link SummonerEvaluation})</li>
  *   <li>{@code GET summoner/own}: eigene Konten und ihre gemeinsame Matchup-Bilanz aus dem Cache (kein Abruf, für den Draft)</li>
  *   <li>{@code POST summoner/own}: eigenes Konto hinzufügen ({@code riotId}, {@code platform}) oder mit {@code remove: true} entfernen</li>
  *   <li>{@code GET summoner/live?riotId=&platform=}: laufendes Spiel (Spectator-v5) mit Name und Rang aller Spieler;
@@ -137,6 +138,9 @@ final class SummonerEndpoint {
             // Gespeicherte Zeitpunkte für die Rekorde, ebenso nur aus dem Cache.
             case "POST moments" -> SummonerMoments.moments(ctx.cache(), request,
                     SummonerRatings.profile(ctx.cache(), request, book().puuids(), viewed));
+            // Ebenso nur aus dem Cache: Vergleich mit den direkten Gegnern.
+            case "POST evaluation" -> SummonerEvaluation.evaluation(ctx.cache(), request,
+                    SummonerRatings.profile(ctx.cache(), request, book().puuids(), viewed));
             case "POST own" -> {
                 // Entfernen des eigenen Kontos geht auch ohne Key.
                 if (!request.path("remove").asBoolean(false)) {
@@ -187,8 +191,9 @@ final class SummonerEndpoint {
     private record ProfileResponse(@JsonUnwrapped SummonerLookup.Data data, Recommendations recommendations, boolean own) {
     }
 
-    /** Empfehlungen samt Hinweis, ob Lolalytics überhaupt aktiviert ist (sonst erklärt die Oberfläche das Fehlen). */
-    private record Recommendations(@JsonUnwrapped SummonerRecommendations.Result result, boolean lolalytics) {
+    /** Empfehlungen samt Hinweis, ob Lolalytics überhaupt aktiviert ist (sonst erklärt die Oberfläche das Fehlen); {@code roles}: je Position. */
+    private record Recommendations(@JsonUnwrapped SummonerRecommendations.Result result, boolean lolalytics,
+                                   Map<Role, SummonerRecommendations.Result> roles) {
     }
 
     /**
@@ -259,7 +264,7 @@ final class SummonerEndpoint {
             }
         }
         return new Recommendations(SummonerRecommendations.compute(rows, otherRows, masteries, data, lists),
-                client.isPresent());
+                client.isPresent(), SummonerRecommendations.byRole(rows, otherRows, masteries, data, lists));
     }
 
     // ------------------------------------------------------------------ Alle eigenen Konten

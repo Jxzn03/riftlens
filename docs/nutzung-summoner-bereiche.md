@@ -1,4 +1,4 @@
-# RiftLens – Summoner-Tab: Champions, Empfehlungen, Spielstil, Rekorde, Mastery, Live-Spiel
+# RiftLens – Summoner-Tab: Champions, Empfehlungen, Spielstil, Evaluation, Rekorde, Mastery, Live-Spiel
 
 Teil der Nutzer-Doku zum Summoner-Tab ([`nutzung-summoner.md`](nutzung-summoner.md)). Sortieren, Modus-Filter und
 Auswertungsfenster gelten wie dort beschrieben.
@@ -11,17 +11,6 @@ Auswertungsfenster gelten wie dort beschrieben.
   Position; ARAM, Arena, URF und ähnliche Modi haben keinen, deshalb steht bei „Gegnerische Champions“, in wie vielen
   Spielen ein Lane-Gegner bekannt ist; aufgeklappt steht je Champion, wie viele seiner Spiele ohne Lane-Gegner waren
   (z. B. „Arena 7, ARURF 4“). Die OP-Wertung ist ein eigenes Verfahren von op.gg und fehlt.
-- **Empfohlene Champions** (Bereich Champions, dritter Knopf neben „Meine“ und „Gegnerische Champions“): kaum gespielte Champions deiner Haupt- und Nebenposition, gewichtet nach
-  Stärke laut Lolalytics, Nähe zu deinen Champions (ähnliche Klassen wie die, die du viel und erfolgreich spielst), Meisterschaft und Bann-Druck; höchstens drei derselben Klasse, mit
-  den Kennzeichen „Haupt-/Nebenposition passt“, „Spielstil passt“, „Neu für dich“ bzw. „Schon vertraut“, „Starker Pick #n“ und „Geringer
-  Bann-Druck“. Genutzt werden nur Lolalytics-Tierlisten, die schon im Cache liegen; fehlt die Liste deiner Hauptposition,
-  steht dort ein Hinweis (einmal im Champions-Tab den Rollenfilter wählen). Bei einem eigenen Konto zählen die gespeicherten Spiele deiner
-  übrigen Konten mit (halb gewichtet, ohne neue Abfrage): Was du auf dem Zweitkonto spielst, gilt nicht als neu. Bei
-  fremden Spielern zählen nur deren eigene Spiele.
-  Dazu kommen drei **empfohlene Bans** (rot, „B“): starke Lane-Gegner deiner Hauptposition laut Lolalytics, verstärkt
-  durch deine Bilanz gegen sie (z. B. „Deine Bilanz 0:4“) und ihre Bannrate; mehr Spiele mit klar negativer Bilanz wiegen schwerer (3:8 vor 0:3).
-  Gegner mit negativer Bilanz erscheinen nie als Pick, Bans nie unter den Picks, eigene
-  Champions nie als Bann. Neun Picks und drei Bans füllen zwei Reihen.
 - **Spielstil:** Spiele, Winrate, KDA, Kill-Beteiligung, Gesamtspielzeit und Ø Spiellänge; Vergleich der letzten 20 Spiele
   mit der ganzen Auswahl; blaue und rote Seite; Spiele je Wochentag (Balkenhöhe, Farbe = Winrate); Spiele je Stunde (drei Stunden um die aktuelle
   Uhrzeit und alle 24 Stunden als Farbstreifen); Champion-Pool und -Fokus (Anteil der drei meistgespielten) und
@@ -30,6 +19,29 @@ Auswertungsfenster gelten wie dort beschrieben.
   weniger als Toden bis Minute 10, dafür braucht es die Timeline), Verlauf einer Session (Winrate, Gold, Killbeteiligung und Vision je Spiel; eine neue Session beginnt nach
   6 Stunden), Winrate nach Spieldauer und Anteil der Niederlagen durch Aufgabe. Ein Kennzeichen wie „Nach Siegen zu sicher“ erscheint erst ab
   20 Spielen und nur, wenn der Abstand größer ist als der übliche Zufall. Die Aufgaben kennen nur neu abgefragte Spiele.
+- **Evaluation:** woran der Spieler am besten arbeitet, je Position ab 10 Spielen, aus allen gespeicherten Spielen des Summoners; bei einem eigenen Konto
+  über alle eigenen Konten, umschaltbar auf „Nur dieses Konto“. In den letzten 30 Spielen Aufgeholtes steht nur noch als Hinweis da; vermutlich Aufgeholtes und die Erklärungen zur Rechnung zeigt nur „Show Advanced Tooltips“. Verglichen wird mit den direkten Gegnern auf derselben
+  Position in denselben Spielen, umgerechnet auf die gespielten Champions („üblich“), nicht mit einem Rang. Bis zu drei Arbeitsbereiche (z. B. „Weniger sterben“), der größte Hebel zuerst, je mit deinem
+  Wert, dem der Gegner, einem nächsten Ziel, passenden oder widersprechenden Werten und Tipps aus den eigenen Spielen: wann,
+  wo und gegen wen du stirbst, in welchen Minuten CS fehlen, mit welchem Champion es hakt, dazu Spiele zum Aufklappen. „Vermutung“ = kann noch Zufall sein. „Belegt“ heißt: klar über dem Zufall, „Tendenz“:
+  wahrscheinlich. Der Hebel (groß, mittel, klein) beschreibt einen Zusammenhang aus rund 39.000 Ranked-Spielen. Dazu Stärken,
+  Gewohnheiten (nach Niederlagen, lange Sessions, einzelne Champions; ab 20 Spielen) und alle Kennzahlen im Vergleich, auch getrennt nach Siegen und
+  Niederlagen. Oben lässt sich ein Champion wählen (angeboten werden nur Champions mit mindestens 10 Spielen auf einer Position), Modus und
+  Auswertungsfenster gelten hier nicht. Es wird nichts nachgeladen. Übungstool-Spiele zählen nicht mit; welche anderen Spiele warum fehlen
+  (z. B. Swiftplay), steht dabei. Werte bis Minute 15 brauchen die Timeline.
+- **Passende Champions und Bans** (Bereich Evaluation): Champions, die noch nicht zu deinem Pool gehören, je Position (umschaltbar, wenn du
+  eine weitere Position mindestens zehnmal und in 15 % deiner Spiele gespielt hast). Es zählt vor allem, ob sie sich wie deine Champions
+  spielen (gemessen an Ranked-Spielen: Schaden, Einstecken, CC, Farm, Items, Reichweite), dazu Mastery Points, Stärke und
+  Verbreitung laut Lolalytics. Darunter steht, welchem deiner Champions der Pick ähnelt.
+  Fünf Picks stehen sofort da, ein Knopf zeigt bis zu zehn und darunter bis zu fünf **exotischere**: selten gespielte Champions der
+  Position nach denselben Regeln. Passt zu wenig, bleibt die Liste kürzer.
+  Auf ADC sind es vor allem nach Stärke und Mastery gewählte seltene Picks: Magier und andere, z. B. Nahkämpfer.
+  Genutzt werden nur Lolalytics-Tierlisten aus dem Cache; fehlt die Liste der Position, steht dort ein Hinweis (einmal im
+  Champions-Tab den Rollenfilter wählen). Bei einem eigenen Konto zählen die gespeicherten Spiele deiner übrigen Konten halb mit,
+  ohne neue Abfrage; bei fremden Spielern nur deren eigene.
+  Darunter stehen fünf **empfohlene Bans** (rot): wie oft ein Lane-Gegner auftaucht mal sein Vorteil laut Lolalytics. Deine Bilanz
+  gegen ihn zählt mit, bei wenigen Spielen nur schwach. Gegner, gegen die du klar verlierst, erscheinen nie als Pick, Champions,
+  die du selbst spielst, nie als Bann.
 - **Rekorde:** die fünf besten Einzelspiele je Liste, umschaltbar zwischen Kampf, Mehrfachkills (bei
   Pentakills mit Gesamtzahl), Farm und Gold, Vision, Objectives (getötete Drachen und Barons, frühester erster Drache,
   Herald und Baron mit eigenem Kill oder Assist), Spielbeginn (frühester erster Kill und Tod, Kills bis Minute 10 und 20),

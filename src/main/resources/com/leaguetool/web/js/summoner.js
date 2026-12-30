@@ -4,6 +4,7 @@ import { store, useStore, useViewState, api, go, percent, number, toast, cancelS
 import { Icon, Img, Button, Select, Segmented, Card, Spinner, Empty, Tag, SortGrid, ItemIcons, SpellIcons, MoreToggle, StepToggle, ChampionLink, LongList } from './ui.js';
 import { ChampionsSection, StyleSection, MasterySection, statGroup, addStat, byGames } from './summoner-stats.js';
 import { RecordsCard } from './summoner-records.js';
+import { EvaluationSection } from './summoner-evaluation.js';
 import { LiveSection } from './summoner-live.js';
 import { MatchDetail, Rating, OTHER_PLAYER_COUNT, showRatingTimeline } from './summoner-match.js';
 import { kda, duration } from './summoner-match-base.js';
@@ -38,6 +39,7 @@ const SECTIONS = [
   { value: 'overview', label: 'Übersicht' },
   { value: 'champions', label: 'Champions' },
   { value: 'style', label: 'Spielstil' },
+  { value: 'evaluation', label: 'Evaluation' },
   { value: 'records', label: 'Rekorde' },
   { value: 'mastery', label: 'Mastery Points' },
   { value: 'live', label: 'Live-Spiel' },
@@ -95,12 +97,12 @@ function groupInto(map, key, extra, match) {
 
 /** Meiste Spiele zuerst, bei Gleichstand die höhere Winrate. */
 
-/** Summen über die Matches; Remakes zählen nicht mit. */
+/** Summen über die Matches. */
 function aggregate(matches) {
   const total = statGroup();
   const champions = new Map();
   const roles = new Map();
-  matches.filter((m) => !m.remake).forEach((m) => {
+  matches.forEach((m) => {
     addStat(total, m);
     groupInto(champions, m.championKey, { key: m.championKey, name: m.championName }, m);
     if (m.position) {
@@ -112,7 +114,7 @@ function aggregate(matches) {
 
 function modesOf(matches) {
   const modes = new Map();
-  matches.filter((m) => !m.remake).forEach((m) => {
+  matches.forEach((m) => {
     groupInto(modes, m.mode, { mode: m.mode, positioned: 0 }, m).positioned += m.position ? 1 : 0;
   });
   // rift: Modus mit festen Positionen (Summoner's Rift), sonst Arena, ARAM, URF u. a.
@@ -120,14 +122,13 @@ function modesOf(matches) {
 }
 
 /**
- * Häufige Mitspieler in der aktuellen Auswahl (ohne Remakes): Winrate zusammen und die eigene Winrate in den
+ * Häufige Mitspieler in der aktuellen Auswahl: Winrate zusammen und die eigene Winrate in den
  * übrigen Spielen zum Vergleich.
  */
 function matesOf(mates, matches, minGames) {
-  const valid = matches.filter((m) => !m.remake);
   const rows = mates.map((mate) => ({ ...mate, games: 0, wins: 0 }));
   let wins = 0;
-  valid.forEach((m) => {
+  matches.forEach((m) => {
     wins += m.win ? 1 : 0;
     (m.mates || []).forEach((index) => {
       rows[index].games += 1;
@@ -135,32 +136,16 @@ function matesOf(mates, matches, minGames) {
     });
   });
   return rows.filter((r) => r.games >= minGames)
-    .map((r) => ({ ...r, otherGames: valid.length - r.games, otherWins: wins - r.wins }))
+    .map((r) => ({ ...r, otherGames: matches.length - r.games, otherWins: wins - r.wins }))
     .sort(byGames);
 }
 
-/**
- * Die neuesten Matches bis einschließlich des n-ten gewerteten Spiels (Remakes zählen nicht mit, bleiben im Zeitraum
- * aber in der Liste). Ohne n alle Matches.
- */
+/** Die neuesten n Matches; ohne n alle. */
 function lastGames(matches, n) {
-  if (!n) {
-    return matches;
-  }
-  const newest = [...matches].sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0));
-  const result = [];
-  let counted = 0;
-  for (const m of newest) {
-    if (counted >= n) {
-      break;
-    }
-    result.push(m);
-    counted += m.remake ? 0 : 1;
-  }
-  return result;
+  return n ? [...matches].sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0)).slice(0, n) : matches;
 }
 
-/** Auswahl für das Auswertungsfenster, passend zur Zahl der gewerteten Spiele in der aktuellen Auswahl. */
+/** Auswahl für das Auswertungsfenster, passend zur Zahl der Spiele in der aktuellen Auswahl. */
 function lastOptions(available) {
   return [{ value: '', label: `Alle ${available} Spiele` },
     ...LAST_STEPS.filter((n) => n < available).map((n) => ({ value: String(n), label: `Letzte ${n} Spiele` }))];
@@ -562,7 +547,7 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
   const selected = useMemo(() => (Array.isArray(mode) ? mode : mode ? [mode] : []), [mode]);
   const inMode = useMemo(() => (selected.length === 0 ? result.matches
     : result.matches.filter((m) => selected.includes(m.mode) || (selected.includes(RIFT) && m.opponent))), [result, selected]);
-  const riftGames = useMemo(() => result.matches.filter((m) => !m.remake && m.opponent).length, [result]);
+  const riftGames = useMemo(() => result.matches.filter((m) => m.opponent).length, [result]);
   // „Summoner's Rift“ schaltet alle Rift-Modi mit an bzw. aus und behält dabei die eigene Markierung. Wird danach ein
   // einzelner Rift-Modus abgewählt, gilt nicht mehr „ganz Summoner's Rift“: dann fällt auch die Markierung weg.
   const riftModes = modes.filter((m) => m.rift).map((m) => m.mode);
@@ -576,8 +561,8 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
       onMode(selected.filter((v) => v !== value && !(riftModes.includes(value) && v === RIFT)));
     }
   };
-  // Gewertete Spiele in der Modus-Auswahl; ein gemerktes Fenster ab dieser Größe wirkt wie „Alle“.
-  const available = useMemo(() => inMode.filter((m) => !m.remake).length, [inMode]);
+  // Spiele in der Modus-Auswahl; ein gemerktes Fenster ab dieser Größe wirkt wie „Alle“.
+  const available = inMode.length;
   const lastN = Number(last) > 0 && Number(last) < available ? Number(last) : 0;
   const matches = useMemo(() => lastGames(inMode, lastN), [inMode, lastN]);
   const stats = useMemo(() => aggregate(matches), [matches]);
@@ -612,7 +597,6 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
   const allGames = modes.reduce((sum, m) => sum + m.games, 0);
   const allWins = modes.reduce((sum, m) => sum + m.wins, 0);
   const { total } = stats;
-  const remakes = matches.length - total.games;
 
   return html`<div class="summoner-result">
     ${result.combined ? html`<header class="plain-hero">
@@ -656,7 +640,7 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
     </div>` : null}
 
     ${section === 'mastery' ? html`<${MasterySection} mastery=${result.mastery} data=${data} />` : null}
-    ${modes.length && section !== 'mastery' ? html`<div class="summoner-filter">
+    ${modes.length && section !== 'mastery' && section !== 'evaluation' ? html`<div class="summoner-filter">
       <div class="mode-chips" role="group" aria-label="Spielmodus (mehrere wählbar)">
         <button type="button" class=${selected.length === 0 ? 'active' : ''} aria-pressed=${selected.length === 0} onClick=${() => onMode([])}>Alle <small>${allGames}</small></button>
         ${riftGames ? html`<button type="button" class=${`rift${selected.includes(RIFT) ? ' active' : ''}`} aria-pressed=${selected.includes(RIFT)}
@@ -670,12 +654,13 @@ function Result({ result, data, mode, last, section, accounts, onOwn, onMode, on
       </div>
     </div>` : null}
 
-    ${section === 'champions' ? html`<${ChampionsSection} matches=${matches} data=${data} recommendations=${result.recommendations} />` : null}
+    ${section === 'champions' ? html`<${ChampionsSection} matches=${matches} data=${data} />` : null}
     ${section === 'style' ? html`<${StyleSection} matches=${matches} result=${result} data=${data} totalChampions=${data.champions.length} />` : null}
+    ${section === 'evaluation' ? html`<${EvaluationSection} key=${result.combined ? 'combined' : riotIdOf(result)} result=${result} own=${isOwn} ownAccounts=${accounts.length} data=${data} onSearch=${searchLatest} />` : null}
     ${section === 'records' ? html`<${RecordsCard} matches=${inMode} result=${result} data=${data}
       state=${open.records} onState=${(records) => setOpen({ records })} onSearch=${searchLatest} />` : null}
     ${section === 'overview' ? html`<div class="report-head five">
-      <div class="kpi"><strong>${kpi.games}</strong><span>${list.championName ? `Spiele mit ${list.championName}` : lastN ? `der letzten ${lastN} von ${available} Spielen ausgewertet` : 'Matches ausgewertet'}${list.filtered.length > kpi.games ? ` (${list.filtered.length - kpi.games} Remakes ohne Wertung)` : ''}</span></div>
+      <div class="kpi"><strong>${kpi.games}</strong><span>${list.championName ? `Spiele mit ${list.championName}` : lastN ? `der letzten ${lastN} von ${available} Spielen ausgewertet` : 'Matches ausgewertet'}</span></div>
       <div class="kpi"><strong class=${kpi.games ? winRateTone(kpi.wins / kpi.games) : ''}>${kpi.games ? percent(kpi.wins / kpi.games) : '–'}</strong><span>${kpi.wins} S / ${kpi.games - kpi.wins} N</span></div>
       <div class="kpi"><strong>${kpi.games ? kda(kpi.kills, kpi.deaths, kpi.assists) : '–'}</strong><span>Ø KDA</span></div>
       <div class="kpi"><strong>${kpi.games ? duration(Math.round(kpi.seconds / kpi.games)) : '–'}</strong><span>Ø Spieldauer</span></div>
@@ -779,7 +764,7 @@ function MatchRow({ match: m, data, account, onSearch, rating, onRating }) {
     }
     store.set({ views: { ...views, 'summoner-open': { ...state, tabs } } });
   };
-  const outcome = m.remake ? 'remake' : m.win ? 'win' : 'loss';
+  const outcome = m.win ? 'win' : 'loss';
   const champion = data.championByKey.get(m.championKey);
   const toggle = (e) => {
     if (!e.target.closest('button:not(.match-toggle), a')) {
@@ -788,12 +773,12 @@ function MatchRow({ match: m, data, account, onSearch, rating, onRating }) {
   };
   return html`<div class=${`match-entry${open ? ' open' : ''}`}>
     <div class=${`match-row ${outcome}`} onClick=${toggle}>
-      <div class="match-outcome"><strong>${m.remake ? 'Remake' : m.win ? 'Sieg' : 'Niederlage'}</strong><small>${duration(m.durationSec)}</small></div>
+      <div class="match-outcome"><strong>${m.win ? 'Sieg' : 'Niederlage'}</strong><small>${duration(m.durationSec)}</small></div>
       ${champion ? html`<button type="button" class="icon-link" onClick=${() => go('champions', champion.id)}><${Img} src=${champion.icon} size=${38} cls="round" tip=${champion.name} /></button>` : html`<span>${m.championName}</span>`}
       <${SpellIcons} data=${data} keys=${m.spells} size=${19} />
       <div class="match-info"><strong>${m.mode}</strong><small class="muted">${[m.position, ago(m.endedAt), account].filter(Boolean).join(' · ')}</small></div>
       <div class="match-kda"><strong>${m.kills} / ${m.deaths} / ${m.assists}</strong><small class="muted">${kda(m.kills, m.deaths, m.assists)} KDA · ${m.cs} CS</small></div>
-      <span class="match-score">${m.remake ? null : html`<${Rating} rating=${rating} quiet=${!advancedTips} onOpen=${() => { showRatingTimeline(); setTab('score'); }} />`}</span>
+      <span class="match-score"><${Rating} rating=${rating} quiet=${!advancedTips} onOpen=${() => { showRatingTimeline(); setTab('score'); }} /></span>
       <span class="match-items"><${ItemIcons} data=${data} ids=${m.items} size=${26} /></span>
       <button type="button" class="match-toggle" aria-expanded=${open} aria-label=${open ? 'Teilnehmer ausblenden' : 'Alle Teilnehmer anzeigen'}
         title=${open ? 'Teilnehmer ausblenden' : 'Alle Teilnehmer anzeigen'}><${Icon} name="chevron" size=${16} /></button>

@@ -1,4 +1,4 @@
-// Summoner-Tab: Champions (eigene und gegnerische mit Matchups, Empfehlungen), Spielstil und Meisterschaft.
+// Summoner-Tab: Champions (eigene und gegnerische mit Matchups), Spielstil und Meisterschaft.
 // Aufbau und Kennzahlen nach op.gg; gerechnet wird aus den abgerufenen Matches (Riot-API), ohne weitere Abrufe.
 import { html, useMemo, useState } from '/vendor/htm-preact.js';
 import { go, percent, useAdvancedTips, winRateTone } from './core.js';
@@ -148,12 +148,11 @@ function Head({ columns, first }) {
   return html`<thead><tr><th>${first}</th>${columns.map((c) => html`<th key=${c.title} data-tip=${headTip(c.title, c.tip, advanced)}>${c.title}</th>`)}</tr></thead>`;
 }
 
-export function ChampionsSection({ matches, data, recommendations }) {
+export function ChampionsSection({ matches, data }) {
   const [side, setSide] = useState('mine');
   const [open, setOpen] = useState(undefined); // undefined: Platz 1 aufgeklappt, bis der Nutzer selbst auf- oder zuklappt
   const [all, setAll] = useState(false);
   const opponents = side === 'opponents';
-  const recommended = side === 'recommended';
   const rows = useMemo(() => championTable(matches, opponents), [matches, opponents]);
   const withDetails = matches.filter((m) => !m.remake && m.side !== undefined).length;
   const valid = matches.filter((m) => !m.remake).length;
@@ -168,11 +167,9 @@ export function ChampionsSection({ matches, data, recommendations }) {
   const shown = all ? sorting.sorted : sorting.sorted.slice(0, TOP_CHAMPIONS);
   const openKey = open === undefined ? (shown[0]?.sub.length ? shown[0].key : null) : open;
   return html`<div class="summoner-section">
-    <${Card} title=${recommended ? 'Empfohlene Champions' : opponents ? 'Gegnerische Champions' : 'Meine Champions'}
+    <${Card} title=${opponents ? 'Gegnerische Champions' : 'Meine Champions'}
       aside=${html`<${Segmented} label="Ansicht" value=${side} onChange=${(v) => { setSide(v); setOpen(undefined); }}
-        options=${[{ value: 'mine', label: 'Meine Champions' }, { value: 'opponents', label: 'Gegnerische Champions', tip: 'Deine Bilanz gegen den Champion deines direkten Lane-Gegners' },
-          { value: 'recommended', label: 'Empfohlene Champions', tip: REC_TIP }]} />`}>
-      ${recommended ? html`<${Recommendations} rec=${recommendations} data=${data} />` : html`
+        options=${[{ value: 'mine', label: 'Meine Champions' }, { value: 'opponents', label: 'Gegnerische Champions', tip: 'Deine Bilanz gegen den Champion deines direkten Lane-Gegners' }]} />`}>
       ${opponents && rows.length ? html`<p class="muted small">Lane-Gegner bekannt in ${rows.reduce((s, g) => s + g.games, 0)} von ${valid} Spielen (ARAM, Arena, URF u. a. haben keinen).</p>` : null}
       ${withDetails < valid ? html`<p class="muted small">${valid - withDetails} von ${valid} Matches stammen aus dem alten Cache ohne Lane-Gegner und erweiterte Werte. Eine neue Abfrage lädt sie einmal nach.</p>` : null}
       ${rows.length === 0 ? html`<p class="muted">${opponents ? 'Keine Matches mit bekanntem Lane-Gegner in dieser Auswahl.' : 'Keine Matches in dieser Auswahl.'}</p>` : html`<div class="grid-scroll">
@@ -195,7 +192,7 @@ export function ChampionsSection({ matches, data, recommendations }) {
           </tbody>
         </table></div>
         ${rows.length > TOP_CHAMPIONS ? html`<${MoreToggle} open=${all} total=${rows.length} top=${TOP_CHAMPIONS} onToggle=${() => setAll(!all)} />` : null}`}
-      ${advanced ? html`<p class="muted small">Lane-Gegner ist wie bei op.gg der Spieler des anderen Teams auf derselben Position. Werte aus den abgerufenen Matches. Die OP-Wertung ist ein eigenes Verfahren von op.gg und fehlt deshalb.</p>` : null}`}
+      ${advanced ? html`<p class="muted small">Lane-Gegner ist wie bei op.gg der Spieler des anderen Teams auf derselben Position. Werte aus den abgerufenen Matches. Die OP-Wertung ist ein eigenes Verfahren von op.gg und fehlt deshalb.</p>` : null}
     <//>
   </div>`;
 }
@@ -215,47 +212,6 @@ function Matchups({ group, data, opponents, top = TOP_MATCHUPS }) {
     ${group.sub.length > top ? html`<${MoreToggle} open=${all} total=${group.sub.length} top=${top} onToggle=${() => setAll(!all)} />` : null}
     ${noLane ? html`<p class="muted small no-lane">Ohne Lane-Gegner: ${noLane} von ${group.games} Spielen (${Object.entries(group.noLane).sort((a, b) => b[1] - a[1]).map(([mode, n]) => `${mode} ${n}`).join(', ')}); ARAM, Arena, URF u. a. haben keine Lane.</p>` : null}
   </div>`;
-}
-
-const TAG_KIND = { honey: 'honey', positive: 'good-tag', negative: 'bad-tag', neutral: 'soft' };
-
-const REC_TIP = 'Wie bei op.gg: kaum gespielte Champions deiner Hauptposition, gewichtet nach Stärke (Lolalytics, nur gecacht), passendem Spielstil und Bann-Druck.';
-
-function Recommendations({ rec, data }) {
-  if (!rec) {
-    return html`<p class="muted">Keine Empfehlungen verfügbar.</p>`;
-  }
-  let body;
-  if (rec.status === 'no-games') {
-    body = html`<p class="muted">Noch nicht genug Spiele auf Summoner's Rift mit fester Position für eine Empfehlung.</p>`;
-  } else if (!rec.lolalytics) {
-    body = html`<p class="muted">Für Empfehlungen in den Optionen Lolalytics aktivieren. Es werden nur bereits geladene Tierlisten genutzt.</p>`;
-  } else if (rec.status === 'no-meta') {
-    body = html`<p class="muted">Für deine Hauptposition ${rec.mainRoleLabel} liegt noch keine Lolalytics-Tierliste im Cache. Einmal im Champions-Tab den Rollenfilter ${rec.mainRoleLabel} wählen, dann erscheinen hier Empfehlungen. Der Summoner-Tab ruft Lolalytics selbst nie ab.</p>`;
-  } else if (rec.items.length === 0) {
-    body = html`<p class="muted">Keine passenden Champions gefunden.</p>`;
-  } else {
-    // Gründe, die jeder Vorschlag wörtlich gleich hat, nur einmal über der Liste (z. B. nicht „Starker Pick #n“).
-    const common = rec.items.length > 1
-      ? rec.items[0].tags.filter((t) => rec.items.every((r) => r.tags.some((o) => o.code === t.code && o.label === t.label))) : [];
-    const tag = (t) => html`<span key=${t.code} data-tip=${t.tip}><${Tag} kind=${TAG_KIND[t.tone] || 'soft'}>${t.label}<//></span>`;
-    body = html`${common.length ? html`<div class="tags rec-common"><small class="muted">Bei allen:</small>${common.map(tag)}</div>` : null}
-    <div class="rec-grid">${[...rec.items, ...(rec.bans || []).map((b) => ({ ...b, ban: true }))].map((r) => {
-      const own = r.ban ? r.tags : r.tags.filter((t) => !common.some((c) => c.code === t.code && c.label === t.label));
-      const champion = data.championByKey.get(r.championKey);
-      return html`<div class=${`rec-card${r.ban ? ' ban' : ''}`} key=${`${r.ban ? 'b' : 'p'}${r.championKey}`}>
-        <div class="rec-head">
-          <span class="rec-rank" data-tip=${r.ban ? 'Empfohlener Bann' : null}>${r.ban ? 'B' : r.rank}</span>
-          <${ChampionLink} data=${data} championKey=${r.championKey} size=${28} />
-        </div>
-        <div class="rec-positions">${r.positions.map((p) => html`<span key=${p.role} data-tip=${`${p.label}: Winrate ${percent(p.winRate)}, Pickrate ${percent(p.pickRate)}, Bannrate ${percent(p.banRate)}`}>
-          ${p.label} <strong>${p.tier || '–'}</strong> <span class=${winRateTone(p.winRate)}>${percent(p.winRate)}</span></span>`)}</div>
-        ${own.length ? html`<div class="tags">${own.map(tag)}</div>` : null}
-        ${champion ? null : html`<small class="muted">Champion ${r.championKey}</small>`}
-      </div>`;
-    })}</div>`;
-  }
-  return html`${body}<p class="muted small">Basierend auf deinen meistgespielten Champions und Ergebnissen. ${REC_TIP}</p>`;
 }
 
 // ------------------------------------------------------------------ Spielstil
@@ -297,12 +253,12 @@ const EARLY_LEAD = 3;
 const SESSION_COLUMNS = ['1.', '2.', '3.', '4.', 'ab 5.'];
 const DURATIONS = ['< 20', '20–25', '25–30', '30–35', '35–40', '40+'];
 /** Kennzeichen erst ab so vielen Spielen und nur, wenn der Abstand größer ist als der übliche Zufall (95 %). */
-const HABIT_GAMES = 20;
+export const HABIT_GAMES = 20;
 
 const startOf = (m) => m.startedAt || m.endedAt;
 
 /** Sessions (Spiele in zeitlicher Folge) und Bilanz je Situation davor. */
-function sessionStats(valid) {
+export function sessionStats(valid) {
   const sessions = [];
   const after = { win: statGroup(), loss: statGroup(), hot: statGroup(), cold: statGroup() };
   const nth = SESSION_COLUMNS.map(() => statGroup());
@@ -327,7 +283,7 @@ function sessionStats(valid) {
 }
 
 /** Abstand der Winrate einer Situation zu allen Spielen, wenn er über dem Zufall liegt, sonst 0. */
-function habit(group, all) {
+export function habit(group, all) {
   if (group.games < HABIT_GAMES) return 0;
   const usual = all.wins / all.games;
   const gap = group.wins / group.games - usual;

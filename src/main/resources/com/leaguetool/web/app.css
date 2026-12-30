@@ -555,6 +555,8 @@ table.data.compact td { padding: 3px 10px 3px 0; font-size: 12.5px; }
 /* Patch-Änderungen so groß wie „Scaling je Level“ daneben; mehr Inhalt rollt in der Box. */
 .overview-patch { position: relative; align-self: stretch; min-width: 0; min-height: 220px; }
 .overview-patch > * { position: absolute; inset: 0; overflow-y: auto; }
+/* Gleiche Unterkante, auch wenn die Mindesthöhe der Patch-Änderungen die Zeile bestimmt. */
+.overview-split > .scaling-box { align-self: stretch; }
 .overview-split > :nth-child(3) { grid-column: -2 / -1; }
 .rankings { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
 .ranking { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
@@ -1053,7 +1055,7 @@ table.data .matchup-row > td { background: var(--surface-2); padding: 4px 12px 1
 .wr-bar .loss { margin-left: auto; padding-right: 5px; display: flex; align-items: center; }
 .wr-bar.all-win { background: color-mix(in srgb, var(--good) 70%, transparent); } .wr-bar.all-win .win { background: none; }
 .wr-bar.all-loss .win { background: none; }
-.rec-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.rec-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .rec-common { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 6px; }
 .rec-card { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border-radius: var(--radius-s); background: var(--surface-2); border: 1px solid var(--line); }
 .rec-head { display: flex; align-items: center; gap: 8px; }
@@ -1066,6 +1068,25 @@ table.data .matchup-row > td { background: var(--surface-2); padding: 4px 12px 1
 .style-grid .style-wide { grid-column: 1 / -1; }
 .style-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .style-note { display: block; margin-top: 8px; line-height: 1.35; }
+/* Evaluation: bis zu drei Arbeitsbereiche nebeneinander, darunter Gewohnheiten und alle Kennzahlen. */
+.focus-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr)); gap: 10px; }
+.focus-card { display: flex; flex-direction: column; gap: 7px; padding: 12px; border-radius: var(--radius-s); background: var(--surface-2); min-width: 0; }
+.focus-card p, .focus-card h4 { margin: 0; }
+.focus-card header { display: flex; align-items: center; gap: 8px; }
+.focus-card header h4 { flex: 1; min-width: 0; }
+.focus-value strong { font-size: 24px; font-family: var(--font-display); font-variant-numeric: tabular-nums; }
+.focus-value span { color: var(--text-2); }
+.focus-more, .focus-advice ul, .habit-list { margin: 0; padding-left: 18px; line-height: 1.45; }
+.focus-more { font-size: 12px; }
+.focus-advice { border-top: 1px solid var(--line); padding-top: 7px; font-size: 13px; }
+/* Spiele zum Nachsehen: sehen aus wie Text, öffnen das Match unter den Karten. */
+.focus-advice .focus-reviews { font-size: 12px; list-style: none; padding-left: 0; }
+.focus-review { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.focus-review:hover, .focus-review[aria-expanded="true"] { text-decoration: underline; }
+.focus-reviews small { display: block; }
+.focus-match { margin-top: 10px; }
+.evaluation-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.focus-advice li + li, .habit-list li + li { margin-top: 4px; }
 /* Rekorde: Listen nebeneinander; das aufgeklappte Match nimmt die volle Breite, spätere Listen rücken davor (dense). */
 .record-groups .segmented { flex-wrap: wrap; height: auto; min-height: 34px; max-width: 100%; }
 .record-groups .segmented button { height: 28px; }
@@ -1403,8 +1424,7 @@ table.draft-fit td { vertical-align: middle; }
 .draft-pie-legend i.dmg-magic { background: var(--dmg-magic); }
 .draft-pie-legend i.dmg-true { background: var(--dmg-true); }
 .draft-pie-legend .muted { display: inline-block; min-width: 54px; }
-  background: linear-gradient(180deg, var(--team-ally-soft) 0 50%, var(--team-enemy-soft) 50% 100%); }
-.draft-picker { width: min(760px, 92vw); display: flex; flex-direction: column; gap: 10px; padding: 14px; }
+.draft-picker { width: min(760px, 92vw); display: flex; flex-direction: column; gap: 10px; padding: 14px 20px; }
 .draft-picker .modal-head { padding: 0; border: 0; }
 .draft-picker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; max-height: 60vh; overflow-y: auto; }
 .draft-picker-grid button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 2px; border-radius: var(--radius-s); font-size: 11.5px; }
@@ -1709,11 +1729,11 @@ th .sort-head.active { color: var(--accent); }
 .pool-head { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
 @media (max-width: 1100px) { .style-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 720px) { .style-grid { grid-template-columns: 1fr; } }
-/* Empfohlene Champions: 9 Picks + 3 Bans = zwei Reihen zu sechs Karten */
+/* Passende Champions: zuerst fünf Picks in einer Reihe, darunter die Bans */
 .tag.bad-tag { background: color-mix(in srgb, var(--bad) 16%, transparent); color: var(--bad); }
 .rec-card.ban { border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
 .rec-card.ban .rec-rank { background: color-mix(in srgb, var(--bad) 25%, var(--surface-3)); color: var(--bad); }
-@media (max-width: 1300px) { .rec-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.rec-title { margin: 12px 0 6px; }
 @media (max-width: 800px) { .rec-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* Summoner: Übersicht aller eigenen Konten */
 .combined-icon { width: 72px; height: 72px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }

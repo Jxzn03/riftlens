@@ -30,7 +30,7 @@ weiterhin: den alten Ordner durch den neuen ersetzen. Einstellungen und Cache bl
 | **Champions** | Sortierbare Tabelle mit Winrate, Pickrate und Stärke je Rolle, Server und Rang-Bereich, dazu Builds, Runen, Skill-Reihenfolge, Counters und Scaling je Level je Champion, bei Junglern die besten Jungle-Clears. |
 | **Items** | Item-Liste mit Goldwert, Effizienz und Baupfad, darunter ein Build-Rechner für den Simulator. |
 | **Simulator** | Eigenes Setup (Items, Runen, Ränge, Stapel) gegen einen Dummy oder einen Champion mit eigenem Setup: Combo, Kampf über Zeit oder Duell, Werte beider Seiten, Fähigkeiten und Verlauf je Level, bis zu drei Builds im Vergleich. |
-| **Summoner** | Ränge, meistgespielte Champions, häufige Mitspieler, Rollen, Rekorde und Match-Verlauf über die Riot-API (bis 1000 Spiele), je Match Details mit eigener Wertung, Build, Team-Vergleich, Verlaufskurven, Siegchance und Timeline. |
+| **Summoner** | Ränge, meistgespielte Champions, häufige Mitspieler, Rollen, Rekorde, eine Evaluation (woran du am besten arbeitest) und Match-Verlauf über die Riot-API (bis 1000 Spiele), je Match Details mit eigener Wertung, Build, Team-Vergleich, Verlaufskurven, Siegchance und Timeline. |
 
 Schnellsuche über alles mit `Strg`+`K`. Helles und dunkles Design; Build, Filter und Layout bleiben gespeichert.
 
@@ -111,7 +111,7 @@ automatisch im Browser (bevorzugt `BROWSER`, sonst Chromium/Chrome als App-Fenst
 ## Weitere Details
 
 - [Bedienung im Detail](docs/nutzung.md): Statistiken, Stärke-Formel, Startparameter
-- [Summoner-Tab](docs/nutzung-summoner.md): Match-Details, Champions und Matchups, Spielstil, Rekorde, Meisterschaft, Live-Spiel, eigenes Konto. Eigene Konten und „Alle meine Konten“: [nutzung-summoner-konten.md](docs/nutzung-summoner-konten.md).
+- [Summoner-Tab](docs/nutzung-summoner.md): Match-Details, Champions und Matchups, Spielstil, Evaluation, Rekorde, Meisterschaft, Live-Spiel, eigenes Konto. Eigene Konten und „Alle meine Konten“: [nutzung-summoner-konten.md](docs/nutzung-summoner-konten.md).
 - [Simulator](docs/nutzung-simulator.md): Setups, Kampfarten, Annahmen der Rechnung
 - [Items-Tab](docs/nutzung-items.md): Item-Liste, Build-Rechner, Baupfad
 - [Draft-Tab im Detail](docs/nutzung-draft.md): Bedienung, Favoriten, Client-Abgleich

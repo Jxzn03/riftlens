@@ -2,7 +2,7 @@
 
 Teil der Nutzer-Doku zum Summoner-Tab ([`nutzung-summoner.md`](nutzung-summoner.md)).
 
-- Winrates beziehen sich auf die abgerufenen Matches, Remakes zählen nicht mit.
+- Winrates beziehen sich auf die abgerufenen Matches, Remakes und Übungstool-Spiele werden nicht angezeigt.
 - Riot liefert höchstens 100 Match-IDs je Aufruf; größere Mengen werden seitenweise geholt.
 - Je Spieler liegt eine gzip-Datei `cache/_global/riot/history/<puuid>.json.gz` mit der eigenen Zeile je Match, dem
   Lane-Gegner, den Teamkollegen (PUUID, Riot-ID) und bei 5 gegen 5 den fünf Gegner-Champions (nur Champions, für die

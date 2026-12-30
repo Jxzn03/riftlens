@@ -1,5 +1,34 @@
 [
   {
+    "version": "3.3.2",
+    "date": "2026-12-30",
+    "title": "Summoner: Evaluation",
+    "sections": [
+      {
+        "kind": "new",
+        "items": [
+          "Summoner: Neuer Bereich „Evaluation“ zeigt anhand deiner gespeicherten Spiele, woran du am besten arbeitest, mit Vergleich zum Lane-Gegner, nächstem Ziel und Gewohnheiten",
+          "Summoner: Champion-Empfehlungen, exotische Picks und Bans richten sich nach deinem gemessenen Spielstil"
+        ]
+      },
+      {
+        "kind": "improved",
+        "items": [
+          "Summoner: Passende Champions und Bans stehen jetzt in der Evaluation",
+          "Summoner: Remakes werden nicht mehr angezeigt"
+        ]
+      },
+      {
+        "kind": "fixed",
+        "items": [
+          "Draft: Die Champion-Auswahl hat wieder Abstand zum Rand",
+          "Draft: Lane-Diagramme wieder auf halbe Breite",
+          "Champions: Höhe der Patch-Änderungen"
+        ]
+      }
+    ]
+  },
+  {
     "version": "3.3.1",
     "date": "2026-12-28",
     "title": "Draft: Optionen bleiben gespeichert",

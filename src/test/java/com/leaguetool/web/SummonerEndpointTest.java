@@ -46,7 +46,7 @@ class SummonerEndpointTest extends WebServerTestBase {
                 .respond(MATCHES + "by-puuid/p1/ids?start=0&count=3", "[\"EUW1_1\",\"EUW1_2\",\"EUW1_3\"]")
                 .respond(MATCHES + "EUW1_1", match(420, "CLASSIC", true, 1800))
                 .respond(MATCHES + "EUW1_2", match(450, "ARAM", false, 1200))
-                .respond(MATCHES + "EUW1_3", match(99999, "NEWMODE", false, 120));
+                .respond(MATCHES + "EUW1_3", match(99999, "NEWMODE", false, 1200));
     }
 
     /** Ein gewertetes Spiel 5 gegen 5 mit Timeline; liefert deren URL. */
@@ -105,7 +105,6 @@ class SummonerEndpointTest extends WebServerTestBase {
         assertFalse(first.path("remake").asBoolean());
         assertEquals("ARAM", r.path("matches").path(1).path("mode").asText());
         assertEquals("NEWMODE (Queue 99999)", r.path("matches").path(2).path("mode").asText(), "unbekannte Queue wird nicht geraten");
-        assertTrue(r.path("matches").path(2).path("remake").asBoolean(), "unter 5 Minuten zählt als Remake");
 
         JsonNode rec = r.path("recommendations");
         assertEquals("no-meta", rec.path("status").asText(), rec.toString());
@@ -168,6 +167,30 @@ class SummonerEndpointTest extends WebServerTestBase {
         }
         JsonNode moments = awaitMoments(ratings);
         assertTrue(moments.elements().next().path("kills10").isNumber());
+    }
+
+    /** Die Evaluation liest nur den Cache: kein Riot-Aufruf, auch nicht für eine fehlende Timeline. */
+    @Test
+    void evaluationComparesWithTheLaneOpponentFromTheCache() throws Exception {
+        String timeline = respondRatedMatch();
+        String request = "{\"riotId\":\"Test Name#EUW\",\"platform\":\"euw1\"}";
+        assertEquals(200, get(SUMMONER_URL).statusCode());
+        int before = fake.requests().size();
+
+        JsonNode answer = sendJson("POST", "/api/summoner/evaluation", request);
+
+        assertEquals(before, fake.requests().size());
+        assertFalse(fake.requests().contains(timeline));
+        assertEquals(10, answer.path("minGames").asInt());
+        JsonNode role = answer.path("roles").path(0);
+        assertEquals("JUNGLE", role.path("role").asText(), answer.toString());
+        assertEquals(1, role.path("games").asInt());
+        assertEquals(0, role.path("focus").size(), "ein Spiel reicht für keine Empfehlung");
+        assertFalse(answer.toString().contains("p6"), "keine PUUIDs");
+        assertEquals(103, answer.path("champions").path(0).path("key").asInt());
+        JsonNode other = sendJson("POST", "/api/summoner/evaluation", request.replace("}", ",\"champion\":1}"));
+        assertEquals(0, other.path("roles").size(), "Champion-Filter");
+        assertEquals(1, other.path("champions").size(), "Auswahl bleibt vollständig");
     }
 
     /** Favoriten bekommen die Timelines wie eigene Konten, andere fremde Profile nicht. */

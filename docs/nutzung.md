@@ -76,5 +76,5 @@ ein Item in „Erstes Item“ zeigt die passenden Builds, zweiten Items und Boot
 
 ### Summoner-Tab (Riot-API)
 
-Abfrage eines Spielers mit Rängen, Match-Details, Champions und Matchups, Spielstil, Rekorden, Meisterschaften und Live-Spiel; ein Konto lässt
+Abfrage eines Spielers mit Rängen, Match-Details, Champions und Matchups, Spielstil, Evaluation (woran du am besten arbeitest), Rekorden, Meisterschaften und Live-Spiel; ein Konto lässt
 sich als eigenes festlegen, dann zeigt der Draft deine Matchup-Bilanz: [`nutzung-summoner.md`](nutzung-summoner.md).

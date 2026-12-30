@@ -216,8 +216,8 @@ class SummonerLookupTest {
 
             List<Map<String, Object>> rows = list(lookup().lookup("Ich#EUW", 3, true), "matches");
 
-            assertEquals(4, rows.size(), "Remake bleibt in der Liste, ein älteres Spiel kommt dazu");
-            assertEquals(3, rows.stream().filter(r -> !(Boolean) r.get("remake")).count());
+            assertEquals(List.of("EUW1_1", "EUW1_3", "EUW1_4"), rows.stream().map(r -> r.get("id")).toList(),
+                    "Remake fehlt in der Liste, dafür kommt ein älteres Spiel dazu");
             assertEquals(1, requests("?start=3&count=1"));
         }
 
@@ -379,7 +379,7 @@ class SummonerLookupTest {
             assertFalse(mates.getFirst().containsKey("puuid"), "PUUIDs gehen nicht an die Oberfläche");
             assertEquals(MatchOverview.MIN_SHARED_GAMES, result.get("minSharedGames"));
             List<Object> refs = list(result, "matches").stream().map(m -> m.get("mates")).collect(Collectors.toList());
-            assertEquals(List.of(List.of(0), List.of(0), List.of(0), List.of(0), List.of()), refs);
+            assertEquals(List.of(List.of(0), List.of(0), List.of(0), List.of()), refs);
         }
 
         @Test

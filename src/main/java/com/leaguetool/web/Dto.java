@@ -149,7 +149,7 @@ final class Dto {
 
     private static Map<String, Object> champion(Champion c, String patch) {
         return obj(
-                "id", c.id(), "key", c.key(), "name", c.name(), "title", c.title(), "blurb", c.blurb(),
+                "id", c.id(), "key", c.key(), "name", c.name(), "title", c.title(), "blurb", c.blurb(), "tags", c.tags(),
                 "resource", c.resource(),
                 "info", obj("attack", c.info().attack(), "defense", c.info().defense(), "magic", c.info().magic()),
                 "icon", patchIcon(patch, "champion", c.imageFile()),

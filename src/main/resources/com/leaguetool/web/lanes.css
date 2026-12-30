@@ -2,7 +2,7 @@
 .lane-list { display: grid; gap: 12px; }
 .lane-body { display: grid; gap: 14px; }
 .lane-body > *, .lane-main > *, .lane-column > * { min-width: 0; }
-.lane-main { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px 28px; align-items: start; }
+.lane-main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 28px; align-items: start; }
 .lane-column { display: grid; gap: 14px; }
 /* „Vorne je Level“ über die ganze Breite, die übrigen Diagramme nebeneinander, solange der Platz reicht. */
 .lane-graphs { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); align-items: start; }
